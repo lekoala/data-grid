@@ -201,9 +201,20 @@ class ContextMenu extends BasePlugin {
 
     #labelControl() {
         const label = this.grid.labels.columns;
-        const button = this.control?.querySelector(".dg-columns-toggle");
+        const button = /** @type {HTMLButtonElement|null|undefined} */ (
+            this.control?.querySelector(".dg-columns-toggle")
+        );
         if (button) {
-            button.textContent = label;
+            // An icon button: the label is its tooltip and its hidden text.
+            const doc = this.grid.ownerDocument;
+            const icon = doc.createElement("span");
+            icon.className = "dg-control-icon";
+            icon.setAttribute("aria-hidden", "true");
+            const text = doc.createElement("span");
+            text.className = "dg-visually-hidden";
+            text.textContent = label;
+            button.replaceChildren(icon, text);
+            button.title = label;
         }
         this.control?.querySelector("select")?.setAttribute("aria-label", label);
         this.columnsMenu?.setAttribute("aria-label", label);

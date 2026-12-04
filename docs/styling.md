@@ -48,6 +48,8 @@ Override them on `data-grid` (or globally with `data-grid { ... }`):
 | `--dg-icon-disclosure`        | inline SVG              | disclosure chevron             |
 | `--dg-icon-details`           | inline SVG              | dialog row details eye         |
 | `--dg-icon-filter-text`       | inline SVG              | text filter hint icon          |
+| `--dg-icon-filter`            | inline SVG              | Filters button icon            |
+| `--dg-icon-columns`           | inline SVG              | Columns button icon            |
 | `--dg-icon-close`             | inline SVG              | close icon (dialog, selection) |
 | `--dg-icon-selection`         | inline SVG              | floating selection count icon  |
 
@@ -660,7 +662,7 @@ Common hooks: `.dg-head-columns th`, `.dg-sort-label`, `th.dg-sortable`, `.dg-so
 `.dg-topbar`, `.dg-topbar-start`, `.dg-topbar-end`, `.dg-search`, `.dg-bulk-actions`,
 `.dg-selection-count`, `.dg-select-matching`, `.dg-clear-selection`, `.dg-visually-hidden`, `.dg-menu`, `.dg-column-menu-toggle`, `.dg-column-menu`, `.dg-columns-menu`, `.dg-columns-control`,
 `.dg-columns-toggle`, `.dg-columns-select`, `.dg-filters-toggle`, `.dg-filters-count`, `.dg-filter-panel`,
-`.dg-filter-panel-field`, `.dg-filter-chips`, `.dg-filter-chip`, `.dg-filter-chip-label`, `.dg-filter-chip-remove`,
+`.dg-filter-panel-field`, `.dg-control-icon`, `.dg-filter-chips`, `.dg-filter-chip`, `.dg-filter-chip-label`, `.dg-filter-chip-remove`,
 `.dg-filters-clear`,
 `.dg-responsive-hidden`,
 `.dg-disclosure`, `.dg-disclosure-cell`, `.dg-details-dialog`, `.dg-details-panel`,

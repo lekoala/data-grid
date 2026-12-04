@@ -3469,7 +3469,14 @@ class DataGrid extends base_element_default {
     }
     button.setAttribute("popovertarget", this.#ensureFilterPanel().id);
     const count = Object.keys(this.#query.filters ?? {}).length;
-    const content = [this.labels.filters];
+    button.title = this.labels.filters;
+    const icon = document.createElement("span");
+    icon.className = "dg-control-icon";
+    icon.setAttribute("aria-hidden", "true");
+    const label = document.createElement("span");
+    label.className = "dg-visually-hidden";
+    label.textContent = this.labels.filters;
+    const content = [icon, label];
     if (count) {
       const badge = document.createElement("span");
       badge.className = "dg-filters-count";
@@ -5633,7 +5640,15 @@ class ContextMenu extends base_plugin_default {
     const label = this.grid.labels.columns;
     const button = this.control?.querySelector(".dg-columns-toggle");
     if (button) {
-      button.textContent = label;
+      const doc = this.grid.ownerDocument;
+      const icon = doc.createElement("span");
+      icon.className = "dg-control-icon";
+      icon.setAttribute("aria-hidden", "true");
+      const text = doc.createElement("span");
+      text.className = "dg-visually-hidden";
+      text.textContent = label;
+      button.replaceChildren(icon, text);
+      button.title = label;
     }
     this.control?.querySelector("select")?.setAttribute("aria-label", label);
     this.columnsMenu?.setAttribute("aria-label", label);

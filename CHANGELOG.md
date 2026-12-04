@@ -28,9 +28,9 @@ not documented.
     touch alternatives to the header drags. A data column header gets a menu button (revealed on hover and keyboard
     focus, always visible on touch) only when the column has such an action, which nothing else in the grid offers;
     in a table narrower than 30rem the buttons go, so headers keep their room;
-  - visibility moves to a Columns control in the topbar: a checkbox list for a fine pointer, a native
-    `<select multiple>` (the phone's own picker) for a coarse pointer. Columns folded by `responsive` are marked
-    "(in details)".
+  - visibility moves to a Columns control in the topbar, an icon button named by its tooltip: a checkbox list for a
+    fine pointer, a native `<select multiple>` (the phone's own picker) for a coarse pointer. Columns folded by
+    `responsive` are marked "(in details)".
 
   The right click no longer opens the visibility list directly. `.dg-context-menu` is replaced by `.dg-column-menu`
   and `.dg-columns-menu`.
@@ -53,8 +53,9 @@ not documented.
 ### Added
 
 - `filterDisplay: "menu"` (attribute `filter-display`) presents the filters without the filter row: a Filters
-  button with the active count opens a panel of the same filter controls, each filterable column menu gets
-  "Filter…" for its own field, and the active filters show as chips (click to edit, × to remove, "Clear filters").
+  icon button (tooltip, active count badge) opens a panel of the same filter controls, each filterable column menu
+  gets "Filter…" for its own field, and the active filters show as chips (click to edit, × to remove, "Clear
+  filters").
   It needs Popover; older browsers keep the row. `showFilters(field?, anchor?)` opens the panel from code. New
   labels: `filters`, `filterColumn`, `filterChip`, `activeFilters`, `removeFilter`, `clearFilters`.
 - `demo/controls.html`, a lab page showing the controls of each capability set at several component widths,

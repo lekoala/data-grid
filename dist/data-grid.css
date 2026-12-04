@@ -53,6 +53,8 @@ data-grid {
   --dg-icon-disclosure: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='m9 6 6 6-6 6' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   --dg-icon-details: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='12' cy='12' r='3' fill='none' stroke='black' stroke-width='1.5'/%3E%3C/svg%3E");
   --dg-icon-filter-text: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 2h8v1H9v10h3v1H4v-1h3V3H4z'/%3E%3C/svg%3E");
+  --dg-icon-filter: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M4 5h16l-6 7.5V18l-4 2v-7.5z' fill='none' stroke='black' stroke-width='1.5' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --dg-icon-columns: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect x='3.75' y='4.75' width='16.5' height='14.5' rx='2' fill='none' stroke='black' stroke-width='1.5'/%3E%3Cpath d='M9.25 5v14M14.75 5v14' fill='none' stroke='black' stroke-width='1.5'/%3E%3C/svg%3E");
   --dg-icon-close: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 6l12 12M18 6 6 18' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E");
   --dg-icon-selection: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect x='3.75' y='3.75' width='16.5' height='16.5' rx='3.5' fill='none' stroke='black' stroke-width='1.5'/%3E%3Cpath d='m8 12.25 2.75 2.75L16 9.5' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   --dg-padding-half: calc(var(--dg-padding-y) / 2);
@@ -1598,6 +1600,11 @@ data-grid[dir="rtl"] .dg-filter-chip > .dg-filter-chip-remove {
   margin-right: 0;
 }
 
+data-grid[dir="rtl"] .dg-filters-count {
+  left: -.375rem;
+  right: auto;
+}
+
 data-grid[dir="rtl"] .dg-filter-chip-label {
   padding-right: var(--dg-space-3);
   padding-left: var(--dg-space-1);
@@ -1882,8 +1889,49 @@ data-grid .dg-multiselect-panel {
 }
 
 /* css/_filters.css */
+data-grid :-webkit-any(.dg-filters-toggle, .dg-columns-toggle) {
+  inline-size: var(--dg-control-height);
+  position: relative;
+  flex: none;
+  padding: 0;
+}
+
+data-grid :-moz-any(.dg-filters-toggle, .dg-columns-toggle) {
+  inline-size: var(--dg-control-height);
+  position: relative;
+  flex: none;
+  padding: 0;
+}
+
+data-grid :is(.dg-filters-toggle, .dg-columns-toggle) {
+  inline-size: var(--dg-control-height);
+  position: relative;
+  flex: none;
+  padding: 0;
+}
+
+data-grid .dg-control-icon {
+  display: block;
+  background-color: currentColor;
+  flex: none;
+  block-size: 1.125rem;
+  inline-size: 1.125rem;
+}
+
+data-grid .dg-filters-toggle > .dg-control-icon {
+  -webkit-mask: var(--dg-icon-filter) center / contain no-repeat;
+  mask: var(--dg-icon-filter) center / contain no-repeat;
+}
+
+data-grid .dg-columns-toggle > .dg-control-icon {
+  -webkit-mask: var(--dg-icon-columns) center / contain no-repeat;
+  mask: var(--dg-icon-columns) center / contain no-repeat;
+}
+
 data-grid .dg-filters-count {
+  position: absolute;
   background-color: var(--dg-accent);
+  box-shadow: 0 0 0 2px var(--dg-bg);
   box-sizing: border-box;
   color: var(--dg-bg);
   text-align: center;
@@ -1893,6 +1941,8 @@ data-grid .dg-filters-count {
   font-size: .75em;
   font-weight: 600;
   line-height: 1;
+  top: -.375rem;
+  right: -.375rem;
 }
 
 data-grid .dg-filter-panel {

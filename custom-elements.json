@@ -614,6 +614,12 @@
               "name": "--dg-icon-filter-text"
             },
             {
+              "name": "--dg-icon-filter"
+            },
+            {
+              "name": "--dg-icon-columns"
+            },
+            {
               "name": "--dg-icon-close"
             },
             {

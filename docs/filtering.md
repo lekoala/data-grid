@@ -270,8 +270,8 @@ options decide that.
 
 With `"menu"`:
 
-- the filter row is not shown. A Filters button in the topbar, with the count of
-  active filters, opens a panel holding one labelled field per filterable column
+- the filter row is not shown. A Filters icon button in the topbar (its label is the
+  tooltip), with a badge counting the active filters, opens a panel holding one labelled field per filterable column
   (a hidden column only when it is filtered);
 - with `menu`, each filterable column menu gets "Filter…", which opens the panel
   for that column only. It is an action the header offers nothing else for, so it

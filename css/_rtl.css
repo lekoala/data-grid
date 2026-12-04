@@ -172,6 +172,11 @@ data-grid[dir="rtl"] .dg-filter-chip > .dg-filter-chip-remove {
   margin-left: 0.1875rem;
 }
 
+data-grid[dir="rtl"] .dg-filters-count {
+  right: auto;
+  left: -0.375rem;
+}
+
 data-grid[dir="rtl"] .dg-filter-chip-label {
   padding-right: var(--dg-space-3);
   padding-left: var(--dg-space-1);

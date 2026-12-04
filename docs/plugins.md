@@ -138,8 +138,8 @@ row, moving and fitting). Sorting, filtering and hiding alone already have their
 header, filter row and Columns control. Virtual columns (selection, actions) never get one. In a table
 narrower than 30rem (a container query on `.dg-scroll`) the buttons are not shown.
 
-Column visibility: a Columns control in the topbar. A fine pointer gets a button
-opening a checkbox list; a coarse pointer gets a native `<select multiple>` laid
+Column visibility: a Columns control in the topbar. A fine pointer gets an icon
+button (its label is the tooltip and its hidden text) opening a checkbox list; a coarse pointer gets a native `<select multiple>` laid
 transparently over the same button, so phones open their own picker. Both list
 every base column and stay in sync. Columns folded by `ResponsiveGrid` stay
 checked and read "(in details)" (`columnFolded` label).

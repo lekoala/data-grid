@@ -2560,9 +2560,18 @@ class DataGrid extends BaseElement {
             }
         }
         button.setAttribute("popovertarget", this.#ensureFilterPanel().id);
+        // An icon button: the label is its tooltip and its hidden text, so
+        // the accessible name still carries the count ("Filters 2").
         const count = Object.keys(this.#query.filters ?? {}).length;
+        button.title = this.labels.filters;
+        const icon = document.createElement("span");
+        icon.className = "dg-control-icon";
+        icon.setAttribute("aria-hidden", "true");
+        const label = document.createElement("span");
+        label.className = "dg-visually-hidden";
+        label.textContent = this.labels.filters;
         /** @type {Array<String|Node>} */
-        const content = [this.labels.filters];
+        const content = [icon, label];
         if (count) {
             const badge = document.createElement("span");
             badge.className = "dg-filters-count";
