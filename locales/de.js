@@ -36,6 +36,7 @@ const labels = {
     clearFilter: "Filter löschen",
     hideColumn: "Spalte ausblenden",
     columns: "Spalten",
+    columnFolded: "{column} (in den Details)",
     search: "Suchen",
     noData: "Keine Daten",
     noResults: 'Keine Ergebnisse für "{query}"',

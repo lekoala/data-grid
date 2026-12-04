@@ -547,3 +547,36 @@ test("responsive restores cells with CSS metacharacters in column identifiers", 
     expect(cells.find((cell) => cell.dataset.columnId === id).hidden).toBe(false);
     document.body.removeChild(inst);
 });
+
+test("a folded column the user hides leaves the open details, and comes back when shown", async () => {
+    const inst = await makeReadyGrid({
+        columns: [
+            { field: "a", title: "A" },
+            { field: "b", title: "B", responsiveHidden: true },
+            { field: "c", title: "C", responsiveHidden: true },
+        ],
+        responsiveStartOpen: true,
+    });
+    const detailLabels = () =>
+        [...inst.querySelectorAll("tbody tr.dg-responsive-child-row th")].map((th) => th.textContent);
+    expect(detailLabels()).toEqual(["B", "C"]);
+
+    inst.hideColumn("b");
+    expect(detailLabels()).toEqual(["C"]);
+
+    // Every folded column hidden: no details left, and no toggle to open them.
+    inst.hideColumn("c");
+    expect(inst.querySelector("tbody tr.dg-responsive-child-row")).toBeNull();
+    // No real cell is lost with the detail row: they are all back, hidden.
+    const cells = [...inst.querySelectorAll("tbody tr.dg-data-row > td[data-column-id]")];
+    expect(cells.map((td) => [td.dataset.columnId, td.hidden])).toEqual([
+        ["$responsive", true],
+        ["a", false],
+        ["b", true],
+        ["c", true],
+    ]);
+
+    inst.showColumn("b");
+    expect(detailLabels()).toEqual(["B"]);
+    document.body.removeChild(inst);
+});

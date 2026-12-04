@@ -653,7 +653,7 @@ test.skipIf(IS_WINDOWS || !IS_CHROME_BACKEND)(
 );
 
 test.skipIf(IS_WINDOWS || !IS_CHROME_BACKEND)(
-    "the column menu opens from its header button, nests Columns and returns the focus",
+    "the column menu and the Columns list open from the keyboard and return the focus",
     async () => {
         await using v = view();
         await v.navigate(`${ensureServer()}/${FIXTURE}`);
@@ -661,27 +661,28 @@ test.skipIf(IS_WINDOWS || !IS_CHROME_BACKEND)(
         const grid = "document.querySelector('#local-grid')";
         const menu = `${grid}.querySelector('.dg-column-menu')`;
         const columns = `${grid}.querySelector('.dg-columns-menu')`;
+        const toggle = `${grid}.querySelector('th[field="age"] .dg-column-menu-toggle')`;
         const active = "(document.activeElement?.dataset.action ?? document.activeElement?.className)";
 
-        await v.evaluate(`${grid}.querySelector('th[field="age"] .dg-column-menu-toggle').focus()`);
+        await v.evaluate(`${toggle}.focus()`);
         await v.press("Space");
         await waitFor(v, `${menu}.matches(':popover-open')`);
         await waitFor(v, `${active} === 'sortAscending'`);
-
-        // The Columns item opens its submenu without closing the menu.
-        await v.evaluate(`${menu}.querySelector('[data-action="columns"]').focus()`);
-        await v.press("Space");
-        await waitFor(v, `${columns}.matches(':popover-open')`);
-        expect(await read(v, `${menu}.matches(':popover-open')`)).toBe(true);
-        expect(await read(v, `${columns}.querySelectorAll('input').length`)).toBe(4);
-
-        await v.press("Escape");
-        await waitFor(v, `!${columns}.matches(':popover-open')`);
-        await waitFor(v, `${active} === 'columns'`);
         await v.press("Escape");
         await waitFor(v, `!${menu}.matches(':popover-open')`);
-        await waitFor(v, `document.activeElement === ${grid}.querySelector('th[field="age"] .dg-column-menu-toggle')`);
+        await waitFor(v, `document.activeElement === ${toggle}`);
 
+        // Visibility lives in the topbar Columns control.
+        await v.evaluate(`${grid}.querySelector('.dg-columns-toggle').focus()`);
+        await v.press("Space");
+        await waitFor(v, `${columns}.matches(':popover-open')`);
+        expect(await read(v, `${columns}.querySelectorAll('input').length`)).toBe(4);
+        await waitFor(v, `document.activeElement === ${columns}.querySelector('input')`);
+        await v.press("Escape");
+        await waitFor(v, `!${columns}.matches(':popover-open')`);
+        await waitFor(v, `document.activeElement === ${grid}.querySelector('.dg-columns-toggle')`);
+
+        await v.evaluate(`${toggle}.focus()`);
         // An item runs the grid API: the header follows the query.
         await v.press("Space");
         await waitFor(v, `${menu}.matches(':popover-open')`);

@@ -118,21 +118,31 @@ columns rendered with an `id` and no `field`.
 The batteries-included entry (`data-grid.js`) registers them all and defines the
 `<data-grid>` element.
 
-`ContextMenu` adds a menu button to each data column header (virtual columns
+`ContextMenu` keeps column actions and column visibility apart.
+
+Column actions: each data column header gets a menu button (virtual columns
 such as selection or actions get none). The menu lists what the column can do in
 the current state, through the public grid API:
 
 - sort ascending / descending, and clear the sort when the column is sorted
   (sortable columns only; a header click still sorts directly);
 - clear the filter, when the column is filterable and filtered;
-- hide the column (never the last visible one);
-- Columns, a nested submenu of visibility checkboxes for every column.
+- hide the column (never the last one the user has not hidden).
 
-A header right click opens the same menu at the pointer. Both surfaces are
-native `popover="auto"` lists: the browser owns light dismissal, Escape and the
-submenu nesting; the plugin returns the focus to the header button. Browsers
-without Popover get no header button and do not receive `preventDefault()` on
-right click, so they keep their ordinary browser context menu.
+A header right click opens the same menu at the pointer. In a table narrower than
+30rem (a container query on `.dg-scroll`) the header buttons are not shown.
+
+Column visibility: a Columns control in the topbar. A fine pointer gets a button
+opening a checkbox list; a coarse pointer gets a native `<select multiple>` laid
+transparently over the same button, so phones open their own picker. Both list
+every base column and stay in sync. Columns folded by `ResponsiveGrid` stay
+checked and read "(in details)" (`columnFolded` label).
+
+The popovers are native `popover="auto"` lists: the browser owns light
+dismissal and Escape; the plugin returns the focus to their button. Browsers
+without Popover get no header button and no list button (the touch select still
+works), and do not receive `preventDefault()` on right click, so they keep their
+ordinary browser context menu.
 
 `RowActions` uses a native Popover, kept aligned by `@lekoala/floating`, for its
 compact `⋯` presentation. Unsupported browsers keep every action inline,

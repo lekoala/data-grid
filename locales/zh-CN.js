@@ -36,6 +36,7 @@ const labels = {
     clearFilter: "清除筛选",
     hideColumn: "隐藏列",
     columns: "列",
+    columnFolded: "{column}（在详情中）",
     search: "搜索",
     noData: "暂无数据",
     noResults: '没有与 "{query}" 匹配的结果',

@@ -36,6 +36,7 @@ const labels = {
     clearFilter: "필터 지우기",
     hideColumn: "열 숨기기",
     columns: "열",
+    columnFolded: "{column} (세부 정보에 표시)",
     search: "검색",
     noData: "데이터 없음",
     noResults: '"{query}"에 대한 결과 없음',

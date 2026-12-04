@@ -145,12 +145,24 @@ data-grid[dir="rtl"] .dg-column-menu button {
   text-align: right;
 }
 
-data-grid[dir="rtl"] .dg-column-menu button[aria-pressed="true"]::after,
-data-grid[dir="rtl"] .dg-column-menu button[popovertarget]::after {
+data-grid[dir="rtl"] .dg-column-menu button[aria-pressed="true"]::after {
   margin-left: 0;
   margin-right: auto;
 }
 
-data-grid[dir="rtl"] .dg-column-menu button[popovertarget]::after {
-  transform: scaleX(-1);
+@container dg-table (max-width: 30rem) {
+  data-grid[dir="rtl"] th.dg-has-menu {
+    padding-left: var(--dg-padding-x);
+  }
+
+  data-grid[dir="rtl"] th.dg-sortable.dg-has-menu {
+    padding-left: 0;
+  }
+}
+
+@media (pointer: coarse) {
+  data-grid[dir="rtl"] .dg-columns-control > .dg-columns-select {
+    left: auto;
+    right: 0;
+  }
 }

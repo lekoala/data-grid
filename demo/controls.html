@@ -133,12 +133,23 @@
         status: STATUSES[i % STATUSES.length],
         country: COUNTRIES[i % COUNTRIES.length],
         amount: 1200 + ((i * 7919) % 9000),
+        email: `${name.split(" ")[0].toLowerCase()}@example.com`,
+        joined: `2026-${String((i % 12) + 1).padStart(2, "0")}-${String((i * 7) % 28 + 1).padStart(2, "0")}`,
       }));
       const COLUMNS = [
         { field: "name", title: "Name" },
         { field: "status", title: "Status" },
         { field: "country", title: "Country" },
         { field: "amount", title: "Amount", align: "end" },
+      ];
+      /** Wider schema with responsive priorities: higher numbers fold first. */
+      const MOBILE_COLUMNS = [
+        { field: "name", title: "Name", responsive: 0 },
+        { field: "status", title: "Status", responsive: 1 },
+        { field: "amount", title: "Amount", align: "end", responsive: 2 },
+        { field: "country", title: "Country", responsive: 3 },
+        { field: "email", title: "Email", responsive: 4 },
+        { field: "joined", title: "Joined", format: "date", responsive: 5 },
       ];
       const BULK = [
         { name: "archive", label: "Archive" },
@@ -185,6 +196,23 @@
           title: "Column menus, no sort or filter",
           note: "Only hiding and the Columns submenu remain: the menu shrinks with the capabilities.",
           options: { menu: true },
+        },
+        {
+          id: "mobile",
+          title: "Mobile",
+          note:
+            "Phone widths, six columns with responsive priorities, column menus, selection and the filter row. Open it with touch emulation (DevTools device mode): the menu buttons are always visible there.",
+          options: {
+            columns: MOBILE_COLUMNS,
+            responsive: true,
+            searchable: true,
+            sortable: true,
+            filterable: true,
+            menu: true,
+            selectable: true,
+            bulkActions: BULK,
+          },
+          widths: [360, 390],
         },
         {
           id: "full",
@@ -323,7 +351,7 @@
         note.textContent = scenario.note;
         const widths = document.createElement("div");
         widths.className = "lab-widths";
-        for (const width of WIDTHS) {
+        for (const width of scenario.widths ?? WIDTHS) {
           const cell = document.createElement("div");
           cell.className = "lab-cell";
           const label = document.createElement("div");
@@ -356,6 +384,7 @@
             filterable: on("filter"),
             resizable: on("resize"),
             menu: on("menu"),
+            ...(on("responsive") ? { responsive: true, columns: MOBILE_COLUMNS } : {}),
             showPageSize: on("pageSize"),
             pager: data.get("pager"),
             ...bulk,
@@ -454,6 +483,7 @@
           <label><input type="checkbox" name="filter" /> Filters</label>
           <label><input type="checkbox" name="resize" /> Resize</label>
           <label><input type="checkbox" name="menu" /> Column menus</label>
+          <label><input type="checkbox" name="responsive" /> Responsive (6 columns)</label>
           <label><input type="checkbox" name="pageSize" checked /> Page size</label>
           <label>
             Pager

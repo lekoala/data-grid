@@ -36,6 +36,7 @@ const labels = {
     clearFilter: "フィルターをクリア",
     hideColumn: "列を非表示",
     columns: "列",
+    columnFolded: "{column}（詳細内）",
     search: "検索",
     noData: "データがありません",
     noResults: '"{query}" に一致する結果がありません',

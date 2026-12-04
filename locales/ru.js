@@ -36,6 +36,7 @@ const labels = {
     clearFilter: "Сбросить фильтр",
     hideColumn: "Скрыть столбец",
     columns: "Столбцы",
+    columnFolded: "{column} (в подробностях)",
     search: "Поиск",
     noData: "Нет данных",
     noResults: 'Нет результатов для "{query}"',

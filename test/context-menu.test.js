@@ -113,11 +113,11 @@ test("only data columns get a named menu button, and the menu option toggles the
 
 test("the menu lists what the column can do in the current state", async () => {
     const grid = await makeGrid();
-    expect(openMenu(grid, "first_name")).toEqual(["hideColumn", "columns"]);
+    expect(openMenu(grid, "first_name")).toEqual(["hideColumn"]);
 
     grid.setAttribute("sortable", "");
     grid.setAttribute("filterable", "");
-    expect(openMenu(grid, "first_name")).toEqual(["sortAscending", "sortDescending", "hideColumn", "columns"]);
+    expect(openMenu(grid, "first_name")).toEqual(["sortAscending", "sortDescending", "hideColumn"]);
 
     await grid.setQuery({ sort: [{ field: "first_name", direction: "desc" }], filters: { first_name: "a" } });
     expect(openMenu(grid, "first_name")).toEqual([
@@ -126,14 +126,13 @@ test("the menu lists what the column can do in the current state", async () => {
         "clearSort",
         "clearFilter",
         "hideColumn",
-        "columns",
     ]);
     // Another column: its own state, not the sorted / filtered one.
-    expect(openMenu(grid, "last_name")).toEqual(["sortAscending", "sortDescending", "hideColumn", "columns"]);
+    expect(openMenu(grid, "last_name")).toEqual(["sortAscending", "sortDescending", "hideColumn"]);
 
     grid.setColProp("last_name", "sortable", false);
     grid.setColProp("last_name", "filterable", false);
-    expect(openMenu(grid, "last_name")).toEqual(["hideColumn", "columns"]);
+    expect(openMenu(grid, "last_name")).toEqual(["hideColumn"]);
 });
 
 test("menu items drive the query and the headers, filter row and visibility follow", async () => {
@@ -169,30 +168,73 @@ test("menu items drive the query and the headers, filter row and visibility foll
     expect(grid.hiddenColumns()).toHaveLength(1);
 });
 
-test("the Columns submenu nests under its item and toggles visibility", async () => {
+test("the topbar Columns control offers a checkbox list and a native multiple select", async () => {
     const grid = await makeGrid();
-    openMenu(grid, "first_name");
-    const item = grid.querySelector('.dg-column-menu button[data-action="columns"]');
-    const columnsMenu = grid.querySelector(".dg-columns-menu");
-    // A native invoker inside the menu: the browser opens the submenu nested.
-    expect(item.getAttribute("popovertarget")).toBe(columnsMenu.id);
-
-    grid.getPlugin("ContextMenu").renderColumnsMenu();
-    const boxes = () => [...columnsMenu.querySelectorAll("input[data-name]")];
-    expect(boxes().map((box) => [box.dataset.name, box.checked])).toEqual([
+    const control = grid.querySelector("data-grid > .dg-topbar .dg-columns-control");
+    expect(control).toBeTruthy();
+    const button = control.querySelector("button.dg-columns-toggle");
+    const select = control.querySelector("select.dg-columns-select");
+    expect(button.textContent).toBe("Columns");
+    expect(button.getAttribute("popovertarget")).toBe(grid.querySelector(".dg-columns-menu").id);
+    expect(select.multiple).toBe(true);
+    expect(select.getAttribute("aria-label")).toBe("Columns");
+    const options = () => [...select.options].map((option) => [option.value, option.selected]);
+    expect(options()).toEqual([
         ["first_name", true],
         ["last_name", true],
     ]);
+
+    // The list is filled when its button is used.
+    button.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    const boxes = () => [...grid.querySelectorAll(".dg-columns-menu input[data-name]")];
+    expect(boxes().map((box) => box.checked)).toEqual([true, true]);
     boxes()[1].checked = false;
     change(boxes()[1]);
     expect(grid.hiddenColumns().map((column) => column.field)).toEqual(["last_name"]);
+    // The select follows a change made elsewhere.
+    expect(options()).toEqual([
+        ["first_name", true],
+        ["last_name", false],
+    ]);
+    // The last visible column stays.
     boxes()[0].checked = false;
     change(boxes()[0]);
     expect(boxes()[0].checked).toBe(true);
     expect(grid.hiddenColumns()).toHaveLength(1);
-    boxes()[1].checked = true;
-    change(boxes()[1]);
+
+    // The native select applies its whole selection on change; the list follows.
+    select.options[1].selected = true;
+    change(select);
     expect(grid.hiddenColumns()).toEqual([]);
+    expect(boxes().map((box) => box.checked)).toEqual([true, true]);
+    // An empty selection keeps the first column.
+    for (const option of select.options) {
+        option.selected = false;
+    }
+    change(select);
+    expect(grid.hiddenColumns().map((column) => column.field)).toEqual(["last_name"]);
+    expect(options()).toEqual([
+        ["first_name", true],
+        ["last_name", false],
+    ]);
+
+    grid.options.menu = false;
+    grid.renderTable();
+    expect(grid.querySelector(".dg-columns-control")).toBeNull();
+});
+
+test("columns folded by the responsive layout are marked, never counted as hidden", async () => {
+    const grid = await makeGrid();
+    grid.setColProp("last_name", "responsiveHidden", true);
+    grid.getPlugin("ContextMenu").renderColumnsMenu();
+    grid.renderTable();
+    const select = grid.querySelector(".dg-columns-select");
+    expect([...select.options].map((option) => [option.textContent, option.selected])).toEqual([
+        ["First", true],
+        ["Last (in details)", true],
+    ]);
+    // Folded is not hidden: hiding the only on-screen column is still allowed.
+    expect(openMenu(grid, "first_name")).toEqual(["hideColumn"]);
 });
 
 test("a right click on a column header opens its menu, other header areas stay native", async () => {

@@ -36,6 +36,7 @@ const labels = {
     clearFilter: "फ़िल्टर साफ़ करें",
     hideColumn: "कॉलम छिपाएँ",
     columns: "कॉलम",
+    columnFolded: "{column} (विवरण में)",
     search: "खोजें",
     noData: "कोई डेटा नहीं",
     noResults: '"{query}" के लिए कोई परिणाम नहीं',

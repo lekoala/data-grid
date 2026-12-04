@@ -1,4 +1,5 @@
 import { autoUpdate, reposition, repositionAt } from "@lekoala/floating";
+import { isColumnFolded } from "../columns.js";
 import BasePlugin from "../core/base-plugin.js";
 import { styleControl } from "../utils/controlClasses.js";
 import { supportsPopover } from "../utils/popover.js";
@@ -20,19 +21,23 @@ function closePopover(surface) {
 }
 
 /**
- * Column menus. With `menu` on and Popover support, every data column header
- * gets an actions button, and a right click on a header opens the same menu
- * at the pointer. The menu only lists what the column can do in the current
- * state: sort (direct header sorting stays the primary interaction), clear
- * its active filter, hide it, and a Columns submenu toggling the visibility
- * of every column. Each item goes through the public grid API, so the
- * headers, the filter row and `grid.query` stay the single source of truth.
+ * Column menus and the Columns control, two separate concerns:
  *
- * Both surfaces are native `popover="auto"` lists: the browser owns the top
- * layer, light dismissal, Escape and the nesting of the Columns submenu under
- * its invoker; this plugin only fills and positions them. They are action
+ * - column actions: with Popover support, every data column header gets a
+ *   menu button (and a right click opens the same menu at the pointer). It
+ *   lists what that column can do now: sort (direct header sorting stays the
+ *   primary interaction), clear its active filter, hide it;
+ * - column visibility: a Columns control in the topbar. A fine pointer gets a
+ *   button opening a checkbox list; a coarse pointer gets a native
+ *   `<select multiple>`, which phones present as their own full-screen picker.
+ *   CSS picks one by pointer type, so both stay in the DOM and in sync.
+ *
+ * Every change goes through the public grid API, so the headers, the filter
+ * row and `grid.query` stay the single source of truth. The popovers are
+ * native `popover="auto"` lists: the browser owns the top layer, light
+ * dismissal and Escape; this plugin fills and positions them. They are action
  * lists, not ARIA menus (Tab / Enter / Space / Escape), like the collapsed row
- * actions. Without Popover the headers stay as they are and the right click
+ * actions. Without Popover there is no header button and the right click
  * keeps the browser's own context menu.
  */
 class ContextMenu extends BasePlugin {
@@ -43,8 +48,10 @@ class ContextMenu extends BasePlugin {
         super(grid);
         /** @type {HTMLUListElement|null} Column actions */
         this.menu = null;
-        /** @type {HTMLUListElement|null} Column visibility submenu */
+        /** @type {HTMLUListElement|null} Column visibility list */
         this.columnsMenu = null;
+        /** @type {HTMLSpanElement|null} Topbar Columns control: button + native select */
+        this.control = null;
         /** @type {String|null} Field of the column the actions menu was opened for */
         this.field = null;
         /** @type {HTMLElement|{x: Number, y: Number}|null} Header button or pointer position */
@@ -60,11 +67,15 @@ class ContextMenu extends BasePlugin {
             this.grid.addEventListener("contextmenu", this);
             this.grid.addEventListener("click", this);
         }
+        this.grid.addEventListener("columnVisibility", this);
     }
 
     disconnected() {
         this.grid.removeEventListener("contextmenu", this);
         this.grid.removeEventListener("click", this);
+        this.grid.removeEventListener("columnVisibility", this);
+        this.control?.remove();
+        this.control = null;
         for (const stop of this.positioning.values()) {
             stop();
         }
@@ -124,8 +135,10 @@ class ContextMenu extends BasePlugin {
         if (this.anchor instanceof HTMLElement && !this.anchor.isConnected) {
             closePopover(this.menu);
         }
+        this.#renderControl();
         if (!this.enabled) {
             closePopover(this.menu);
+            closePopover(this.columnsMenu);
             return;
         }
         const menu = this.#ensureMenus();
@@ -149,7 +162,146 @@ class ContextMenu extends BasePlugin {
         }
     }
 
+    /**
+     * Add, refresh or remove the topbar Columns control. The native select
+     * needs no Popover; the button does.
+     */
+    #renderControl() {
+        const grid = this.grid;
+        if (!grid.options.menu || !grid.isConnected) {
+            this.control?.remove();
+            this.control = null;
+            return;
+        }
+        if (!this.control?.isConnected) {
+            const doc = grid.ownerDocument;
+            const control = doc.createElement("span");
+            control.className = "dg-columns-control";
+            if (this.#ensureMenus() && this.columnsMenu) {
+                const button = doc.createElement("button");
+                button.type = "button";
+                button.className = "dg-columns-toggle";
+                button.setAttribute("popovertarget", this.columnsMenu.id);
+                button.setAttribute("aria-expanded", "false");
+                styleControl(grid, button, "action");
+                control.appendChild(button);
+            }
+            const select = doc.createElement("select");
+            select.multiple = true;
+            select.className = "dg-columns-select";
+            select.addEventListener("change", this);
+            select.addEventListener("focus", this);
+            select.addEventListener("pointerdown", this);
+            styleControl(grid, select, "select");
+            control.appendChild(select);
+            const end = grid.ensureTopbar().querySelector(":scope > .dg-topbar-end");
+            end?.appendChild(control);
+            this.control = control;
+        }
+        this.#labelControl();
+        this.#renderSelect();
+    }
+
+    #labelControl() {
+        const label = this.grid.labels.columns;
+        const button = this.control?.querySelector(".dg-columns-toggle");
+        if (button) {
+            button.textContent = label;
+        }
+        this.control?.querySelector("select")?.setAttribute("aria-label", label);
+        this.columnsMenu?.setAttribute("aria-label", label);
+    }
+
+    /**
+     * The visibility choices: every base column, folded ones marked so the
+     * user knows where they went.
+     * @returns {{ field: String, label: String, visible: Boolean }[]}
+     */
+    #choices() {
+        const grid = this.grid;
+        return grid.options.columns
+            .filter((column) => !column.attr && column.field)
+            .map((column) => {
+                const title = column.title || column.field || "";
+                return {
+                    field: column.field ?? "",
+                    label: isColumnFolded(column)
+                        ? grid.formatLabel(grid.labels.columnFolded, { column: title })
+                        : title,
+                    visible: !column.hidden,
+                };
+            });
+    }
+
+    /** Rebuild the native select options from the current column state. */
+    #renderSelect() {
+        const select = this.control?.querySelector("select");
+        if (!select) {
+            return;
+        }
+        const options = this.#choices().map(({ field, label, visible }) => {
+            const option = this.grid.ownerDocument.createElement("option");
+            option.value = field;
+            option.textContent = label;
+            option.selected = visible;
+            return option;
+        });
+        select.replaceChildren(...options);
+    }
+
+    /**
+     * Apply the native select: show what is selected, hide the rest. An
+     * empty selection keeps the first column, since a grid always shows one.
+     * @param {HTMLSelectElement} select
+     */
+    #applySelect(select) {
+        const grid = this.grid;
+        const wanted = new Set([...select.selectedOptions].map((option) => option.value));
+        if (!wanted.size && select.options[0]) {
+            wanted.add(select.options[0].value);
+        }
+        for (const { field, visible } of this.#choices()) {
+            if (wanted.has(field) && !visible) {
+                grid.showColumn(field);
+            } else if (!wanted.has(field) && visible) {
+                grid.hideColumn(field);
+            }
+        }
+        this.#renderSelect();
+    }
+
+    /** Visibility changed (any API): keep both controls truthful. */
+    oncolumnVisibility() {
+        this.#renderSelect();
+        // Update the open list in place: rebuilding it would drop the focus
+        // of the checkbox the user just toggled.
+        for (const { field, visible } of this.#choices()) {
+            for (const input of this.columnsMenu?.querySelectorAll("input[data-name]") ?? []) {
+                if (/** @type {HTMLInputElement} */ (input).dataset.name === field) {
+                    /** @type {HTMLInputElement} */ (input).checked = visible;
+                }
+            }
+        }
+    }
+
+    /**
+     * Refresh the native select right before its picker opens: responsive
+     * folding changes with the width and does not announce itself.
+     * @param {Event} event
+     */
+    onfocus(event) {
+        if (event.target instanceof HTMLSelectElement) {
+            this.#renderSelect();
+        }
+    }
+
+    /** @param {Event} event */
+    onpointerdown(event) {
+        this.onfocus(event);
+    }
+
     updateLabels() {
+        this.#labelControl();
         for (const toggle of this.grid.querySelectorAll(".dg-column-menu-toggle")) {
             const column = this.#columnOf(toggle.closest("th"));
             if (column && this.grid.ownsControl(toggle)) {
@@ -163,7 +315,9 @@ class ContextMenu extends BasePlugin {
      * @param {import("../data-grid.js").Column} column
      */
     #labelToggle(toggle, column) {
-        const label = this.grid.formatLabel(this.grid.labels.columnActions, { column: column.title || column.field || "" });
+        const label = this.grid.formatLabel(this.grid.labels.columnActions, {
+            column: column.title || column.field || "",
+        });
         toggle.setAttribute("aria-label", label);
         toggle.title = label;
     }
@@ -202,11 +356,13 @@ class ContextMenu extends BasePlugin {
             }
             return;
         }
-        const item = /** @type {HTMLButtonElement|null} */ (target.closest(".dg-column-menu button[data-action]"));
-        if (item?.dataset.action === "columns") {
+        if (target.closest(".dg-columns-toggle")) {
             this.keyboardOpen = event.detail === 0;
             this.renderColumnsMenu();
-        } else if (item && !item.disabled) {
+            return;
+        }
+        const item = /** @type {HTMLButtonElement|null} */ (target.closest(".dg-column-menu button[data-action]"));
+        if (item && !item.disabled) {
             this.#run(item.dataset.action ?? "");
         }
     }
@@ -280,12 +436,7 @@ class ContextMenu extends BasePlugin {
         if (grid.isColumnFilterable(column) && grid.query.filters?.[field] !== undefined) {
             add("clearFilter", { separated: true });
         }
-        add("hideColumn", { separated: true, disabled: grid.visibleColumns().length <= 1 });
-        const columns = add("columns");
-        if (this.columnsMenu) {
-            columns.setAttribute("popovertarget", this.columnsMenu.id);
-            columns.setAttribute("aria-expanded", "false");
-        }
+        add("hideColumn", { separated: true, disabled: this.#shownCount() <= 1 });
         menu.replaceChildren(...items);
     }
 
@@ -295,7 +446,7 @@ class ContextMenu extends BasePlugin {
     #run(action) {
         const grid = this.grid;
         const field = this.field;
-        if (!field || action === "columns") {
+        if (!field) {
             return;
         }
         const anchor = this.anchor instanceof HTMLElement ? this.anchor : null;
@@ -309,7 +460,7 @@ class ContextMenu extends BasePlugin {
         } else if (action === "clearFilter") {
             const { [field]: _removed, ...filters } = grid.query.filters ?? {};
             grid.setQuery({ filters });
-        } else if (action === "hideColumn" && grid.visibleColumns().length > 1) {
+        } else if (action === "hideColumn" && this.#shownCount() > 1) {
             const th = anchor?.closest("th");
             grid.hideColumn(field);
             // The header button disappears with its column: hand the focus to
@@ -320,6 +471,15 @@ class ContextMenu extends BasePlugin {
             return;
         }
         anchor?.focus();
+    }
+
+    /**
+     * Columns the user has not hidden, folded ones included: the responsive
+     * layout unfolds them as soon as the room exists.
+     * @returns {Number}
+     */
+    #shownCount() {
+        return this.#choices().filter((choice) => choice.visible).length;
     }
 
     /**
@@ -351,15 +511,14 @@ class ContextMenu extends BasePlugin {
     ontoggle(event) {
         const surface = /** @type {HTMLElement} */ (event.target);
         const columns = surface === this.columnsMenu;
-        const invoker = columns ? this.menu?.querySelector("[data-action='columns']") : this.anchor;
+        const invoker = columns ? this.control?.querySelector(".dg-columns-toggle") : this.anchor;
         if (event.newState !== "open") {
             this.positioning.get(surface)?.();
             this.positioning.delete(surface);
-            const toggle = columns ? invoker : this.anchor;
-            if (toggle instanceof HTMLElement) {
+            if (invoker instanceof HTMLElement) {
+                const toggle = invoker;
                 toggle.setAttribute("aria-expanded", "false");
-                // Native restoration is not reliable for a nested popover:
-                // repair the focus when it is lost or still inside the closed
+                // Repair the focus when it is lost or still inside the closed
                 // surface, never when the user moved it elsewhere.
                 const active = this.grid.ownerDocument.activeElement;
                 const lost = active === null || active === this.grid.ownerDocument.body || surface.contains(active);
@@ -371,14 +530,12 @@ class ContextMenu extends BasePlugin {
         }
         if (invoker instanceof HTMLElement) {
             invoker.setAttribute("aria-expanded", "true");
-            const rtl = getComputedStyle(this.grid).direction === "rtl";
-            const placement = columns ? (rtl ? "left-start" : "right-start") : "bottom-end";
             const update = () => {
                 if (!invoker.isConnected) {
                     closePopover(surface);
                     return false;
                 }
-                return reposition(invoker, surface, { placement, distance: columns ? 0 : 2 });
+                return reposition(invoker, surface, { placement: "bottom-end", distance: 2 });
             };
             if (update()) {
                 this.positioning.set(surface, autoUpdate(invoker, surface, update));
@@ -405,6 +562,10 @@ class ContextMenu extends BasePlugin {
      */
     onchange(event) {
         const target = event.target;
+        if (target instanceof HTMLSelectElement && target === this.control?.querySelector("select")) {
+            this.#applySelect(target);
+            return;
+        }
         if (!(target instanceof HTMLInputElement) || !this.grid.ownsControl(target)) {
             return;
         }
@@ -415,7 +576,7 @@ class ContextMenu extends BasePlugin {
         const grid = this.grid;
         if (target.checked) {
             grid.showColumn(field);
-        } else if (grid.visibleColumns().length <= 1) {
+        } else if (this.#shownCount() <= 1) {
             target.checked = true;
         } else {
             grid.hideColumn(field);
@@ -433,18 +594,15 @@ class ContextMenu extends BasePlugin {
         }
         menu.setAttribute("aria-label", grid.labels.columns);
         menu.replaceChildren();
-        for (const col of grid.options.columns) {
-            if (col.attr) {
-                continue;
-            }
+        for (const { field, label: text, visible } of this.#choices()) {
             const li = grid.ownerDocument.createElement("li");
             const label = grid.ownerDocument.createElement("label");
             const checkbox = grid.ownerDocument.createElement("input");
             checkbox.type = "checkbox";
-            checkbox.dataset.name = col.field ?? "";
+            checkbox.dataset.name = field;
             styleControl(grid, checkbox, "check");
-            checkbox.checked = !col.hidden;
-            label.append(checkbox, col.title ?? "");
+            checkbox.checked = visible;
+            label.append(checkbox, text);
             li.appendChild(label);
             menu.appendChild(li);
         }

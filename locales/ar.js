@@ -36,6 +36,7 @@ const labels = {
     clearFilter: "مسح عامل التصفية",
     hideColumn: "إخفاء العمود",
     columns: "الأعمدة",
+    columnFolded: "{column} (في التفاصيل)",
     search: "بحث",
     noData: "لا توجد بيانات",
     noResults: 'لا توجد نتائج لـ "{query}"',

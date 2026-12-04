@@ -1,27 +1,33 @@
 import BasePlugin from "../core/base-plugin.js";
 export type Labels = import("../data-grid.js").Labels;
 /**
- * Column menus. With `menu` on and Popover support, every data column header
- * gets an actions button, and a right click on a header opens the same menu
- * at the pointer. The menu only lists what the column can do in the current
- * state: sort (direct header sorting stays the primary interaction), clear
- * its active filter, hide it, and a Columns submenu toggling the visibility
- * of every column. Each item goes through the public grid API, so the
- * headers, the filter row and `grid.query` stay the single source of truth.
+ * Column menus and the Columns control, two separate concerns:
  *
- * Both surfaces are native `popover="auto"` lists: the browser owns the top
- * layer, light dismissal, Escape and the nesting of the Columns submenu under
- * its invoker; this plugin only fills and positions them. They are action
+ * - column actions: with Popover support, every data column header gets a
+ *   menu button (and a right click opens the same menu at the pointer). It
+ *   lists what that column can do now: sort (direct header sorting stays the
+ *   primary interaction), clear its active filter, hide it;
+ * - column visibility: a Columns control in the topbar. A fine pointer gets a
+ *   button opening a checkbox list; a coarse pointer gets a native
+ *   `<select multiple>`, which phones present as their own full-screen picker.
+ *   CSS picks one by pointer type, so both stay in the DOM and in sync.
+ *
+ * Every change goes through the public grid API, so the headers, the filter
+ * row and `grid.query` stay the single source of truth. The popovers are
+ * native `popover="auto"` lists: the browser owns the top layer, light
+ * dismissal and Escape; this plugin fills and positions them. They are action
  * lists, not ARIA menus (Tab / Enter / Space / Escape), like the collapsed row
- * actions. Without Popover the headers stay as they are and the right click
+ * actions. Without Popover there is no header button and the right click
  * keeps the browser's own context menu.
  */
 declare class ContextMenu extends BasePlugin {
     #private;
     /** @type {HTMLUListElement|null} Column actions */
     menu: HTMLUListElement | null;
-    /** @type {HTMLUListElement|null} Column visibility submenu */
+    /** @type {HTMLUListElement|null} Column visibility list */
     columnsMenu: HTMLUListElement | null;
+    /** @type {HTMLSpanElement|null} Topbar Columns control: button + native select */
+    control: HTMLSpanElement | null;
     /** @type {String|null} Field of the column the actions menu was opened for */
     field: string | null;
     /** @type {HTMLElement|{x: Number, y: Number}|null} Header button or pointer position */
@@ -49,6 +55,16 @@ declare class ContextMenu extends BasePlugin {
      * @param {import("../core/base-plugin.js").RenderContext} context
      */
     afterRender(context: import("../core/base-plugin.js").RenderContext): void;
+    /** Visibility changed (any API): keep both controls truthful. */
+    oncolumnVisibility(): void;
+    /**
+     * Refresh the native select right before its picker opens: responsive
+     * folding changes with the width and does not announce itself.
+     * @param {Event} event
+     */
+    onfocus(event: Event): void;
+    /** @param {Event} event */
+    onpointerdown(event: Event): void;
     updateLabels(): void;
     /**
      * Header button: fill the menu before the button's native popover

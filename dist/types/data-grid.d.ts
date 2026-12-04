@@ -621,9 +621,13 @@ export type Labels = {
     clearFilter: string;
     hideColumn: string;
     /**
-     * - column visibility submenu
+     * - column visibility control
      */
     columns: string;
+    /**
+     * - a column folded into the row details by the responsive plugin, with {column}
+     */
+    columnFolded: string;
     search: string;
     noData: string;
     /**

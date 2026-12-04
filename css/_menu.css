@@ -107,6 +107,31 @@ data-grid th > .dg-column-menu-toggle:focus-visible {
   }
 }
 
+/* A narrow table has no room for one more glyph per header: the buttons go,
+   header taps keep sorting, the topbar Columns control keeps visibility and
+   a right click still opens the column menu. The table viewport is a named
+   inline-size container; its width comes from the frame. */
+data-grid > .dg-frame > .dg-scroll {
+  container: dg-table / inline-size;
+}
+
+@container dg-table (max-width: 30rem) {
+  data-grid th > .dg-column-menu-toggle,
+  data-grid th > .dg-column-menu-toggle:hover,
+  data-grid th > .dg-column-menu-toggle:active,
+  data-grid th > .dg-column-menu-toggle:focus {
+    display: none;
+  }
+
+  data-grid th.dg-has-menu {
+    padding-right: var(--dg-padding-x);
+  }
+
+  data-grid th.dg-sortable.dg-has-menu {
+    padding-right: 0;
+  }
+}
+
 @media (forced-colors: active) {
   data-grid th > .dg-column-menu-toggle {
     color: ButtonText;
@@ -157,8 +182,7 @@ data-grid .dg-column-menu button {
   width: 100%;
 }
 
-data-grid .dg-column-menu button:hover:not(:disabled),
-data-grid .dg-column-menu button[aria-expanded="true"] {
+data-grid .dg-column-menu button:hover:not(:disabled) {
   background-color: var(--dg-row-hover-bg);
 }
 
@@ -172,26 +196,50 @@ data-grid .dg-column-menu button:disabled {
   opacity: 0.45;
 }
 
-/* The current sort direction carries a check mark; the Columns entry an
-   arrow towards its submenu. Both sit at the inline end. */
-data-grid .dg-column-menu button[aria-pressed="true"]::after,
-data-grid .dg-column-menu button[popovertarget]::after {
+/* The current sort direction carries a check mark at the inline end. */
+data-grid .dg-column-menu button[aria-pressed="true"]::after {
   background-color: currentColor;
   content: "";
   flex: none;
   inline-size: 1rem;
   block-size: 1rem;
   margin-left: auto;
-}
-
-data-grid .dg-column-menu button[aria-pressed="true"]::after {
   color: var(--dg-accent);
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='m5 12.5 4.5 4.5L19 7.5' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='m5 12.5 4.5 4.5L19 7.5' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
 }
 
-data-grid .dg-column-menu button[popovertarget]::after {
-  color: var(--dg-muted-color);
-  -webkit-mask: var(--dg-icon-disclosure) center / contain no-repeat;
-  mask: var(--dg-icon-disclosure) center / contain no-repeat;
+/* Columns control: one visible button everywhere. A fine pointer opens its
+   checkbox list; on a coarse pointer the native multiple select covers the
+   button, transparent, so a tap opens the phone's own picker. Both stay in
+   the DOM and in sync. */
+data-grid .dg-columns-control {
+  display: inline-flex;
+  flex: none;
+  position: relative;
+}
+
+data-grid .dg-columns-control > .dg-columns-select {
+  display: none;
+}
+
+@media (pointer: coarse) {
+  data-grid .dg-columns-control > .dg-columns-toggle {
+    pointer-events: none;
+  }
+
+  data-grid .dg-columns-control > .dg-columns-select {
+    appearance: none;
+    cursor: pointer;
+    display: block;
+    /* 16px keeps iOS from zooming on focus. */
+    font-size: 16px;
+    margin: 0;
+    opacity: 0;
+    position: absolute;
+    top: 0;
+    left: 0;
+    inline-size: 100%;
+    block-size: 100%;
+  }
 }

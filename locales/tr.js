@@ -36,6 +36,7 @@ const labels = {
     clearFilter: "Filtreyi temizle",
     hideColumn: "Sütunu gizle",
     columns: "Sütunlar",
+    columnFolded: "{column} (ayrıntılarda)",
     search: "Ara",
     noData: "Veri yok",
     noResults: '"{query}" için sonuç yok',

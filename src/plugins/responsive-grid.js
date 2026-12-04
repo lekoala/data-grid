@@ -1,3 +1,4 @@
+import { isColumnFolded } from "../columns.js";
 import BasePlugin from "../core/base-plugin.js";
 import debounce from "../utils/debounce.js";
 import { createDisclosureButton } from "../utils/disclosureButton.js";
@@ -64,10 +65,26 @@ class ResponsiveGrid extends BasePlugin {
 
     connected() {
         this.#observe();
+        this.grid.addEventListener("columnVisibility", this);
     }
 
     disconnected() {
         this.#stopObserving();
+        this.grid.removeEventListener("columnVisibility", this);
+    }
+
+    /**
+     * A column shown or hidden by the user changes both the details content
+     * and the room left: rebuild the open details, then refit on the next
+     * observation, which may unfold a column into the freed space.
+     */
+    oncolumnVisibility() {
+        if (!this.grid.options.responsive || !this.grid.table) {
+            return;
+        }
+        this.#rebuildDetailsSafely();
+        this.#lastProcessedWidth = null;
+        this.#scheduleResize?.();
     }
 
     /**
@@ -179,7 +196,7 @@ class ResponsiveGrid extends BasePlugin {
      * @returns {Boolean}
      */
     #hasHiddenColumns() {
-        return this.grid.options.columns.some((column) => column.responsiveHidden);
+        return this.grid.options.columns.some(isColumnFolded);
     }
 
     /**
@@ -331,7 +348,7 @@ class ResponsiveGrid extends BasePlugin {
             }, 0);
         const requiredWidth = (
             /** @type {ResponsiveItem[]} */ visibleItems,
-            withToggle = items.some(({ column }) => column?.responsiveHidden),
+            withToggle = items.some(({ column }) => column && isColumnFolded(column)),
         ) => {
             let total = fixedWidth;
             if (withToggle && grid.options.responsiveToggle && !this.#sharesDisclosure()) {
@@ -630,7 +647,10 @@ class ResponsiveGrid extends BasePlugin {
      * @param {HTMLTableRowElement} childRow
      */
     #restoreChildRow(tr, childRow) {
-        for (const col of childRow.querySelectorAll(`.${RESPONSIVE_CLASS}-hidden`)) {
+        // Every column cell goes back, not only the folded ones: a column the
+        // user hid while it sat in the details lost its folded class first,
+        // and removing the detail row must never drop a real cell.
+        for (const col of childRow.querySelectorAll("td[data-column-id]")) {
             tr.appendChild(col);
             col.setAttribute("hidden", "");
         }

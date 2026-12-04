@@ -36,6 +36,7 @@ const labels = {
     clearFilter: "Hapus filter",
     hideColumn: "Sembunyikan kolom",
     columns: "Kolom",
+    columnFolded: "{column} (di detail)",
     search: "Cari",
     noData: "Tidak ada data",
     noResults: 'Tidak ada hasil untuk "{query}"',

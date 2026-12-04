@@ -257,7 +257,7 @@ Some options only work if the proper plugin is loaded.
 | `bulkActions`         | `BulkAction[]`       | `[]`                 | Bulk actions on the current selection                        |
 | `resizable`           | `Boolean`            | `false`              | Resizable columns                                            |
 | `reorder`             | `Boolean`            | `false`              | Draggable column headers                                     |
-| `menu`                | `Boolean`            | `false`              | Column menus (header button, right click); needs Popover     |
+| `menu`                | `Boolean`            | `false`              | Column menus and a topbar Columns control                    |
 | `responsive`          | `Boolean`            | `false`              | Responsive columns                                           |
 | `responsiveToggle`    | `Boolean`            | `true`               | Show toggle column on small screens                          |
 | `responsiveStartOpen` | `Boolean`            | `false`              | Open responsive detail rows by default                       |

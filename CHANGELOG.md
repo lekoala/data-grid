@@ -22,16 +22,24 @@ not documented.
 - The page input is sized to the digits of the last page (a square like the pager buttons up to 9 pages) and drops
   the native spinners, which shifted the number off-center. A narrow footer now stays on one line longer.
 
-- `menu: true` now gives each data column header a menu button (revealed on hover and keyboard focus, always
-  visible on touch). The menu lists what the column can do now: sort, clear its filter, hide it, and a Columns
-  submenu with the visibility checkboxes. A header right click opens the same menu at the pointer instead of the
-  visibility list; the visibility list is one step away under Columns. `.dg-context-menu` is replaced by
-  `.dg-column-menu` and `.dg-columns-menu`.
+- `menu: true` now separates column actions from column visibility:
+  - each data column header gets a menu button (revealed on hover and keyboard focus, always visible on touch)
+    listing what the column can do now: sort, clear its filter, hide it. A header right click opens the same menu at
+    the pointer. In a table narrower than 30rem the header buttons go, so headers keep their room;
+  - visibility moves to a Columns control in the topbar: a checkbox list for a fine pointer, a native
+    `<select multiple>` (the phone's own picker) for a coarse pointer. Columns folded by `responsive` are marked
+    "(in details)".
+
+  The right click no longer opens the visibility list directly. `.dg-context-menu` is replaced by `.dg-column-menu`
+  and `.dg-columns-menu`.
 - Header titles narrower than their column truncate with an ellipsis instead of overflowing from the start edge of
   end-aligned columns.
 
 ### Fixed
 
+- Hiding a column while `responsive` showed it in an open row detail removed its cells from the row, and the column
+  stayed listed in the details. Hidden columns now leave the details, their cells stay, and the freed room can
+  unfold another column.
 - `sortAsc()`, `sortDesc()`, `sortNone()`, `setQuery()` and `resetQuery()` did not update the header sort state, and
   filters set through `setQuery()` or `resetQuery()` did not update the filter row. Headers and filter controls now
   follow `grid.query`, whichever API changed it; text being typed in a filter is kept across unrelated changes.
@@ -41,7 +49,7 @@ not documented.
 ### Added
 
 - `demo/controls.html`, a lab page showing the controls of each capability set at several component widths,
-  themes, densities and directions.
+  themes, densities and directions, with a mobile scenario (responsive priorities, column menus, selection).
 
 ## [3.12.0] - 2026-12-04
 

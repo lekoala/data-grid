@@ -8,6 +8,7 @@ import {
     getColumnAlign,
     getColumnFilterType,
     getFirstFilterOption,
+    isColumnFolded,
     isColumnHidden,
     isPercentColumn,
     orderColumns,
@@ -351,7 +352,8 @@ const defaultControlClasses = { button: "", action: "", input: "", select: "", c
  * @property {String} clearSort
  * @property {String} clearFilter
  * @property {String} hideColumn
- * @property {String} columns - column visibility submenu
+ * @property {String} columns - column visibility control
+ * @property {String} columnFolded - a column folded into the row details by the responsive plugin, with {column}
  * @property {String} search
  * @property {String} noData
  * @property {String} noResults - empty state when a search yields nothing, with {query}
@@ -3213,7 +3215,7 @@ class DataGrid extends BaseElement {
                     continue;
                 }
                 cell.toggleAttribute("hidden", hidden);
-                cell.classList.toggle("dg-responsive-hidden", Boolean(column.responsiveHidden));
+                cell.classList.toggle("dg-responsive-hidden", isColumnFolded(column));
             }
         }
         this.#syncSpanningCells();
