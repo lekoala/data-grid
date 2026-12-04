@@ -1125,7 +1125,7 @@ var DEFAULT_LABELS = {
   resultCount: "Total: {count}",
   loadMore: "Load more",
   loadedCount: "{count} of {total}",
-  loadedCountUnknown: "{count}",
+  loadedCountUnknown: "{count} loaded",
   selectedCount: "{count} selected",
   selectAll: "Select all rows",
   selectRow: "Select {row}",
@@ -3159,8 +3159,10 @@ class DataGrid extends base_element_default {
     return this.refresh();
   }
   showPageSizeChanged() {
-    this.selectPerPage?.toggleAttribute("hidden", !this.options.showPageSize);
-    this.selectPerPage?.closest(".dg-select-field")?.toggleAttribute("hidden", !this.options.showPageSize);
+    const hidden = !this.options.showPageSize;
+    this.selectPerPage?.toggleAttribute("hidden", hidden);
+    this.selectPerPage?.closest(".dg-select-field")?.toggleAttribute("hidden", hidden);
+    this.selectPerPage?.closest(".dg-page-nav")?.toggleAttribute("hidden", hidden);
     this.updateMetaLabel();
   }
   responsiveChanged() {
@@ -3203,7 +3205,7 @@ class DataGrid extends base_element_default {
   }
   ensureTopbar() {
     const frame = this.querySelector(":scope > .dg-frame");
-    let topbar = this.querySelector(":scope > .dg-frame > .dg-topbar") ?? this.querySelector(":scope > .dg-topbar");
+    let topbar = this.querySelector(":scope > .dg-topbar");
     if (!topbar) {
       topbar = document.createElement("div");
       topbar.className = "dg-topbar";
@@ -3212,15 +3214,13 @@ class DataGrid extends base_element_default {
       const end = document.createElement("div");
       end.className = "dg-topbar-end";
       topbar.append(start, end);
-      if (frame) {
-        frame.insertBefore(topbar, frame.firstChild);
-      } else {
-        this.insertBefore(topbar, this.firstChild);
-      }
-      return topbar;
     }
-    if (frame && frame.firstElementChild !== topbar) {
-      frame.insertBefore(topbar, frame.firstChild);
+    if (frame) {
+      if (frame.previousElementSibling !== topbar) {
+        frame.before(topbar);
+      }
+    } else if (!topbar.parentNode) {
+      this.prepend(topbar);
     }
     let start = topbar.querySelector(":scope > .dg-topbar-start");
     let end = topbar.querySelector(":scope > .dg-topbar-end");
@@ -3394,7 +3394,7 @@ class DataGrid extends base_element_default {
     } else {
       scroll.className = "dg-scroll";
     }
-    if (this.querySelector(":scope > .dg-topbar, :scope > .dg-frame > .dg-topbar")) {
+    if (this.querySelector(":scope > .dg-topbar")) {
       this.ensureTopbar();
     }
     const footer = frame.querySelector(":scope > .dg-footer");

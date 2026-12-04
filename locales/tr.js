@@ -12,7 +12,7 @@ const labels = {
     resultCount: "Toplam: {count}",
     loadMore: "Daha fazla yükle",
     loadedCount: "{count} / {total}",
-    loadedCountUnknown: "{count}",
+    loadedCountUnknown: "Yüklenen: {count}",
     selectedCount: "Seçilen: {count}",
     selectAll: "Tüm satırları seç",
     selectRow: "{row} seç",

@@ -5,6 +5,29 @@ Notable changes to data-grid are documented here.
 This changelog starts with the 3.x series. Earlier releases are intentionally
 not documented.
 
+## [Unreleased]
+
+### Changed
+
+- **Breaking DOM change:** the topbar is detached from the table card. `.dg-topbar` is now a direct child of
+  `<data-grid>`, right before `.dg-frame`, with no surface, border or inline padding of its own; `.dg-frame` holds
+  only `.dg-scroll` and `.dg-footer`. Class names and zones are unchanged. Retarget `.dg-frame > .dg-topbar`
+  selectors to `data-grid > .dg-topbar`. Overrides that removed the frame chrome to fake a detached toolbar can go.
+- In a topbar narrower than 30rem that also holds other controls, an idle, empty search folds into an icon control
+  and unfolds when focused. Opt out with `container-type: normal` on `.dg-topbar`. See `docs/styling.md`.
+- `loadedCountUnknown` (`pager: "more"` without a total) now names what it counts: "20 loaded" instead of a bare
+  "20", in the footer and in the status announcement. All locales are updated; apps that set this label keep theirs.
+
+### Fixed
+
+- `showPageSize: false` hid the page size select only in the DOM: its field stayed visible, so the range was shown
+  twice. The empty page navigation no longer pushes the range text to the middle of the footer either.
+
+### Added
+
+- `demo/controls.html`, a lab page showing the controls of each capability set at several component widths,
+  themes, densities and directions.
+
 ## [3.12.0] - 2026-12-04
 
 ### Added

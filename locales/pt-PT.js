@@ -12,7 +12,7 @@ const labels = {
     resultCount: "Total: {count}",
     loadMore: "Carregar mais",
     loadedCount: "{count} de {total}",
-    loadedCountUnknown: "{count}",
+    loadedCountUnknown: "Carregados: {count}",
     selectedCount: "Selecionados: {count}",
     selectAll: "Selecionar todas as linhas",
     selectRow: "Selecionar {row}",

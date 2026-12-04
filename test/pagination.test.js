@@ -44,11 +44,13 @@ test("the page-size select and its caret wrapper toggle together", async () => {
     const field = select.closest(".dg-select-field");
     expect(select.hidden).toBe(true);
     expect(field.hidden).toBe(true);
+    expect(field.closest(".dg-page-nav").hidden).toBe(true);
     expect(inst.querySelector(".dg-meta").textContent).toBe("1–10 of 30");
 
     inst.setAttribute("show-page-size", "");
     expect(select.hidden).toBe(false);
     expect(field.hidden).toBe(false);
+    expect(field.closest(".dg-page-nav").hidden).toBe(false);
     expect(inst.querySelector(".dg-meta").textContent).toBe("");
     removeGrid(inst);
 });

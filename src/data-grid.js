@@ -2150,8 +2150,12 @@ class DataGrid extends BaseElement {
     }
 
     showPageSizeChanged() {
-        this.selectPerPage?.toggleAttribute("hidden", !this.options.showPageSize);
-        this.selectPerPage?.closest(".dg-select-field")?.toggleAttribute("hidden", !this.options.showPageSize);
+        const hidden = !this.options.showPageSize;
+        this.selectPerPage?.toggleAttribute("hidden", hidden);
+        this.selectPerPage?.closest(".dg-select-field")?.toggleAttribute("hidden", hidden);
+        // The page nav only holds that field: an empty but displayed nav would
+        // keep the leading slot and push the range text to the middle.
+        this.selectPerPage?.closest(".dg-page-nav")?.toggleAttribute("hidden", hidden);
         this.updateMetaLabel();
     }
 
@@ -2215,21 +2219,20 @@ class DataGrid extends BaseElement {
 
     /**
      * Lazily create the shared top bar: `.dg-topbar > .dg-topbar-start +
-     * .dg-topbar-end`, as the first child of `.dg-frame`, above the scroll
-     * viewport. Both the bulk actions plugin and the core search control use
-     * it. A declarative `.dg-topbar` is reused: missing zones are created and
-     * free children (including text nodes) move into `start` around its
-     * existing content, so the author's order is preserved. Idempotent: an already-canonical
-     * topbar is left untouched. Grids without search, bulk actions or a
-     * declarative topbar never get one.
+     * .dg-topbar-end`, a direct child of the host placed right before
+     * `.dg-frame`. The bar is detached from the table card: it carries no
+     * border or surface of its own. Both the bulk actions plugin and the core
+     * search control use it. A declarative `.dg-topbar` is reused: missing
+     * zones are created and free children (including text nodes) move into
+     * `start` around its existing content, so the author's order is
+     * preserved. Idempotent: an already-canonical topbar is left untouched.
+     * Grids without search, bulk actions or a declarative topbar never get one.
      * @plugin
      * @returns {HTMLDivElement}
      */
     ensureTopbar() {
         const frame = /** @type {HTMLDivElement|null} */ (this.querySelector(":scope > .dg-frame"));
-        let topbar = /** @type {HTMLDivElement|null} */ (
-            this.querySelector(":scope > .dg-frame > .dg-topbar") ?? this.querySelector(":scope > .dg-topbar")
-        );
+        let topbar = /** @type {HTMLDivElement|null} */ (this.querySelector(":scope > .dg-topbar"));
         if (!topbar) {
             topbar = document.createElement("div");
             topbar.className = "dg-topbar";
@@ -2238,19 +2241,15 @@ class DataGrid extends BaseElement {
             const end = document.createElement("div");
             end.className = "dg-topbar-end";
             topbar.append(start, end);
-            // The topbar is grid chrome: first child of the frame, above the
-            // scroll viewport, symmetric with the footer below it.
-            if (frame) {
-                frame.insertBefore(topbar, frame.firstChild);
-            } else {
-                // Only reachable through direct external calls before
-                // connection; #wrapScroll() relocates it into the frame.
-                this.insertBefore(topbar, this.firstChild);
-            }
-            return topbar;
         }
-        if (frame && frame.firstElementChild !== topbar) {
-            frame.insertBefore(topbar, frame.firstChild);
+        // The topbar sits right before the frame. Before connection (direct
+        // external calls) it goes first; #wrapScroll() places it later.
+        if (frame) {
+            if (frame.previousElementSibling !== topbar) {
+                frame.before(topbar);
+            }
+        } else if (!topbar.parentNode) {
+            this.prepend(topbar);
         }
         let start = /** @type {HTMLDivElement|null} */ (topbar.querySelector(":scope > .dg-topbar-start"));
         let end = /** @type {HTMLDivElement|null} */ (topbar.querySelector(":scope > .dg-topbar-end"));
@@ -2505,10 +2504,10 @@ class DataGrid extends BaseElement {
         } else {
             scroll.className = "dg-scroll";
         }
-        // A declarative topbar belongs to the frame, above the viewport:
-        // normalize its zones even when nothing else needs the topbar.
-        // Grids without any topbar create none.
-        if (this.querySelector(":scope > .dg-topbar, :scope > .dg-frame > .dg-topbar")) {
+        // A declarative topbar sits right before the frame: normalize its
+        // zones even when nothing else needs the topbar. Grids without any
+        // topbar create none.
+        if (this.querySelector(":scope > .dg-topbar")) {
             this.ensureTopbar();
         }
         // The footer always sits after the viewport, never inside the table.

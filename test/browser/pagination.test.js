@@ -97,3 +97,25 @@ test.skipIf(IS_WINDOWS)(
     },
     15000,
 );
+
+test.skipIf(IS_WINDOWS)(
+    "showPageSize: false renders no page size field, only the range text",
+    async () => {
+        await using v = view();
+        await v.navigate(`${ensureServer()}/demo/controls.html?scenario=no-page-size`);
+        const grid = "document.querySelector('#scenario-no-page-size data-grid')";
+        await waitFor(v, `${grid}?.rows.length === 5 && !${grid}.loading`);
+        expect(
+            await read(v, `${grid}.footerEl.querySelector('.dg-page-nav > .dg-select-field').getClientRects().length`),
+        ).toBe(0);
+        expect(await read(v, `${grid}.footerEl.querySelector('.dg-meta').textContent.trim()`)).toBe("1–5 of 12");
+        // The range text takes the leading slot, before the page navigation.
+        expect(
+            await read(
+                v,
+                `${grid}.footerEl.querySelector('.dg-meta').getBoundingClientRect().left - ${grid}.footerEl.getBoundingClientRect().left < 40`,
+            ),
+        ).toBe(true);
+    },
+    15000,
+);

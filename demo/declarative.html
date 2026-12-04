@@ -19,31 +19,6 @@
   <style>
     /* Custom recipes, page CSS only: the core stays untouched. */
 
-    /* Detached toolbar: drop the shared frame chrome so the toolbar floats
-       above the table card, like grids did before the integrated topbar. */
-    #classic-demo-grid .dg-frame {
-      background: transparent;
-      border: 0;
-      border-radius: 0;
-    }
-    #classic-demo-grid .dg-topbar {
-      background: transparent;
-      border-bottom: 0;
-      padding-left: 0;
-      padding-right: 0;
-      margin-bottom: var(--dg-space-3);
-    }
-    #classic-demo-grid .dg-scroll {
-      background: var(--dg-bg);
-      border: 1px solid var(--dg-border-color);
-      border-bottom: 0;
-      border-radius: var(--dg-radius) var(--dg-radius) 0 0;
-    }
-    #classic-demo-grid .dg-footer {
-      border: 1px solid var(--dg-border-color);
-      border-radius: 0 0 var(--dg-radius) var(--dg-radius);
-    }
-
     /* Hero: borderless full-width search first, monthly total pinned
        top-right through the declarative end zone. */
     #search-total-grid .dg-search-field {
@@ -162,8 +137,8 @@
       <p class="demo-note">The <code>caption</code>, <code>colgroup</code> and table classes are preserved; the grid
         installs its own header rows, body and footer. <code>data-value</code> keeps a machine-readable value for
         filter/sort/search while the initial markup stays rich. The visible title lives in the bare
-        <code>.dg-topbar</code> above (normalized into start/end zones, so it sits next to the search inside the same
-        frame) while the <code>caption</code> stays as the visually-hidden accessible name: a single title row, never
+        <code>.dg-topbar</code> above (normalized into start/end zones, so it sits next to the search, above the
+        table card) while the <code>caption</code> stays as the visually-hidden accessible name: a single title row, never
         both. Searching for something absent shows <code>No results for "…"</code>, unless <code>no-data</code>
         overrides it.</p>
     </section>
@@ -228,7 +203,7 @@
 
     <section class="demo-grid">
       <h2>Declarative topbar</h2>
-      <p class="demo-lead">Application commands live in the same frame as the table: free topbar content is normalized
+      <p class="demo-lead">Application commands share the detached toolbar above the table card: free topbar content is normalized
         into <code>.dg-topbar-start</code> while the global search lands in <code>.dg-topbar-end</code>. The density
         button below is an ordinary element wired with a few lines of JavaScript.</p>
 
@@ -370,45 +345,6 @@
                 <th data-field="company">Company</th>
               </tr>
             </thead>
-          </table>
-        </data-grid>
-      </div>
-    </section>
-
-    <section class="demo-grid">
-      <h2>Detached toolbar</h2>
-      <p class="demo-lead">Opting out of the shared frame with page CSS only: the frame chrome is removed so the
-        toolbar floats above the table card, like grids did before the integrated topbar. The DOM contract is
-        untouched — same markup, same normalization.</p>
-
-      <div class="demo-frame">
-        <data-grid id="classic-demo-grid" sortable searchable search-placeholder="Search users…" page-size="3">
-          <table>
-            <caption>Users</caption>
-            <thead>
-              <tr>
-                <th data-field="name">Name</th>
-                <th data-field="email">Email</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr data-row-key="1">
-                <td>Ada Lovelace</td>
-                <td>ada@example.com</td>
-              </tr>
-              <tr data-row-key="2">
-                <td>Grace Hopper</td>
-                <td>grace@example.com</td>
-              </tr>
-              <tr data-row-key="3">
-                <td>Alan Turing</td>
-                <td>alan@example.com</td>
-              </tr>
-              <tr data-row-key="4">
-                <td>Margaret Hamilton</td>
-                <td>margaret@example.com</td>
-              </tr>
-            </tbody>
           </table>
         </data-grid>
       </div>

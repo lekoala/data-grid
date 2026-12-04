@@ -983,13 +983,14 @@ declare class DataGrid extends BaseElement {
     populatePageSizes(): void;
     /**
      * Lazily create the shared top bar: `.dg-topbar > .dg-topbar-start +
-     * .dg-topbar-end`, as the first child of `.dg-frame`, above the scroll
-     * viewport. Both the bulk actions plugin and the core search control use
-     * it. A declarative `.dg-topbar` is reused: missing zones are created and
-     * free children (including text nodes) move into `start` around its
-     * existing content, so the author's order is preserved. Idempotent: an already-canonical
-     * topbar is left untouched. Grids without search, bulk actions or a
-     * declarative topbar never get one.
+     * .dg-topbar-end`, a direct child of the host placed right before
+     * `.dg-frame`. The bar is detached from the table card: it carries no
+     * border or surface of its own. Both the bulk actions plugin and the core
+     * search control use it. A declarative `.dg-topbar` is reused: missing
+     * zones are created and free children (including text nodes) move into
+     * `start` around its existing content, so the author's order is
+     * preserved. Idempotent: an already-canonical topbar is left untouched.
+     * Grids without search, bulk actions or a declarative topbar never get one.
      * @plugin
      * @returns {HTMLDivElement}
      */

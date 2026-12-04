@@ -182,21 +182,16 @@ body {
   --dg-row-hover-bg: #faf9ff;
   --dg-control-border-color: #e6e6ee;
 }
-/* The View panel (topbar) overflows the frame, so its clipping is lifted. The scroll viewport still
-   clips the table horizontally, but the rounded corners below no longer clip
-   descendants: footer and table backgrounds must stay inside them. */
+/* The workspace card is the surface: the grid frame drops its own border and
+   follows the card's bottom corners. The detached topbar sits outside the
+   frame, so the View panel overflows freely while the frame keeps clipping. */
 .customers-workspace data-grid > .dg-frame {
-  overflow: visible;
   border: 0;
   border-radius: 0 0 1.5rem 1.5rem;
 }
-.customers-workspace .dg-footer {
-  position: relative;
-  border-radius: 0 0 1.5rem 1.5rem;
-}
-.customers-workspace data-grid > .dg-frame > .dg-topbar {
+.customers-workspace data-grid > .dg-topbar {
   padding: 0.65rem 1.5rem;
-  border: 0;
+  margin-bottom: 0;
 }
 .customers-workspace .dg-topbar-end {
   margin: 0;
@@ -434,7 +429,7 @@ body {
   .customers-pills button {
     padding: 0.35rem 0.5rem;
   }
-  .customers-workspace data-grid > .dg-frame > .dg-topbar {
+  .customers-workspace data-grid > .dg-topbar {
     padding: 0.5rem 0.75rem;
   }
   .customers-workspace .dg-search-field {

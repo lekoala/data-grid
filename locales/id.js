@@ -12,7 +12,7 @@ const labels = {
     resultCount: "Total: {count}",
     loadMore: "Muat lebih banyak",
     loadedCount: "{count} dari {total}",
-    loadedCountUnknown: "{count}",
+    loadedCountUnknown: "Dimuat: {count}",
     selectedCount: "Dipilih: {count}",
     selectAll: "Pilih semua baris",
     selectRow: "Pilih {row}",

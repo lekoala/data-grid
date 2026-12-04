@@ -233,11 +233,26 @@ The pagination bar remains `.dg-footer`, outside the table.
 
 ## Topbar composition
 
-`searchable` and inline `bulkActions` share a `.dg-topbar` that lives inside
-`.dg-frame`, above the scroll viewport: frame = [topbar][scroll >
-table][footer] with a single shared border. No topbar is created for grids
-without search, inline bulk actions or declarative topbar content. Floating
-bulk actions (the default) live outside the frame, see below.
+`searchable` and inline `bulkActions` share a `.dg-topbar`, detached from the
+table card: it is a direct child of the grid, right before `.dg-frame`. The
+frame is the card, with [scroll > table][footer] and the outer border; the
+topbar has no surface, border or inline padding, so its controls align with
+the card edges. No topbar is created for grids without search, inline bulk
+actions or declarative topbar content. Floating bulk actions (the default) live
+outside the frame, see below.
+
+```html
+<data-grid>
+  <div class="dg-topbar">
+    <div class="dg-topbar-start">…</div>
+    <div class="dg-topbar-end">…</div>
+  </div>
+  <div class="dg-frame">
+    <div class="dg-scroll"><table>…</table></div>
+    <div class="dg-footer">…</div>
+  </div>
+</data-grid>
+```
 
 Provide your own commands declaratively; missing zones are created and free
 content moves into `.dg-topbar-start`, while the search input lands in
@@ -289,8 +304,30 @@ the title must stay put; a visible caption remains a valid quiet dataset
 label.
 
 The zones wrap naturally: on a narrow grid the actions stay on the first row
-and the search takes the second row at full width. Retarget topbar overrides
-to `.dg-frame > .dg-topbar`, as the bar is no longer a sibling of the frame.
+and the search takes the second row at full width. Target topbar overrides at
+`data-grid > .dg-topbar`.
+
+### Compact search
+
+The topbar is an inline-size container named `dg-topbar`, so its controls adapt
+to the grid width, not the viewport. Below 30rem, when the topbar holds other
+controls too, an idle and empty search folds into a square icon control:
+
+- it is the same input, never recreated: focusing it (pointer, Tab, a script)
+  unfolds it in place, and it wraps onto its own row when it no longer fits;
+- it stays unfolded while it holds a value, so an active search stays visible;
+- a lone search keeps its permanent field, and host-skinned inputs
+  (`controlClasses`) are left alone since they have no icon to fold into.
+
+To keep a permanent field, opt out of the container:
+
+```css
+data-grid > .dg-topbar {
+  container-type: normal;
+}
+```
+
+`demo/controls.html` shows each capability set at 320, 600 and 1200px.
 
 ## Bootstrap theme
 

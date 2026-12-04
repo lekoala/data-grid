@@ -50,17 +50,33 @@ test("a grid without search, bulk actions or declarative topbar creates none", a
     removeGrid(inst);
 });
 
-test("the topbar lives inside the frame, above the scroll viewport", async () => {
+test("the topbar is detached: a host child right before the frame", async () => {
     const inst = await makeReadyGrid({ searchable: true });
     const frame = inst.querySelector(":scope > .dg-frame");
     expect(frame).toBeTruthy();
-    const topbar = frame.querySelector(":scope > .dg-topbar");
+    const topbar = inst.querySelector(":scope > .dg-topbar");
     expect(topbar).toBeTruthy();
-    expect(frame.firstElementChild).toBe(topbar);
-    expect(topbar.nextElementSibling.classList.contains("dg-scroll")).toBe(true);
+    expect(frame.previousElementSibling).toBe(topbar);
+    // The frame is the table card only: [scroll][footer].
+    expect(frame.firstElementChild.classList.contains("dg-scroll")).toBe(true);
     expect(frame.lastElementChild.classList.contains("dg-footer")).toBe(true);
-    // No stray topbar outside the frame.
-    expect(inst.querySelector(":scope > .dg-topbar")).toBeNull();
+    expect(frame.querySelector(".dg-topbar")).toBeNull();
+    expect(inst.querySelectorAll(".dg-topbar")).toHaveLength(1);
+    removeGrid(inst);
+});
+
+test("ensureTopbar before connection prepends a topbar that lands before the frame", async () => {
+    const inst = new DataGrid({ searchable: true, dataSource: new ArrayDataSource(rows) });
+    const early = inst.ensureTopbar();
+    expect(inst.firstElementChild).toBe(early);
+    document.body.appendChild(inst);
+    await new Promise((resolve) => {
+        inst.addEventListener("connected", resolve, { once: true });
+        setTimeout(resolve, 2000);
+    });
+    expect(inst.querySelectorAll(".dg-topbar")).toHaveLength(1);
+    expect(inst.querySelector(":scope > .dg-frame").previousElementSibling).toBe(early);
+    expect(inst.querySelector(".dg-search").closest(".dg-topbar")).toBe(early);
     removeGrid(inst);
 });
 
@@ -69,8 +85,8 @@ test("a declarative topbar without zones is normalized, content preserved", asyn
     const inst = await makeReadyGrid({ searchable: true }, rows, topbar);
 
     const frame = inst.querySelector(":scope > .dg-frame");
-    expect(topbar.parentElement).toBe(frame);
-    expect(frame.firstElementChild).toBe(topbar);
+    expect(topbar.parentElement).toBe(inst);
+    expect(frame.previousElementSibling).toBe(topbar);
 
     const start = topbar.querySelector(":scope > .dg-topbar-start");
     const end = topbar.querySelector(":scope > .dg-topbar-end");
@@ -114,7 +130,7 @@ test("a lone declarative topbar is normalized without search or bulk actions", a
     const inst = await makeReadyGrid({}, rows, topbar);
 
     const frame = inst.querySelector(":scope > .dg-frame");
-    expect(topbar.parentElement).toBe(frame);
+    expect(frame.previousElementSibling).toBe(topbar);
     const start = topbar.querySelector(":scope > .dg-topbar-start");
     const end = topbar.querySelector(":scope > .dg-topbar-end");
     expect(start).toBeTruthy();

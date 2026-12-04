@@ -371,7 +371,7 @@ visible while rows scroll:
 <data-grid class="results-grid"></data-grid>
 ```
 
-The host is a vertical flex column: an optional topbar sits above the viewport,
+The host is a vertical flex column: an optional topbar sits above the table card,
 which expands to fill the rest of the height. On an unconstrained grid the
 viewport grows with its content, so there is nothing to stick against. Pin the
 height only when you want an internal vertical viewport.

@@ -28,7 +28,7 @@ const SETUP = `(async () => {
 })()`;
 
 test.skipIf(IS_WINDOWS)(
-    "a declarative topbar is normalized inside the frame",
+    "a declarative topbar is normalized right before the frame",
     async () => {
         await using v = view();
         await v.navigate(`${ensureServer()}/test/browser/fixtures/grid.html`);
@@ -36,9 +36,12 @@ test.skipIf(IS_WINDOWS)(
         await v.evaluate(SETUP);
         await waitFor(v, "window.tgrid.querySelector('.dg-search')");
 
-        expect(await read(v, "window.tgrid.querySelector(':scope > .dg-frame > .dg-topbar') !== null")).toBe(true);
+        expect(await read(v, "window.tgrid.querySelector(':scope > .dg-topbar') !== null")).toBe(true);
         expect(
-            await read(v, "window.tgrid.querySelector('.dg-frame').firstElementChild.classList.contains('dg-topbar')"),
+            await read(
+                v,
+                "window.tgrid.querySelector(':scope > .dg-frame').previousElementSibling.classList.contains('dg-topbar')",
+            ),
         ).toBe(true);
         expect(
             await read(v, "window.tgrid.querySelector('#topbar-summary').closest('.dg-topbar-start') !== null"),
@@ -141,6 +144,67 @@ test.skipIf(IS_WINDOWS)(
         expect(await read(v, "document.activeElement === window.tbtn")).toBe(true);
         await v.evaluate(`(() => window.tbtn.click())()`);
         expect(await read(v, "window.__topbarClicks")).toBe(2);
+    },
+    TIMEOUT,
+);
+
+const COMPACT_SETUP = `(async () => {
+    const { default: DataGrid, ArrayDataSource } = await import("/dist/data-grid.js");
+    const make = (topbarContent) => {
+        const box = document.createElement("div");
+        box.style.width = "320px";
+        const grid = new DataGrid({
+            columns: [{ field: "name", title: "Name" }],
+            dataSource: new ArrayDataSource([{ name: "Acme" }, { name: "Globex" }]),
+            searchable: true,
+            searchDelay: 0,
+        });
+        if (topbarContent) {
+            const topbar = document.createElement("div");
+            topbar.className = "dg-topbar";
+            const button = document.createElement("button");
+            button.type = "button";
+            button.textContent = "New";
+            topbar.append(button);
+            grid.appendChild(topbar);
+        }
+        box.append(grid);
+        document.body.append(box);
+        return grid;
+    };
+    window.cgrid = make(true);
+    window.lgrid = make(false);
+    window.fieldWidth = (grid) => grid.querySelector(".dg-search-field").getBoundingClientRect().width;
+})()`;
+
+test.skipIf(IS_WINDOWS)(
+    "a narrow topbar folds an idle search, unfolds it on focus and keeps it while it holds a value",
+    async () => {
+        await using v = view();
+        await v.navigate(`${ensureServer()}/test/browser/fixtures/grid.html`);
+        await waitFor(v, "window.grid && window.grid.rows.length > 0");
+        await v.evaluate(COMPACT_SETUP);
+        await waitFor(v, "window.cgrid.querySelector('.dg-search') && window.lgrid.querySelector('.dg-search')");
+
+        // Folded next to other controls; a lone search keeps its field.
+        await waitFor(v, "window.fieldWidth(window.cgrid) < 60");
+        expect(await read(v, "window.fieldWidth(window.lgrid) > 200")).toBe(true);
+
+        await v.evaluate("window.cgrid.querySelector('.dg-search').focus()");
+        await waitFor(v, "window.fieldWidth(window.cgrid) > 200");
+        expect(await read(v, "document.activeElement === window.cgrid.querySelector('.dg-search')")).toBe(true);
+
+        await v.evaluate(`(() => {
+            const input = window.cgrid.querySelector('.dg-search');
+            input.value = 'Acme';
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+            input.blur();
+        })()`);
+        await waitFor(v, "window.cgrid.rows.length === 1");
+        expect(await read(v, "window.fieldWidth(window.cgrid) > 200")).toBe(true);
+        // The presentation never touched the query beyond the search itself.
+        expect(await read(v, "window.cgrid.query.search")).toBe("Acme");
+        expect(await read(v, "window.cgrid.scrollWidth <= window.cgrid.clientWidth")).toBe(true);
     },
     TIMEOUT,
 );

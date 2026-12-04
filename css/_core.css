@@ -86,8 +86,9 @@ data-grid {
   color: var(--dg-color);
   font: inherit;
   line-height: inherit;
-  /* Vertical layout: .dg-frame owns the outer border and radius with
-     [topbar][scroll viewport][footer] as its direct children. */
+  /* Vertical layout: an optional detached [topbar], then .dg-frame, the
+     table card owning the outer border and radius with [scroll viewport]
+     [footer] as its direct children. */
   display: flex;
   flex-direction: column;
   min-height: 6rem;
@@ -345,19 +346,23 @@ data-grid .dg-selectable {
   text-align: center;
 }
 
-/* Toolbar chrome: first child of the frame, above the scroll viewport and
-   symmetric with the footer below it. A single shared border and radius come
-   from .dg-frame; the topbar only draws the separator. Zones wrap naturally
-   so a narrow grid stacks actions above a full-width search without any
-   viewport media query. */
-data-grid > .dg-frame > .dg-topbar {
+/* Toolbar chrome: detached from the table card, right before .dg-frame. It
+   has no surface, border or inline padding of its own, so the table stays the
+   dominant element and the controls align with the card edges. Zones wrap
+   naturally so a narrow grid stacks actions above a full-width search without
+   any viewport media query. The bar is a named inline-size container: its
+   width follows the host, and its controls adapt to it (see the compact
+   search below), independently of the viewport. */
+data-grid > .dg-topbar {
+  container: dg-topbar / inline-size;
   display: flex;
+  flex: none;
   flex-wrap: wrap;
   gap: 0.5rem;
   align-items: center;
   justify-content: space-between;
-  padding: var(--dg-space-2) var(--dg-padding-x);
-  border-bottom: var(--dg-border-width) solid var(--dg-border-color);
+  min-inline-size: 0;
+  margin-bottom: var(--dg-space-3);
 }
 
 data-grid .dg-topbar-start,
@@ -411,6 +416,44 @@ data-grid .dg-search-icon {
   z-index: 1;
 }
 
+/* Compact search: in a narrow topbar that also holds other controls, an idle
+   empty search folds into a square icon control instead of pushing them onto
+   extra rows. It is the same input, never recreated: focusing it (pointer,
+   Tab or a script) unfolds it in place, and it stays unfolded while it holds a
+   value. When the unfolded field no longer fits its row, the zone wraps it
+   onto its own line, so no other control disappears. A lone search keeps its
+   permanent field. Host-skinned inputs have no icon to fold into and are left
+   alone. Opt out with `container-type: normal` on the topbar. */
+@container dg-topbar (max-width: 30rem) {
+  data-grid > .dg-topbar:has(> .dg-topbar-start:not(:empty), > .dg-topbar-end > :not(.dg-search-field))
+    .dg-search-field:not(.dg-host-input):not(:focus-within):has(> .dg-search:placeholder-shown) {
+    flex: none;
+    inline-size: var(--dg-control-height);
+  }
+
+  data-grid > .dg-topbar:has(> .dg-topbar-start:not(:empty), > .dg-topbar-end > :not(.dg-search-field))
+    .dg-search-field:not(.dg-host-input):not(:focus-within):has(> .dg-search:placeholder-shown)
+    > .dg-search {
+    cursor: pointer;
+    padding: 0;
+  }
+
+  data-grid > .dg-topbar:has(> .dg-topbar-start:not(:empty), > .dg-topbar-end > :not(.dg-search-field))
+    .dg-search-field:not(.dg-host-input):not(:focus-within):has(> .dg-search:placeholder-shown)
+    > .dg-search::placeholder {
+    color: transparent;
+  }
+
+  /* Centered pictogram: physical and identical in RTL. */
+  data-grid > .dg-topbar:has(> .dg-topbar-start:not(:empty), > .dg-topbar-end > :not(.dg-search-field))
+    .dg-search-field:not(.dg-host-input):not(:focus-within):has(> .dg-search:placeholder-shown)
+    > .dg-search-icon {
+    left: 50%;
+    right: auto;
+    transform: translate(-50%, -50%);
+  }
+}
+
 data-grid .dg-bulk-actions {
   display: flex;
   flex-wrap: wrap;
@@ -438,16 +481,21 @@ data-grid .dg-selection-count {
    takes no room in the host layout and, with no negative margin, sticky
    containment keeps the whole bar inside the grid. BulkActions measures the
    rest offset (docked on the footer, or below the frame). The layer itself never
-   intercepts pointer events. */
+   intercepts pointer events. The first row holds the topbar and collapses to
+   nothing without one. */
 data-grid.dg-bulk-floating {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+data-grid.dg-bulk-floating > .dg-topbar {
+  grid-area: 1 / 1;
 }
 
 data-grid.dg-bulk-floating > .dg-frame,
 data-grid.dg-bulk-floating > .dg-bulk-layer {
-  grid-area: 1 / 1;
+  grid-area: 2 / 1;
 }
 
 data-grid > .dg-bulk-layer {
@@ -730,6 +778,13 @@ data-grid .dg-select-field {
   display: inline-flex;
   max-inline-size: 100%;
   position: relative;
+}
+
+/* The display above would otherwise beat the generic [hidden] rule (same
+   specificity, later): showPageSize: false hides the page size field. */
+data-grid .dg-select-field[hidden],
+data-grid .dg-footer .dg-page-nav[hidden] {
+  display: none;
 }
 
 /* Shared caret geometry for disclosure controls; each component positions its

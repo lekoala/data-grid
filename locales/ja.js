@@ -12,7 +12,7 @@ const labels = {
     resultCount: "合計: {count}",
     loadMore: "さらに読み込む",
     loadedCount: "{count} / {total} 件",
-    loadedCountUnknown: "{count} 件",
+    loadedCountUnknown: "読み込み済み: {count} 件",
     selectedCount: "選択中: {count} 件",
     selectAll: "すべての行を選択",
     selectRow: "{row} を選択",

@@ -12,7 +12,7 @@ const labels = {
     resultCount: "कुल: {count}",
     loadMore: "और लोड करें",
     loadedCount: "{count} / {total}",
-    loadedCountUnknown: "{count}",
+    loadedCountUnknown: "लोड किए गए: {count}",
     selectedCount: "चयनित: {count}",
     selectAll: "सभी पंक्तियाँ चुनें",
     selectRow: "{row} चुनें",
