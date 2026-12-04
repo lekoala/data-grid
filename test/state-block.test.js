@@ -153,6 +153,10 @@ test.each([
     ["duplicated blocks", block({ initialResult: RESULT }) + block({ initialResult: RESULT })],
     ["a malformed query", block({ initialQuery: { page: 0 }, initialResult: RESULT })],
     ["filters encoded as an array", block({ initialQuery: { ...QUERY, filters: [] }, initialResult: RESULT })],
+    [
+        "a scalar filter shorthand",
+        block({ initialQuery: { ...QUERY, filters: { name: "Acme" } }, initialResult: RESULT }),
+    ],
 ])("%s falls back to the ordinary load with a warning", async (_label, markup) => {
     const warnings = captureWarnings();
     try {

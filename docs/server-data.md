@@ -299,6 +299,9 @@ Rules:
 - An invalid block (malformed JSON, several direct blocks, a malformed `initialQuery`) is ignored with a
   warning and the grid loads as usual; a malformed `initialResult` alone is dropped. Warnings never repeat the
   block's content.
+- The block uses the structured filter form, `{ "name": { "operator": "contains", "value": "Acme" } }`. The
+  scalar shorthand `{ "name": "Acme" }` that `initialQuery` accepts in JavaScript makes the block invalid, as
+  does `[]` for `filters` or `meta`: the server emits one canonical form.
 
 On the server, build the block and the JSON route from the same validated query and result function, and embed
 only what that route would return to the same user. `filters` and `meta` are JSON objects: in PHP, cast them
