@@ -96,7 +96,7 @@ The core creates the `<th>`/`<td>` and their structural attributes
 | `RowDetails`       | `rowDetails`                  | expandable application-rendered content below a row                        |
 | `ColumnResizer`    | `resizable`                   | drag-to-resize column handlers                                             |
 | `DraggableHeaders` | `reorder`                     | drag-and-drop column reordering                                            |
-| `ContextMenu`      | `menu`                        | pointer Popover to toggle columns; native context-menu fallback            |
+| `ContextMenu`      | `menu`                        | column menus from a header button or right click; needs Popover            |
 | `EditableColumn`   | `editable` columns            | inline editing (see `docs/editing.md`)                                     |
 | `FixedHeight`      | `autoheight`                  | fills the table height on the last page                                    |
 | `AutosizeColumn`   | `autosize`                    | sizes widthless columns to the widest cell of the loaded page              |
@@ -118,10 +118,37 @@ columns rendered with an `id` and no `field`.
 The batteries-included entry (`data-grid.js`) registers them all and defines the
 `<data-grid>` element.
 
-`ContextMenu` uses Popover for top-layer rendering, light dismissal and Escape
-handling, while keeping the native context-menu coordinates. It only requires
-Popover support; browsers without it do not receive `preventDefault()` and keep
-their ordinary browser context menu.
+`ContextMenu` keeps column actions and column visibility apart.
+
+Column actions: a header right click opens a menu listing what the column can do
+in the current state, through the public grid API:
+
+- sort ascending / descending, and clear the sort when the column is sorted
+  (sortable columns only; a header click still sorts directly);
+- filter, when the grid shows filters through the Filters panel
+  (`filterDisplay: "menu"`): opens the panel for that column;
+- clear the filter, when the column is filterable and filtered;
+- move left / right (`reorder`) and fit to content (`resizable`): the
+  keyboard and touch alternatives to the header drags;
+- hide the column (never the last one the user has not hidden).
+
+Direct action first: a data column header gets a menu button only when the
+column has an action no other control offers (today filtering without a filter
+row, moving and fitting). Sorting, filtering and hiding alone already have their
+header, filter row and Columns control. Virtual columns (selection, actions) never get one. In a table
+narrower than 30rem (a container query on `.dg-scroll`) the buttons are not shown.
+
+Column visibility: a Columns control in the topbar. A fine pointer gets an icon
+button (its label is the tooltip and its hidden text) opening a checkbox list; a coarse pointer gets a native `<select multiple>` laid
+transparently over the same button, so phones open their own picker. Both list
+every base column and stay in sync. Columns folded by `ResponsiveGrid` stay
+checked and read "(in details)" (`columnFolded` label).
+
+The popovers are native `popover="auto"` lists: the browser owns light
+dismissal and Escape; the plugin returns the focus to their button. Browsers
+without Popover get no header button and no list button (the touch select still
+works), and do not receive `preventDefault()` on right click, so they keep their
+ordinary browser context menu.
 
 `RowActions` uses a native Popover, kept aligned by `@lekoala/floating`, for its
 compact `⋯` presentation. Unsupported browsers keep every action inline,

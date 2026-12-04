@@ -361,6 +361,10 @@ export type Options = {
      */
     filterable: boolean;
     /**
+     * Filter presentation: a filter row under the headers ("row", default) or a Filters panel opened from the topbar and the column menus, active filters shown as chips ("menu"; needs Popover, older browsers keep the row)
+     */
+    filterDisplay?: "row" | "menu";
+    /**
      * Dir
      */
     dir: string;
@@ -465,7 +469,7 @@ export type Options = {
      */
     pager?: "pages" | "more";
     /**
-     * Native Popover menu positioned at header context-menu coordinates when supported (ContextMenu module)
+     * Column menus: a header button (and right click) opens the column actions and visibility, when Popover is supported (ContextMenu module)
      */
     menu: boolean;
     /**
@@ -611,6 +615,56 @@ export type Labels = {
     showHiddenColumns: string;
     hideHiddenColumns: string;
     resizeColumn: string;
+    /**
+     * - header button opening the column menu, with {column}
+     */
+    columnActions: string;
+    sortAscending: string;
+    sortDescending: string;
+    clearSort: string;
+    clearFilter: string;
+    hideColumn: string;
+    /**
+     * - column menu, moves towards the visual left (direction aware)
+     */
+    moveColumnLeft: string;
+    moveColumnRight: string;
+    /**
+     * - column menu, sizes the column to its loaded content
+     */
+    fitColumn: string;
+    /**
+     * - column visibility control
+     */
+    columns: string;
+    /**
+     * - a column folded into the row details by the responsive plugin, with {column}
+     */
+    columnFolded: string;
+    /**
+     * - Filters panel and its topbar button (`filterDisplay: "menu"`)
+     */
+    filters: string;
+    /**
+     * - column menu, opens the Filters panel for that column
+     */
+    filterColumn: string;
+    /**
+     * - active filter chip, with {column} and {value}
+     */
+    filterChip: string;
+    /**
+     * - accessible name of the active filter chips group
+     */
+    activeFilters: string;
+    /**
+     * - chip remove button, with {filter} (the chip text)
+     */
+    removeFilter: string;
+    /**
+     * - removes every active filter
+     */
+    clearFilters: string;
     search: string;
     noData: string;
     /**
@@ -983,13 +1037,14 @@ declare class DataGrid extends BaseElement {
     populatePageSizes(): void;
     /**
      * Lazily create the shared top bar: `.dg-topbar > .dg-topbar-start +
-     * .dg-topbar-end`, as the first child of `.dg-frame`, above the scroll
-     * viewport. Both the bulk actions plugin and the core search control use
-     * it. A declarative `.dg-topbar` is reused: missing zones are created and
-     * free children (including text nodes) move into `start` around its
-     * existing content, so the author's order is preserved. Idempotent: an already-canonical
-     * topbar is left untouched. Grids without search, bulk actions or a
-     * declarative topbar never get one.
+     * .dg-topbar-end`, a direct child of the host placed right before
+     * `.dg-frame`. The bar is detached from the table card: it carries no
+     * border or surface of its own. Both the bulk actions plugin and the core
+     * search control use it. A declarative `.dg-topbar` is reused: missing
+     * zones are created and free children (including text nodes) move into
+     * `start` around its existing content, so the author's order is
+     * preserved. Idempotent: an already-canonical topbar is left untouched.
+     * Grids without search, bulk actions or a declarative topbar never get one.
      * @plugin
      * @returns {HTMLDivElement}
      */
@@ -999,6 +1054,26 @@ declare class DataGrid extends BaseElement {
      * option. The control is kept stable across renders to avoid focus loss.
      */
     renderSearch(): void;
+    /**
+     * Whether filters are presented through the Filters panel and chips
+     * instead of the filter row: `filterDisplay: "menu"` on a filterable grid,
+     * in a browser with Popover. Older browsers keep the row, so filtering is
+     * never lost to a presentation choice.
+     * @plugin
+     * @returns {Boolean}
+     */
+    hasFilterPanel(): boolean;
+    /**
+     * Open the Filters panel for one column, or for every filterable column,
+     * anchored to `anchor` (the topbar Filters button by default). The panel
+     * holds the same controls as the filter row, created on opening from the
+     * current query and released on closing.
+     * @public
+     * @param {String|null} [field]
+     * @param {HTMLElement|null} [anchor]
+     * @returns {Boolean} Whether the panel opened
+     */
+    showFilters(field?: string | null, anchor?: HTMLElement | null): boolean;
     /**
      * Commit the current search input value to the query. An empty value clears
      * the search; a non-empty value below `minSearchLength` is ignored so the
@@ -1379,10 +1454,10 @@ declare class DataGrid extends BaseElement {
     renderDefaultFilterCell(th: HTMLTableCellElement, column: Column, relatedTh: HTMLTableCellElement): void;
     /**
      * @param {Column} column
-     * @param {HTMLTableCellElement} relatedTh
+     * @param {HTMLElement} relatedTh The element naming the control: its header, or its label in the Filters panel
      * @returns {HTMLInputElement|HTMLSelectElement|HTMLDivElement}
      */
-    createFilterElement(column: Column, relatedTh: HTMLTableCellElement): HTMLInputElement | HTMLSelectElement | HTMLDivElement;
+    createFilterElement(column: Column, relatedTh: HTMLElement): HTMLInputElement | HTMLSelectElement | HTMLDivElement;
     /**
      * Resolve the options of a select filter, directly consumable by the
      * <select>. Never derives from the currently loaded page: for a server

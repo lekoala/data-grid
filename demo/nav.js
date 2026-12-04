@@ -22,6 +22,7 @@ const DEMOS = [
     { href: "details.html", label: "Details dialog", group: "grids" },
     { href: "i18n.html", label: "i18n", group: "grids" },
     { href: "frozen.html", label: "Frozen columns", group: "grids" },
+    { href: "controls.html", label: "Controls lab", group: "grids" },
     { href: "actions.html", label: "Actions", group: "recipes" },
     { href: "bulk-actions.html", label: "Bulk actions", group: "recipes" },
     { href: "customers.html", label: "Customers", group: "recipes" },

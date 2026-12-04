@@ -48,6 +48,8 @@ Override them on `data-grid` (or globally with `data-grid { ... }`):
 | `--dg-icon-disclosure`        | inline SVG              | disclosure chevron             |
 | `--dg-icon-details`           | inline SVG              | dialog row details eye         |
 | `--dg-icon-filter-text`       | inline SVG              | text filter hint icon          |
+| `--dg-icon-filter`            | inline SVG              | Filters button icon            |
+| `--dg-icon-columns`           | inline SVG              | Columns button icon            |
 | `--dg-icon-close`             | inline SVG              | close icon (dialog, selection) |
 | `--dg-icon-selection`         | inline SVG              | floating selection count icon  |
 
@@ -233,11 +235,26 @@ The pagination bar remains `.dg-footer`, outside the table.
 
 ## Topbar composition
 
-`searchable` and inline `bulkActions` share a `.dg-topbar` that lives inside
-`.dg-frame`, above the scroll viewport: frame = [topbar][scroll >
-table][footer] with a single shared border. No topbar is created for grids
-without search, inline bulk actions or declarative topbar content. Floating
-bulk actions (the default) live outside the frame, see below.
+`searchable` and inline `bulkActions` share a `.dg-topbar`, detached from the
+table card: it is a direct child of the grid, right before `.dg-frame`. The
+frame is the card, with [scroll > table][footer] and the outer border; the
+topbar has no surface, border or inline padding, so its controls align with
+the card edges. No topbar is created for grids without search, inline bulk
+actions or declarative topbar content. Floating bulk actions (the default) live
+outside the frame, see below.
+
+```html
+<data-grid>
+  <div class="dg-topbar">
+    <div class="dg-topbar-start">…</div>
+    <div class="dg-topbar-end">…</div>
+  </div>
+  <div class="dg-frame">
+    <div class="dg-scroll"><table>…</table></div>
+    <div class="dg-footer">…</div>
+  </div>
+</data-grid>
+```
 
 Provide your own commands declaratively; missing zones are created and free
 content moves into `.dg-topbar-start`, while the search input lands in
@@ -255,7 +272,8 @@ content moves into `.dg-topbar-start`, while the search input lands in
 | Zone | Default content |
 |------|-----------------|
 | `.dg-topbar-start` | Inline bulk actions, selection count, application commands |
-| `.dg-topbar-end` | Summary, custom filters, global search |
+| `.dg-topbar-end` | Summary, custom filters, global search, Filters and Columns buttons |
+| `.dg-filter-chips` | Active filter chips, on their own row after both zones (created by the grid) |
 
 ## One visible title
 
@@ -289,8 +307,19 @@ the title must stay put; a visible caption remains a valid quiet dataset
 label.
 
 The zones wrap naturally: on a narrow grid the actions stay on the first row
-and the search takes the second row at full width. Retarget topbar overrides
-to `.dg-frame > .dg-topbar`, as the bar is no longer a sibling of the frame.
+and the search takes the second row at full width. Target topbar overrides at
+`data-grid > .dg-topbar`.
+
+### Narrow grids
+
+The search keeps a usable field rather than folding into an icon: it starts at
+8rem next to the other controls and grows into the free room, up to 24rem.
+When even 8rem does not fit, it moves onto its own row and takes it whole. In
+the footer, a grid narrower than about 22rem drops the first / last page
+buttons; previous, next and the page field stay. Both follow the grid width,
+not the viewport, on every grid.
+
+`demo/controls.html` shows each capability set at 320, 600 and 1200px.
 
 ## Bootstrap theme
 
@@ -631,7 +660,11 @@ load the Actual dialog runtime.
 Common hooks: `.dg-head-columns th`, `.dg-sort-label`, `th.dg-sortable`, `.dg-sort`,
 `.dg-sort-indicator`, `.dg-boolean`, `.dg-filter`, `.dg-actions`, `.dg-footer`,
 `.dg-topbar`, `.dg-topbar-start`, `.dg-topbar-end`, `.dg-search`, `.dg-bulk-actions`,
-`.dg-selection-count`, `.dg-select-matching`, `.dg-clear-selection`, `.dg-visually-hidden`, `.dg-menu`, `.dg-responsive-hidden`,
+`.dg-selection-count`, `.dg-select-matching`, `.dg-clear-selection`, `.dg-visually-hidden`, `.dg-menu`, `.dg-column-menu-toggle`, `.dg-column-menu`, `.dg-columns-menu`, `.dg-columns-control`,
+`.dg-columns-toggle`, `.dg-columns-select`, `.dg-filters-toggle`, `.dg-filters-count`, `.dg-filter-panel`,
+`.dg-filter-panel-field`, `.dg-control-icon`, `.dg-filter-chips`, `.dg-filter-chip`, `.dg-filter-chip-label`, `.dg-filter-chip-remove`,
+`.dg-filters-clear`,
+`.dg-responsive-hidden`,
 `.dg-disclosure`, `.dg-disclosure-cell`, `.dg-details-dialog`, `.dg-details-panel`,
 `.dg-details-header`, `.dg-details-title`, `.dg-details-body`, `.dg-details-close`,
 `.dg-details-list`, `.dg-details-app`, `.dg-select-field`.

@@ -251,10 +251,49 @@ new DataGrid({
 Shortcuts and special cases:
 
 - `Enter` applies the filter immediately, cancelling any pending debounce.
-- `Escape` clears the field and applies immediately.
+- `Escape` clears the field and applies immediately (in the filter row; in the
+  Filters panel it closes the panel).
 - Select filters apply immediately on `change`.
 - IME composition (CJK…) is ignored until `compositionend`, so no filter runs on
   intermediate fragments.
+
+## Filter presentation
+
+`filterDisplay` (attribute `filter-display`) chooses how the same filters are
+shown. It never changes what can be filtered: `filterable` and the column
+options decide that.
+
+| `filterDisplay` | Presentation | Suits |
+|-----------------|--------------|-------|
+| `"row"` (default) | A filter row under the headers | Working tables, intensive filtering |
+| `"menu"` | A Filters button, column menu entries, chips | Back-office screens, phones, light chrome |
+
+With `"menu"`:
+
+- the filter row is not shown. A Filters icon button in the topbar (its label is the
+  tooltip), with a badge counting the active filters, opens a panel holding one labelled field per filterable column
+  (a hidden column only when it is filtered);
+- with `menu`, each filterable column menu gets "Filter…", which opens the panel
+  for that column only. It is an action the header offers nothing else for, so it
+  brings the header menu button;
+- the active filters show as chips on a row of their own under the topbar
+  controls: "Status: Active", with option labels rather than raw values. A click
+  on a chip opens its field; its × removes the filter; "Clear filters" removes
+  them all.
+
+The panel fields are the filter row controls: same filter types, query syntax,
+debounce, select options and multiple select. They are built from `grid.query`
+when the panel opens and released when it closes, after applying any pending
+typing. Escape closes the panel and keeps the filter (in the filter row it clears
+the field). `showFilters(field?, anchor?)` opens the panel from code.
+
+The panel needs the Popover API: older browsers keep the filter row. Columns with
+a `renderFilterCell` keep their control in the row only and get no panel field,
+so do not use `"menu"` with them.
+
+With the filter row, chips still show the filters it cannot: those of hidden or
+folded (`responsive`) columns, so the data is never filtered by something the user
+cannot see. These chips only offer their ×.
 
 ## Global search vs column filters
 
@@ -281,6 +320,8 @@ Clearing works precisely:
 
 - `clearFilters()` - clears the filter inputs and resets the filters.
 - `filterData()` - collects the current filter inputs into the query and reloads.
+- `showFilters(field?, anchor?)` - opens the Filters panel (`filterDisplay: "menu"`) for one column or all;
+  returns `false` when there is no panel.
 - `setSearch(value)` / `clearSearch()` - set / clear the global search.
 - `resetQuery()` - restores the initial query state.
 

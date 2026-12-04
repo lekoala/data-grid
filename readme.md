@@ -257,7 +257,7 @@ Some options only work if the proper plugin is loaded.
 | `bulkActions`         | `BulkAction[]`       | `[]`                 | Bulk actions on the current selection                        |
 | `resizable`           | `Boolean`            | `false`              | Resizable columns                                            |
 | `reorder`             | `Boolean`            | `false`              | Draggable column headers                                     |
-| `menu`                | `Boolean`            | `false`              | Pointer-positioned column menu; native fallback              |
+| `menu`                | `Boolean`            | `false`              | Column menus and a topbar Columns control                    |
 | `responsive`          | `Boolean`            | `false`              | Responsive columns                                           |
 | `responsiveToggle`    | `Boolean`            | `true`               | Show toggle column on small screens                          |
 | `responsiveStartOpen` | `Boolean`            | `false`              | Open responsive detail rows by default                       |
@@ -274,6 +274,7 @@ Some options only work if the proper plugin is loaded.
 | `pageSizes`           | `Number[]`           | `[10,25,50,100,250]` | Available page size options                                  |
 | `showPageSize`        | `Boolean`            | `true`               | Show the page size select                                    |
 | `filterDelay`         | `Number`             | `300`                | Debounce delay (ms) for text column filters                  |
+| `filterDisplay`       | `String`             | `"row"`              | `row` (filter row) / `menu` (Filters panel and chips)        |
 | `searchable`          | `Boolean`            | `false`              | Show the global search input                                 |
 | `searchPlaceholder`   | `String\|null`       | `null`               | Search hint; defaults to the translated search label         |
 | `searchDelay`         | `Number`             | `300`                | Debounce delay (ms) for the global search                    |
@@ -310,7 +311,7 @@ the server already has. See [Declarative initial state](docs/server-data.md#decl
 ### Attributes
 
 The main attributes are `src`, `loading`, `page`, `page-size`, `sortable`, `filterable`, `searchable`,
-`search-placeholder`, `search-delay`, `min-search-length`, `filter-delay`, `responsive`,
+`search-placeholder`, `search-delay`, `min-search-length`, `filter-delay`, `filter-display`, `responsive`,
 `responsive-toggle`, `responsive-start-open`, `row-details-start-open`, `details-display`, `selectable`,
 `single-select`,
 `select-visible-only`, `row-click`, `row-key`, `row-label`,
@@ -371,7 +372,7 @@ visible while rows scroll:
 <data-grid class="results-grid"></data-grid>
 ```
 
-The host is a vertical flex column: an optional topbar sits above the viewport,
+The host is a vertical flex column: an optional topbar sits above the table card,
 which expands to fill the rest of the height. On an unconstrained grid the
 viewport grows with its content, so there is nothing to stick against. Pin the
 height only when you want an internal vertical viewport.
@@ -524,6 +525,7 @@ response protection).
 | `updateRow(rowKey, patch)` / `removeRow(rowKey)`         | mutate / remove a row (see `docs/actions.md`)   |
 | `getFirst()` / `getPrev()` / `getNext()` / `getLast()`   | paging                                          |
 | `clearFilters()`                                         | clear the current filters                       |
+| `showFilters(field?, anchor?)`                           | open the Filters panel (`filterDisplay: "menu"`) |
 | `sortAsc(field)` / `sortDesc(field)` / `sortNone(field)` | sort helpers                                    |
 | `DataGrid.registerPlugins(map)`                          | merge plugin constructors by name               |
 | `DataGrid.getLabels()` / `setLabels(labels)`             | read / translate the UI labels                  |
@@ -714,7 +716,7 @@ The core runtime targets modern evergreen browsers with native ES modules and
 these early-2022 floors: Chromium 99+, Firefox 98+ and Safari 15.4+. Newer platform features such as
 native Popover are used as progressive enhancements:
 `filterMultiple` falls back to a working single-select filter emitting `eq`,
-and the optional context menu plugin only requires Popover support. Floating
+and the optional column menus only require Popover support. Floating
 panels are kept aligned by `@lekoala/floating`, the package's single runtime
 dependency. See
 `docs/development.md#browser-baseline` for the exact baseline and feature

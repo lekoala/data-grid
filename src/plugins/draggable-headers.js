@@ -1,6 +1,6 @@
 import BasePlugin from "../core/base-plugin.js";
-import { dispatch } from "../utils/dispatch.js";
 import { off, on } from "../utils/events.js";
+import { moveColumn } from "../utils/moveColumn.js";
 
 const DRAG_EVENTS = ["dragstart", "dragover", "drop"];
 
@@ -94,34 +94,10 @@ class DraggableHeaders extends BasePlugin {
             return;
         }
         const draggedId = dt.getData("text/plain");
-        const targetId = target.getAttribute("data-column-id");
-        if (!targetId || draggedId === targetId) {
+        const targetId = target.getAttribute("data-column-id") ?? "";
+        if (!moveColumn(this.grid, draggedId, targetId)) {
             this.grid.log("reordered col stayed the same");
-            return;
         }
-        // Virtual columns are pinned and cannot be reordered
-        if (draggedId.startsWith("$") || targetId.startsWith("$")) {
-            return;
-        }
-        this.grid.log(`reordered col from ${draggedId} to ${targetId}`);
-
-        const cols = this.grid.options.columns;
-        const from = cols.findIndex((c) => this.grid.getColumnId(c) === draggedId);
-        const to = cols.findIndex((c) => this.grid.getColumnId(c) === targetId);
-        if (from === -1 || to === -1) {
-            return;
-        }
-        const moved = cols.splice(from, 1)[0];
-        cols.splice(to, 0, moved);
-
-        this.grid.renderTable();
-        this.grid.renderBody();
-
-        dispatch(this.grid, "columnReordered", {
-            col: draggedId,
-            from,
-            to,
-        });
     }
 }
 

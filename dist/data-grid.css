@@ -53,6 +53,8 @@ data-grid {
   --dg-icon-disclosure: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='m9 6 6 6-6 6' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   --dg-icon-details: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='12' cy='12' r='3' fill='none' stroke='black' stroke-width='1.5'/%3E%3C/svg%3E");
   --dg-icon-filter-text: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 2h8v1H9v10h3v1H4v-1h3V3H4z'/%3E%3C/svg%3E");
+  --dg-icon-filter: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M4 5h16l-6 7.5V18l-4 2v-7.5z' fill='none' stroke='black' stroke-width='1.5' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --dg-icon-columns: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect x='3.75' y='4.75' width='16.5' height='14.5' rx='2' fill='none' stroke='black' stroke-width='1.5'/%3E%3Cpath d='M9.25 5v14M14.75 5v14' fill='none' stroke='black' stroke-width='1.5'/%3E%3C/svg%3E");
   --dg-icon-close: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 6l12 12M18 6 6 18' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E");
   --dg-icon-selection: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect x='3.75' y='3.75' width='16.5' height='16.5' rx='3.5' fill='none' stroke='black' stroke-width='1.5'/%3E%3Cpath d='m8 12.25 2.75 2.75L16 9.5' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   --dg-padding-half: calc(var(--dg-padding-y) / 2);
@@ -285,14 +287,15 @@ data-grid .dg-selectable {
   font-size: 1em;
 }
 
-data-grid > .dg-frame > .dg-topbar {
+data-grid > .dg-topbar {
   display: flex;
-  padding: var(--dg-space-2) var(--dg-padding-x);
-  border-bottom: var(--dg-border-width) solid var(--dg-border-color);
+  margin-bottom: var(--dg-space-3);
   flex-wrap: wrap;
+  flex: none;
   justify-content: space-between;
   align-items:  center;
   gap: .5rem;
+  min-inline-size: 0;
 }
 
 data-grid .dg-topbar-start, data-grid .dg-topbar-end {
@@ -306,6 +309,10 @@ data-grid .dg-topbar-start:empty, data-grid .dg-topbar-end:empty {
   display: none;
 }
 
+data-grid > .dg-topbar:has( > .dg-topbar-start:empty):has( > .dg-topbar-end:empty):not(:has( > .dg-filter-chips)) {
+  display: none;
+}
+
 data-grid .dg-topbar-end {
   flex: auto;
   justify-content: flex-end;
@@ -315,7 +322,8 @@ data-grid .dg-topbar-end {
 data-grid .dg-search-field {
   display: inline-flex;
   position: relative;
-  flex: 18rem;
+  flex: 8rem;
+  inline-size: 8rem;
   max-inline-size: 24rem;
 }
 
@@ -367,11 +375,15 @@ data-grid .dg-selection-count {
 data-grid.dg-bulk-floating {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+data-grid.dg-bulk-floating > .dg-topbar {
+  grid-area: 1 / 1;
 }
 
 data-grid.dg-bulk-floating > .dg-frame, data-grid.dg-bulk-floating > .dg-bulk-layer {
-  grid-area: 1 / 1;
+  grid-area: 2 / 1;
 }
 
 data-grid > .dg-bulk-layer {
@@ -696,6 +708,10 @@ data-grid .dg-select-field {
   display: inline-flex;
   position: relative;
   max-inline-size: 100%;
+}
+
+data-grid .dg-select-field[hidden], data-grid .dg-footer .dg-page-nav[hidden] {
+  display: none;
 }
 
 data-grid :-webkit-any(.dg-select-field:not(.dg-host-select), .dg-multiselect-trigger):after {
@@ -1111,8 +1127,23 @@ data-grid .dg-footer .dg-page-nav {
 }
 
 data-grid .dg-footer .dg-input-page.dg-skin {
+  -moz-appearance: textfield;
+  appearance: textfield;
+  box-sizing: border-box;
+  font-variant-numeric: tabular-nums;
+  inline-size: max(2em, calc(var(--dg-page-digits, 1) * 1ch + 1.25em));
   text-align: center;
-  width: 4.5rem;
+  padding: 0 .25em;
+}
+
+data-grid .dg-footer .dg-input-page.dg-skin::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+data-grid .dg-footer .dg-input-page.dg-skin::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
 }
 
 data-grid .dg-footer .dg-select-per-page.dg-skin, data-grid .dg-footer .dg-input-page.dg-skin {
@@ -1213,25 +1244,22 @@ data-grid .dg-footer .dg-meta {
   font-size: .875em;
 }
 
-data-grid .dg-footer.dg-footer-compact {
-  column-gap: var(--dg-space-1);
+data-grid .dg-footer {
+  container: dg-footer / inline-size;
 }
 
-data-grid .dg-footer.dg-footer-compact .dg-input-page.dg-skin {
-  width: 3em;
-  padding: 0 .25em;
-}
+@container dg-footer (width <= 22rem) {
+  data-grid .dg-footer .dg-pagination > button:-webkit-any(.dg-btn-first, .dg-btn-last) {
+    display: none;
+  }
 
-data-grid .dg-footer.dg-footer-compact .dg-pagination > button:-webkit-any(.dg-btn-first, .dg-btn-last) {
-  display: none;
-}
+  data-grid .dg-footer .dg-pagination > button:-moz-any(.dg-btn-first, .dg-btn-last) {
+    display: none;
+  }
 
-data-grid .dg-footer.dg-footer-compact .dg-pagination > button:-moz-any(.dg-btn-first, .dg-btn-last) {
-  display: none;
-}
-
-data-grid .dg-footer.dg-footer-compact .dg-pagination > button:is(.dg-btn-first, .dg-btn-last) {
-  display: none;
+  data-grid .dg-footer .dg-pagination > button:is(.dg-btn-first, .dg-btn-last) {
+    display: none;
+  }
 }
 
 data-grid.dg-pager-more .dg-footer .dg-pagination, data-grid.dg-pager-more .dg-footer .dg-page-nav {
@@ -1271,6 +1299,12 @@ data-grid th[data-align="center"] > .dg-sort, data-grid th[data-align="center"] 
 
 data-grid th[data-align="end"] > .dg-sort, data-grid th[data-align="end"] > .dg-sort:hover, data-grid th[data-align="end"] > .dg-sort:active, data-grid th[data-align="end"] > .dg-sort:focus {
   justify-content: flex-end;
+}
+
+data-grid .dg-sort-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
 }
 
 data-grid th.dg-sortable > .dg-sort:focus-visible {
@@ -1520,6 +1554,62 @@ data-grid[dir="rtl"] .dg-details-title {
   padding-right: 0;
 }
 
+data-grid[dir="rtl"] th.dg-has-menu {
+  padding-left: calc(1.25rem + var(--dg-space-1));
+  padding-right: var(--dg-padding-x);
+}
+
+data-grid[dir="rtl"] th.dg-sortable.dg-has-menu {
+  padding-left: max(0px, calc(1.25rem + var(--dg-space-1)  - var(--dg-cell-padding-inline)));
+  padding-right: 0;
+}
+
+data-grid[dir="rtl"] th > .dg-column-menu-toggle, data-grid[dir="rtl"] th > .dg-column-menu-toggle:hover, data-grid[dir="rtl"] th > .dg-column-menu-toggle:active, data-grid[dir="rtl"] th > .dg-column-menu-toggle:focus {
+  left: var(--dg-space-1);
+  right: auto;
+}
+
+data-grid[dir="rtl"] .dg-column-menu button {
+  text-align: right;
+}
+
+data-grid[dir="rtl"] .dg-column-menu button[aria-pressed="true"]:after {
+  margin-left: 0;
+  margin-right: auto;
+}
+
+@container dg-table (width <= 30rem) {
+  data-grid[dir="rtl"] th.dg-has-menu {
+    padding-left: var(--dg-padding-x);
+  }
+
+  data-grid[dir="rtl"] th.dg-sortable.dg-has-menu {
+    padding-left: 0;
+  }
+}
+
+@media (pointer: coarse) {
+  data-grid[dir="rtl"] .dg-columns-control > .dg-columns-select {
+    left: auto;
+    right: 0;
+  }
+}
+
+data-grid[dir="rtl"] .dg-filter-chip > .dg-filter-chip-remove {
+  margin-left: .1875rem;
+  margin-right: 0;
+}
+
+data-grid[dir="rtl"] .dg-filters-count {
+  left: -.375rem;
+  right: auto;
+}
+
+data-grid[dir="rtl"] .dg-filter-chip-label {
+  padding-right: var(--dg-space-3);
+  padding-left: var(--dg-space-1);
+}
+
 /* css/_menu.css */
 data-grid .dg-menu {
   position: absolute;
@@ -1558,12 +1648,191 @@ data-grid .dg-menu input {
   margin: 0;
 }
 
-data-grid .dg-context-menu {
+data-grid th.dg-has-menu {
+  padding-right: calc(1.25rem + var(--dg-space-1));
+}
+
+data-grid th.dg-sortable.dg-has-menu {
+  padding-right: max(0px, calc(1.25rem + var(--dg-space-1)  - var(--dg-cell-padding-inline)));
+}
+
+data-grid th > .dg-column-menu-toggle, data-grid th > .dg-column-menu-toggle:hover, data-grid th > .dg-column-menu-toggle:active, data-grid th > .dg-column-menu-toggle:focus {
+  appearance: none;
+  border-radius: var(--dg-space-1);
+  box-shadow: none;
+  color: var(--dg-muted-color);
+  cursor: pointer;
+  display: flex;
+  position: absolute;
+  top: 50%;
+  right: var(--dg-space-1);
+  min-height: 0;
+  opacity: 0;
+  background: none;
+  border: 0;
+  justify-content: center;
+  align-items:  center;
+  block-size: 1.5rem;
+  inline-size: 1.25rem;
+  margin: 0;
+  padding: 0;
+  transform: translateY(-50%);
+}
+
+data-grid th > .dg-column-menu-toggle:before {
+  content: "";
+  display: block;
+  -webkit-mask: var(--dg-icon-actions) center / contain no-repeat;
+  mask: var(--dg-icon-actions) center / contain no-repeat;
+  background-color: currentColor;
+  block-size: 1rem;
+  inline-size: 1rem;
+  transform: rotate(90deg);
+}
+
+data-grid th:hover > .dg-column-menu-toggle, data-grid th > .dg-column-menu-toggle[aria-expanded="true"] {
+  opacity: 1;
+}
+
+data-grid th > .dg-column-menu-toggle:focus-visible {
+  opacity: 1;
+}
+
+data-grid th > .dg-column-menu-toggle:hover, data-grid th > .dg-column-menu-toggle[aria-expanded="true"] {
+  background-color: var(--dg-row-hover-bg);
+  color: var(--dg-header-color);
+}
+
+data-grid th > .dg-column-menu-toggle:focus-visible {
+  outline: var(--dg-focus-width) solid var(--dg-focus-color);
+  outline-offset: calc(var(--dg-focus-width) * -1);
+}
+
+@media (hover: none) {
+  data-grid th > .dg-column-menu-toggle {
+    opacity: 1;
+  }
+}
+
+data-grid > .dg-frame > .dg-scroll {
+  container: dg-table / inline-size;
+}
+
+@container dg-table (width <= 30rem) {
+  data-grid th > .dg-column-menu-toggle, data-grid th > .dg-column-menu-toggle:hover, data-grid th > .dg-column-menu-toggle:active, data-grid th > .dg-column-menu-toggle:focus {
+    display: none;
+  }
+
+  data-grid th.dg-has-menu {
+    padding-right: var(--dg-padding-x);
+  }
+
+  data-grid th.dg-sortable.dg-has-menu {
+    padding-right: 0;
+  }
+}
+
+@media (forced-colors: active) {
+  data-grid th > .dg-column-menu-toggle {
+    color: buttontext;
+    opacity: 1;
+  }
+}
+
+data-grid .dg-column-menu, data-grid .dg-columns-menu {
   position: fixed;
   max-block-size: min(20rem, var(--available-height, 20rem));
   overflow-y: auto;
   margin: 0;
   inset: auto;
+}
+
+data-grid .dg-column-menu {
+  width: max-content;
+  min-width: 0;
+}
+
+data-grid .dg-column-menu li.dg-menu-separated {
+  border-top: var(--dg-border-width) solid var(--dg-border-color);
+  margin-top: var(--dg-space-1);
+  padding-top: var(--dg-space-1);
+}
+
+data-grid .dg-column-menu button {
+  appearance: none;
+  border-radius: var(--dg-space-1);
+  box-shadow: none;
+  box-sizing: border-box;
+  color: var(--dg-color);
+  cursor: pointer;
+  display: flex;
+  align-items:  center;
+  gap: var(--dg-space-2);
+  font: inherit;
+  padding: 0 var(--dg-space-2);
+  text-align: left;
+  white-space: nowrap;
+  background: none;
+  border: 0;
+  width: 100%;
+  min-height: 2rem;
+  margin: 0;
+}
+
+data-grid .dg-column-menu button:hover:not(:disabled) {
+  background-color: var(--dg-row-hover-bg);
+}
+
+data-grid .dg-column-menu button:focus-visible {
+  outline: var(--dg-focus-width) solid var(--dg-focus-color);
+  outline-offset: calc(var(--dg-focus-width) * -1);
+}
+
+data-grid .dg-column-menu button:disabled {
+  cursor: default;
+  opacity: .45;
+}
+
+data-grid .dg-column-menu button[aria-pressed="true"]:after {
+  content: "";
+  color: var(--dg-accent);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='m5 12.5 4.5 4.5L19 7.5' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='m5 12.5 4.5 4.5L19 7.5' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+  background-color: currentColor;
+  flex: none;
+  block-size: 1rem;
+  inline-size: 1rem;
+  margin-left: auto;
+}
+
+data-grid .dg-columns-control {
+  display: inline-flex;
+  position: relative;
+  flex: none;
+}
+
+data-grid .dg-columns-control > .dg-columns-select {
+  display: none;
+}
+
+@media (pointer: coarse) {
+  data-grid .dg-columns-control > .dg-columns-toggle {
+    pointer-events: none;
+  }
+
+  data-grid .dg-columns-control > .dg-columns-select {
+    appearance: none;
+    cursor: pointer;
+    display: block;
+    opacity: 0;
+    position: absolute;
+    block-size: 100%;
+    inline-size: 100%;
+    margin: 0;
+    font-size: 16px;
+    top: 0;
+    left: 0;
+  }
 }
 
 /* css/_multiselect.css */
@@ -1617,6 +1886,254 @@ data-grid .dg-multiselect-panel {
   width: max-content;
   max-width: 260px;
   margin: 0;
+}
+
+/* css/_filters.css */
+data-grid :-webkit-any(.dg-filters-toggle, .dg-columns-toggle) {
+  inline-size: var(--dg-control-height);
+  position: relative;
+  flex: none;
+  padding: 0;
+}
+
+data-grid :-moz-any(.dg-filters-toggle, .dg-columns-toggle) {
+  inline-size: var(--dg-control-height);
+  position: relative;
+  flex: none;
+  padding: 0;
+}
+
+data-grid :is(.dg-filters-toggle, .dg-columns-toggle) {
+  inline-size: var(--dg-control-height);
+  position: relative;
+  flex: none;
+  padding: 0;
+}
+
+data-grid .dg-control-icon {
+  display: block;
+  background-color: currentColor;
+  flex: none;
+  block-size: 1.125rem;
+  inline-size: 1.125rem;
+}
+
+data-grid .dg-filters-toggle > .dg-control-icon {
+  -webkit-mask: var(--dg-icon-filter) center / contain no-repeat;
+  mask: var(--dg-icon-filter) center / contain no-repeat;
+}
+
+data-grid .dg-columns-toggle > .dg-control-icon {
+  -webkit-mask: var(--dg-icon-columns) center / contain no-repeat;
+  mask: var(--dg-icon-columns) center / contain no-repeat;
+}
+
+data-grid .dg-filters-count {
+  position: absolute;
+  background-color: var(--dg-accent);
+  box-shadow: 0 0 0 2px var(--dg-bg);
+  box-sizing: border-box;
+  color: var(--dg-bg);
+  text-align: center;
+  border-radius: 999px;
+  min-inline-size: 1.5em;
+  padding: .25em .4em;
+  font-size: .75em;
+  font-weight: 600;
+  line-height: 1;
+  top: -.375rem;
+  right: -.375rem;
+}
+
+data-grid .dg-filter-panel {
+  background: var(--dg-bg);
+  border: var(--dg-border-width) solid var(--dg-border-color);
+  border-radius: var(--dg-radius);
+  box-sizing: border-box;
+  color: var(--dg-color);
+  gap: var(--dg-space-3);
+  inline-size: min(18rem, calc(100vw - 2 * var(--dg-space-3)));
+  max-block-size: min(28rem, var(--available-height, 28rem));
+  overflow-y: auto;
+  padding: var(--dg-space-3);
+  position: fixed;
+  margin: 0;
+  inset: auto;
+  box-shadow: 0 .5rem 1.5rem #0f172a1f;
+}
+
+data-grid .dg-filter-panel:popover-open {
+  display: grid;
+}
+
+data-grid .dg-filter-panel-field {
+  display: grid;
+  gap: var(--dg-space-1);
+}
+
+data-grid .dg-filter-panel-field > label {
+  color: var(--dg-muted-color);
+  font-size: .875em;
+  font-weight: 500;
+}
+
+data-grid .dg-filter-panel-field > :-webkit-any(.dg-text-field, .dg-select-field, .dg-multiselect) {
+  box-sizing: border-box;
+  inline-size: 100%;
+}
+
+data-grid .dg-filter-panel-field > :-moz-any(.dg-text-field, .dg-select-field, .dg-multiselect) {
+  box-sizing: border-box;
+  inline-size: 100%;
+}
+
+data-grid .dg-filter-panel-field > :is(.dg-text-field, .dg-select-field, .dg-multiselect) {
+  box-sizing: border-box;
+  inline-size: 100%;
+}
+
+data-grid .dg-filter-panel-field :-webkit-any(.dg-text-field, .dg-select-field) > :-webkit-any(input, select) {
+  box-sizing: border-box;
+  inline-size: 100%;
+}
+
+data-grid .dg-filter-panel-field :-moz-any(.dg-text-field, .dg-select-field) > :-moz-any(input, select) {
+  box-sizing: border-box;
+  inline-size: 100%;
+}
+
+data-grid .dg-filter-panel-field :is(.dg-text-field, .dg-select-field) > :is(input, select) {
+  box-sizing: border-box;
+  inline-size: 100%;
+}
+
+data-grid .dg-filter-panel .dg-multiselect.dg-skin {
+  background-color: var(--dg-control-bg);
+  border: var(--dg-border-width) solid var(--dg-control-border-color);
+  border-radius: var(--dg-radius);
+  display: flex;
+  min-block-size: var(--dg-control-height);
+  padding: 0 var(--dg-control-padding-inline);
+  align-items:  center;
+}
+
+data-grid .dg-filter-panel .dg-multiselect.dg-skin:has( > .dg-multiselect-trigger:focus-visible) {
+  outline: var(--dg-focus-width) solid var(--dg-focus-color);
+  outline-offset: calc(var(--dg-focus-width) * -1);
+}
+
+data-grid > .dg-topbar > .dg-filter-chips {
+  flex: 1 0 100%;
+}
+
+data-grid .dg-filter-chips {
+  display: flex;
+  align-items:  center;
+  gap: var(--dg-space-1) var(--dg-space-2);
+  flex-wrap: wrap;
+  min-inline-size: 0;
+}
+
+data-grid .dg-filter-chip {
+  background-color: var(--dg-accent-soft);
+  color: var(--dg-color);
+  display: inline-flex;
+  border-radius: 999px;
+  align-items:  center;
+  min-block-size: 1.75rem;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  font-size: .875em;
+}
+
+data-grid .dg-filter-chip > button, data-grid .dg-filters-clear {
+  appearance: none;
+  box-shadow: none;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  background: none;
+  border: 0;
+  margin: 0;
+}
+
+data-grid .dg-filter-chip-label {
+  overflow: hidden;
+  padding: var(--dg-space-1) var(--dg-space-1) var(--dg-space-1) var(--dg-space-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border-radius: 999px;
+  min-inline-size: 0;
+}
+
+data-grid .dg-filter-chip > .dg-filter-chip-remove {
+  display: flex;
+  border-radius: 999px;
+  flex: none;
+  justify-content: center;
+  align-items:  center;
+  block-size: 1.375rem;
+  inline-size: 1.375rem;
+  margin-right: .1875rem;
+  padding: 0;
+}
+
+data-grid .dg-filter-chip-remove:before {
+  content: "";
+  -webkit-mask: var(--dg-icon-close) center / contain no-repeat;
+  mask: var(--dg-icon-close) center / contain no-repeat;
+  background-color: currentColor;
+  block-size: .875rem;
+  inline-size: .875rem;
+}
+
+data-grid .dg-filter-chip:has( > button.dg-filter-chip-label):hover {
+  background-color: color-mix(in srgb, var(--dg-accent-soft), currentColor 6%);
+}
+
+data-grid .dg-filter-chip-remove:hover {
+  background-color: color-mix(in srgb, currentColor 14%, transparent);
+}
+
+data-grid .dg-filter-chip:has( > .dg-filter-chip-label:focus-visible) {
+  outline: var(--dg-focus-width) solid var(--dg-focus-color);
+  outline-offset: calc(var(--dg-focus-width) * -1);
+}
+
+data-grid .dg-filter-chip-label:focus-visible {
+  outline: 0;
+}
+
+data-grid :-webkit-any(.dg-filter-chip-remove, .dg-filters-clear):focus-visible {
+  outline: var(--dg-focus-width) solid var(--dg-focus-color);
+  outline-offset: calc(var(--dg-focus-width) * -1);
+}
+
+data-grid :-moz-any(.dg-filter-chip-remove, .dg-filters-clear):focus-visible {
+  outline: var(--dg-focus-width) solid var(--dg-focus-color);
+  outline-offset: calc(var(--dg-focus-width) * -1);
+}
+
+data-grid :is(.dg-filter-chip-remove, .dg-filters-clear):focus-visible {
+  outline: var(--dg-focus-width) solid var(--dg-focus-color);
+  outline-offset: calc(var(--dg-focus-width) * -1);
+}
+
+data-grid .dg-topbar .dg-filters-clear {
+  border-radius: var(--dg-space-1);
+  color: var(--dg-accent);
+  padding: var(--dg-space-1);
+  font-size: .875em;
+}
+
+data-grid .dg-filters-clear:hover {
+  text-decoration: underline;
+}
+
+@media (forced-colors: active) {
+  data-grid .dg-filter-chip, data-grid .dg-filters-count {
+    border: 1px solid canvastext;
+  }
 }
 
 /* css/_actions.css */

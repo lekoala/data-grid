@@ -40,6 +40,7 @@ test("DataGrid observed attributes are the declarative option surface", () => {
         "sortable",
         "filterable",
         "filter-delay",
+        "filter-display",
         "searchable",
         "search-placeholder",
         "search-delay",

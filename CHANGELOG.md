@@ -5,6 +5,62 @@ Notable changes to data-grid are documented here.
 This changelog starts with the 3.x series. Earlier releases are intentionally
 not documented.
 
+## [Unreleased]
+
+### Changed
+
+- **Breaking DOM change:** the topbar is detached from the table card. `.dg-topbar` is now a direct child of
+  `<data-grid>`, right before `.dg-frame`, with no surface, border or inline padding of its own; `.dg-frame` holds
+  only `.dg-scroll` and `.dg-footer`. Class names and zones are unchanged. Retarget `.dg-frame > .dg-topbar`
+  selectors to `data-grid > .dg-topbar`. Overrides that removed the frame chrome to fake a detached toolbar can go.
+- The search field starts at 8rem next to the other topbar controls and grows up to 24rem, so a narrow grid keeps
+  it on the same row more often. When it does not fit, it takes its own row whole.
+- The compact footer (first / last page buttons hidden) applies to every grid narrower than about 22rem, through a
+  container query: it no longer needs the `responsive` plugin, which drops its footer measurement.
+- `loadedCountUnknown` (`pager: "more"` without a total) now names what it counts: "20 loaded" instead of a bare
+  "20", in the footer and in the status announcement. All locales are updated; apps that set this label keep theirs.
+- The page input is sized to the digits of the last page (a square like the pager buttons up to 9 pages) and drops
+  the native spinners, which shifted the number off-center. A narrow footer now stays on one line longer.
+
+- `menu: true` now separates column actions from column visibility:
+  - a header right click opens a column menu listing what the column can do now: sort, clear its filter, move it
+    left or right (`reorder`), fit it to its content (`resizable`), hide it. Moving and fitting are the keyboard and
+    touch alternatives to the header drags. A data column header gets a menu button (revealed on hover and keyboard
+    focus, always visible on touch) only when the column has such an action, which nothing else in the grid offers;
+    in a table narrower than 30rem the buttons go, so headers keep their room;
+  - visibility moves to a Columns control in the topbar, an icon button named by its tooltip: a checkbox list for a
+    fine pointer, a native `<select multiple>` (the phone's own picker) for a coarse pointer. Columns folded by
+    `responsive` are marked "(in details)".
+
+  The right click no longer opens the visibility list directly. `.dg-context-menu` is replaced by `.dg-column-menu`
+  and `.dg-columns-menu`.
+- Hiding a filtered column no longer hides its filter: with the filter row, the filters of hidden or folded
+  columns show as chips under the topbar controls, with a × to remove them.
+- Header titles narrower than their column truncate with an ellipsis instead of overflowing from the start edge of
+  end-aligned columns.
+
+### Fixed
+
+- Hiding a column while `responsive` showed it in an open row detail removed its cells from the row, and the column
+  stayed listed in the details. Hidden columns now leave the details, their cells stay, and the freed room can
+  unfold another column.
+- `sortAsc()`, `sortDesc()`, `sortNone()`, `setQuery()` and `resetQuery()` did not update the header sort state, and
+  filters set through `setQuery()` or `resetQuery()` did not update the filter row. Headers and filter controls now
+  follow `grid.query`, whichever API changed it; text being typed in a filter is kept across unrelated changes.
+- `showPageSize: false` hid the page size select only in the DOM: its field stayed visible, so the range was shown
+  twice. The empty page navigation no longer pushes the range text to the middle of the footer either.
+
+### Added
+
+- `filterDisplay: "menu"` (attribute `filter-display`) presents the filters without the filter row: a Filters
+  icon button (tooltip, active count badge) opens a panel of the same filter controls, each filterable column menu
+  gets "Filter…" for its own field, and the active filters show as chips (click to edit, × to remove, "Clear
+  filters").
+  It needs Popover; older browsers keep the row. `showFilters(field?, anchor?)` opens the panel from code. New
+  labels: `filters`, `filterColumn`, `filterChip`, `activeFilters`, `removeFilter`, `clearFilters`.
+- `demo/controls.html`, a lab page showing the controls of each capability set at several component widths,
+  themes, densities and directions, with a mobile scenario (responsive priorities, column menus, selection).
+
 ## [3.12.0] - 2026-12-04
 
 ### Added

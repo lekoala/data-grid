@@ -67,7 +67,7 @@ export function updateMultiSelectSummary(root) {
  * @param {import("../data-grid.js").default} grid
  * @param {import("../data-grid.js").Column} column
  * @param {Array<import("../data-source.js").FilterOption>} options
- * @param {HTMLTableCellElement} relatedTh
+ * @param {HTMLElement} relatedTh The element naming the control (column header or panel label)
  * @returns {HTMLDivElement}
  */
 export function createMultiSelect(grid, column, options, relatedTh) {

@@ -26,6 +26,14 @@ export declare function sanitizeRowAttribute(attr: unknown): string;
  */
 export declare function isColumnHidden(column: Column): boolean;
 /**
+ * Whether a column is folded into the responsive row details: hidden for lack
+ * of room, not by the user. A column the user hid stays out of the details
+ * even when the responsive layout had folded it before.
+ * @param {Column} column
+ * @returns {Boolean}
+ */
+export declare function isColumnFolded(column: Column): boolean;
+/**
  * Resolve explicit alignment before the formatter default.
  * @param {Column} column
  * @returns {String|null}
