@@ -188,14 +188,15 @@
           id: "column-menus",
           title: "Column menus",
           note:
-            "menu: true: a header button (revealed on hover, always on touch) lists what the column can do now; a right click opens the same menu. Sorting by header click stays direct.",
-          options: { searchable: true, sortable: true, filterable: true, menu: true, initialQuery: { pageSize: 5, sort: [{ field: "name", direction: "asc" }], filters: { status: "Active" } } },
+            "menu with reorder and resize: the header button (revealed on hover, always on touch) carries what no other control offers, moving and fitting without a drag, plus the column's sort, filter and hide. Below 30rem of table the buttons go.",
+          options: { searchable: true, sortable: true, filterable: true, menu: true, reorder: true, resizable: true, initialQuery: { pageSize: 5, sort: [{ field: "name", direction: "asc" }], filters: { status: "Active" } } },
         },
         {
           id: "menu-passive",
-          title: "Column menus, no sort or filter",
-          note: "Only hiding and the Columns submenu remain: the menu shrinks with the capabilities.",
-          options: { menu: true },
+          title: "Column menus, nothing exclusive",
+          note:
+            "menu with sort and filters only: every column action has a direct control (header, filter row, Columns), so no header button. A right click still opens the menu.",
+          options: { menu: true, sortable: true, filterable: true },
         },
         {
           id: "mobile",
@@ -383,6 +384,7 @@
             sortable: on("sort"),
             filterable: on("filter"),
             resizable: on("resize"),
+            reorder: on("reorder"),
             menu: on("menu"),
             ...(on("responsive") ? { responsive: true, columns: MOBILE_COLUMNS } : {}),
             showPageSize: on("pageSize"),
@@ -482,6 +484,7 @@
           <label><input type="checkbox" name="sort" checked /> Sort</label>
           <label><input type="checkbox" name="filter" /> Filters</label>
           <label><input type="checkbox" name="resize" /> Resize</label>
+          <label><input type="checkbox" name="reorder" /> Reorder</label>
           <label><input type="checkbox" name="menu" /> Column menus</label>
           <label><input type="checkbox" name="responsive" /> Responsive (6 columns)</label>
           <label><input type="checkbox" name="pageSize" checked /> Page size</label>

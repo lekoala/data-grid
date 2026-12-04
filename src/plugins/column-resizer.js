@@ -1,6 +1,5 @@
 import BasePlugin from "../core/base-plugin.js";
-import { getColumnMinWidth } from "../utils/columnWidth.js";
-import { dispatch } from "../utils/dispatch.js";
+import { commitColumnWidth, getColumnMinWidth } from "../utils/columnWidth.js";
 import { off, on } from "../utils/events.js";
 
 const RESIZE_EVENTS = ["pointerdown", "click"];
@@ -219,22 +218,9 @@ class ColumnResizer extends BasePlugin {
                 grid.queueFrozenSync();
                 return;
             }
-            // Commit the user width back to the base column model so later
-            // renders derive the DOM width from the definition; the rendered
-            // <th> is otherwise the only place holding the resized value.
-            const column = grid.options.columns.find((c) => grid.getColumnId(c) === col.getAttribute("data-column-id"));
-            if (column) {
-                const width = Number(col.getAttribute("width"));
-                if (Number.isFinite(width)) {
-                    column.width = width;
-                }
-            }
-
-            dispatch(grid, "columnResized", {
-                id: col.getAttribute("data-column-id"),
-                col: col.getAttribute("field"),
-                width: col.getAttribute("width"),
-            });
+            // The base column model takes the width so later renders derive
+            // the DOM width from the definition.
+            commitColumnWidth(grid, col, Number(col.getAttribute("width")));
         };
 
         resizer.addEventListener("pointermove", pointerMoveHandler, { signal });

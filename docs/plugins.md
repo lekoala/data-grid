@@ -120,17 +120,21 @@ The batteries-included entry (`data-grid.js`) registers them all and defines the
 
 `ContextMenu` keeps column actions and column visibility apart.
 
-Column actions: each data column header gets a menu button (virtual columns
-such as selection or actions get none). The menu lists what the column can do in
-the current state, through the public grid API:
+Column actions: a header right click opens a menu listing what the column can do
+in the current state, through the public grid API:
 
 - sort ascending / descending, and clear the sort when the column is sorted
   (sortable columns only; a header click still sorts directly);
 - clear the filter, when the column is filterable and filtered;
+- move left / right (`reorder`) and fit to content (`resizable`): the
+  keyboard and touch alternatives to the header drags;
 - hide the column (never the last one the user has not hidden).
 
-A header right click opens the same menu at the pointer. In a table narrower than
-30rem (a container query on `.dg-scroll`) the header buttons are not shown.
+Direct action first: a data column header gets a menu button only when the
+column has an action no other control offers (today moving and fitting).
+Sorting, filtering and hiding alone already have their header, filter row and
+Columns control. Virtual columns (selection, actions) never get one. In a table
+narrower than 30rem (a container query on `.dg-scroll`) the buttons are not shown.
 
 Column visibility: a Columns control in the topbar. A fine pointer gets a button
 opening a checkbox list; a coarse pointer gets a native `<select multiple>` laid

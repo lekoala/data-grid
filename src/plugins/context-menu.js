@@ -1,7 +1,9 @@
 import { autoUpdate, reposition, repositionAt } from "@lekoala/floating";
 import { isColumnFolded } from "../columns.js";
 import BasePlugin from "../core/base-plugin.js";
+import { commitColumnWidth, getColumnMinWidth, measureColumnContent } from "../utils/columnWidth.js";
 import { styleControl } from "../utils/controlClasses.js";
+import { moveColumn } from "../utils/moveColumn.js";
 import { supportsPopover } from "../utils/popover.js";
 import randstr from "../utils/randstr.js";
 
@@ -148,7 +150,14 @@ class ContextMenu extends BasePlugin {
         const grid = this.grid;
         for (const th of grid.headerRow?.children ?? []) {
             const column = this.#columnOf(th);
-            if (!column || th.querySelector(":scope > .dg-column-menu-toggle")) {
+            // Direct action first: the header button only appears for a
+            // column that can do something its header, its filter or the
+            // Columns control cannot. The right click still opens the menu.
+            if (
+                !column ||
+                !this.#exclusiveActions(column, th).length ||
+                th.querySelector(":scope > .dg-column-menu-toggle")
+            ) {
                 continue;
             }
             const toggle = grid.ownerDocument.createElement("button");
@@ -436,6 +445,12 @@ class ContextMenu extends BasePlugin {
         if (grid.isColumnFilterable(column) && grid.query.filters?.[field] !== undefined) {
             add("clearFilter", { separated: true });
         }
+        const th = this.#headerOf(column);
+        let separated = true;
+        for (const action of th ? this.#exclusiveActions(column, th) : []) {
+            add(action, { separated, disabled: action !== "fitColumn" && !this.#moveTarget(column, action) });
+            separated = false;
+        }
         add("hideColumn", { separated: true, disabled: this.#shownCount() <= 1 });
         menu.replaceChildren(...items);
     }
@@ -460,6 +475,28 @@ class ContextMenu extends BasePlugin {
         } else if (action === "clearFilter") {
             const { [field]: _removed, ...filters } = grid.query.filters ?? {};
             grid.setQuery({ filters });
+        } else if (action === "moveColumnLeft" || action === "moveColumnRight") {
+            const column = grid.getCol(field);
+            const target = column ? this.#moveTarget(column, action) : null;
+            const refocus = anchor === grid.ownerDocument.activeElement;
+            if (column && target && moveColumn(grid, grid.getColumnId(column), target)) {
+                // The header was rebuilt: follow the moved column.
+                if (refocus) {
+                    /** @type {HTMLElement|null|undefined} */ (
+                        this.#headerOf(column)?.querySelector(":scope > .dg-column-menu-toggle")
+                    )?.focus();
+                }
+                return;
+            }
+        } else if (action === "fitColumn") {
+            const column = grid.getCol(field);
+            const th = column ? this.#headerOf(column) : null;
+            if (column && th) {
+                const width = measureColumnContent(grid, column, getColumnMinWidth(th), grid.scrollEl.clientWidth);
+                if (width !== undefined) {
+                    commitColumnWidth(grid, th, Math.round(width));
+                }
+            }
         } else if (action === "hideColumn" && this.#shownCount() > 1) {
             const th = anchor?.closest("th");
             grid.hideColumn(field);
@@ -471,6 +508,62 @@ class ContextMenu extends BasePlugin {
             return;
         }
         anchor?.focus();
+    }
+
+    /**
+     * Actions with no direct equivalent elsewhere in the grid: they are what
+     * justifies a header button. Moving replaces the header drag, fitting the
+     * resize drag, for keyboard and touch users alike.
+     * @param {import("../data-grid.js").Column} column
+     * @param {Element} th
+     * @returns {(keyof Labels)[]}
+     */
+    #exclusiveActions(column, th) {
+        const options = this.grid.options;
+        /** @type {(keyof Labels)[]} */
+        const actions = [];
+        if (options.reorder && !column.virtual) {
+            actions.push("moveColumnLeft", "moveColumnRight");
+        }
+        if (options.resizable && !th.classList.contains("dg-not-resizable")) {
+            actions.push("fitColumn");
+        }
+        return actions;
+    }
+
+    /**
+     * @param {import("../data-grid.js").Column} column
+     * @returns {HTMLTableCellElement|null}
+     */
+    #headerOf(column) {
+        const id = this.grid.getColumnId(column);
+        for (const th of this.grid.headerRow?.children ?? []) {
+            if (th.getAttribute("data-column-id") === id) {
+                return /** @type {HTMLTableCellElement} */ (th);
+            }
+        }
+        return null;
+    }
+
+    /**
+     * The visible data column a move would swap with, on the visual side the
+     * action names: in a right-to-left grid, left is the next column.
+     * @param {import("../data-grid.js").Column} column
+     * @param {keyof Labels} action
+     * @returns {String|null}
+     */
+    #moveTarget(column, action) {
+        const headers = [...(this.grid.headerRow?.children ?? [])].filter(
+            (th) => !th.hasAttribute("hidden") && this.#columnOf(th),
+        );
+        const index = headers.findIndex((th) => th.getAttribute("data-column-id") === this.grid.getColumnId(column));
+        if (index === -1) {
+            return null;
+        }
+        // The RTL contract is the dir attribute on the grid itself.
+        const rtl = this.grid.getAttribute("dir") === "rtl";
+        const step = (action === "moveColumnLeft") !== rtl ? -1 : 1;
+        return headers[index + step]?.getAttribute("data-column-id") ?? null;
     }
 
     /**

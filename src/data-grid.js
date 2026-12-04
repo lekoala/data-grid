@@ -352,6 +352,9 @@ const defaultControlClasses = { button: "", action: "", input: "", select: "", c
  * @property {String} clearSort
  * @property {String} clearFilter
  * @property {String} hideColumn
+ * @property {String} moveColumnLeft - column menu, moves towards the visual left (direction aware)
+ * @property {String} moveColumnRight
+ * @property {String} fitColumn - column menu, sizes the column to its loaded content
  * @property {String} columns - column visibility control
  * @property {String} columnFolded - a column folded into the row details by the responsive plugin, with {column}
  * @property {String} search

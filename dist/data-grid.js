@@ -1151,6 +1151,9 @@ var DEFAULT_LABELS = {
   clearSort: "Clear sorting",
   clearFilter: "Clear filter",
   hideColumn: "Hide column",
+  moveColumnLeft: "Move left",
+  moveColumnRight: "Move right",
+  fitColumn: "Fit to content",
   columns: "Columns",
   columnFolded: "{column} (in details)",
   search: "Search",
@@ -1409,11 +1412,60 @@ function applyCellTemplate(target, template, value) {
   target.replaceChildren(fragment);
 }
 
+// src/utils/getTextWidth.js
+var canvas;
+function getTextWidth(text, el = document.body, withPadding = false) {
+  const styles = window.getComputedStyle(el || document.createElement("div"));
+  const fontWeight = styles.getPropertyValue("font-weight") || "normal";
+  const fontSize = styles.getPropertyValue("font-size") || "1rem";
+  const fontFamily = styles.getPropertyValue("font-family") || "Arial";
+  let padding = 0;
+  if (withPadding) {
+    const paddingLeft = styles.getPropertyValue("padding-left") || "0";
+    const paddingRight = styles.getPropertyValue("padding-right") || "0";
+    padding = Number.parseInt(paddingLeft) + Number.parseInt(paddingRight);
+  }
+  if (!canvas) {
+    canvas = document.createElement("canvas");
+  }
+  const context = canvas.getContext("2d");
+  context.font = `${fontWeight} ${fontSize} ${fontFamily}`;
+  const metrics = context.measureText(text);
+  return Math.floor(metrics.width) + padding;
+}
+
 // src/utils/columnWidth.js
 var MIN_COLUMN_WIDTH = 40;
 function getColumnMinWidth(th) {
   const renderedMin = Number.parseFloat(th.dataset.minWidth ?? "");
   return Math.max(MIN_COLUMN_WIDTH, Number.isFinite(renderedMin) ? renderedMin : 0);
+}
+function measureColumnContent(grid, column, min, max) {
+  if (!column.field || !grid.rows.length) {
+    return;
+  }
+  const id = grid.getColumnId(column);
+  const cells = [
+    ...grid.tbody?.querySelectorAll(":scope > tr.dg-data-row:not([hidden]) > td[data-column-id]") ?? []
+  ].filter((cell) => cell.getAttribute("data-column-id") === id);
+  if (!cells.length) {
+    return;
+  }
+  let width = 0;
+  for (const td of cells) {
+    width = Math.max(width, getTextWidth(`${td.textContent}0000`, td, true));
+  }
+  return Math.max(min, Math.min(max, width));
+}
+function commitColumnWidth(grid, th, width) {
+  th.setAttribute("width", String(width));
+  const id = th.getAttribute("data-column-id");
+  const column = grid.options.columns.find((c) => grid.getColumnId(c) === id);
+  if (column) {
+    column.width = width;
+  }
+  grid.queueFrozenSync();
+  dispatch(grid, "columnResized", { id, col: th.getAttribute("field"), width: th.getAttribute("width") });
 }
 
 // src/utils/controlClasses.js
@@ -1502,28 +1554,6 @@ function off(target, types, listener, options) {
   for (const type of types) {
     target.removeEventListener(type, listener, options);
   }
-}
-
-// src/utils/getTextWidth.js
-var canvas;
-function getTextWidth(text, el = document.body, withPadding = false) {
-  const styles = window.getComputedStyle(el || document.createElement("div"));
-  const fontWeight = styles.getPropertyValue("font-weight") || "normal";
-  const fontSize = styles.getPropertyValue("font-size") || "1rem";
-  const fontFamily = styles.getPropertyValue("font-family") || "Arial";
-  let padding = 0;
-  if (withPadding) {
-    const paddingLeft = styles.getPropertyValue("padding-left") || "0";
-    const paddingRight = styles.getPropertyValue("padding-right") || "0";
-    padding = Number.parseInt(paddingLeft) + Number.parseInt(paddingRight);
-  }
-  if (!canvas) {
-    canvas = document.createElement("canvas");
-  }
-  const context = canvas.getContext("2d");
-  context.font = `${fontWeight} ${fontSize} ${fontFamily}`;
-  const metrics = context.measureText(text);
-  return Math.floor(metrics.width) + padding;
 }
 
 // node_modules/@lekoala/floating/src/floating.js
@@ -5151,18 +5181,7 @@ class ColumnResizer extends base_plugin_default {
         grid.queueFrozenSync();
         return;
       }
-      const column = grid.options.columns.find((c) => grid.getColumnId(c) === col.getAttribute("data-column-id"));
-      if (column) {
-        const width = Number(col.getAttribute("width"));
-        if (Number.isFinite(width)) {
-          column.width = width;
-        }
-      }
-      dispatch(grid, "columnResized", {
-        id: col.getAttribute("data-column-id"),
-        col: col.getAttribute("field"),
-        width: col.getAttribute("width")
-      });
+      commitColumnWidth(grid, col, Number(col.getAttribute("width")));
     };
     resizer.addEventListener("pointermove", pointerMoveHandler, { signal });
     resizer.addEventListener("pointerup", pointerEndHandler(true), { signal, once: true });
@@ -5170,6 +5189,24 @@ class ColumnResizer extends base_plugin_default {
   }
 }
 var column_resizer_default = ColumnResizer;
+
+// src/utils/moveColumn.js
+function moveColumn(grid, columnId, targetId) {
+  if (!columnId || !targetId || columnId === targetId || columnId.startsWith("$") || targetId.startsWith("$")) {
+    return false;
+  }
+  const cols = grid.options.columns;
+  const from = cols.findIndex((c) => grid.getColumnId(c) === columnId);
+  const to = cols.findIndex((c) => grid.getColumnId(c) === targetId);
+  if (from === -1 || to === -1) {
+    return false;
+  }
+  cols.splice(to, 0, ...cols.splice(from, 1));
+  grid.renderTable();
+  grid.renderBody();
+  dispatch(grid, "columnReordered", { col: columnId, from, to });
+  return true;
+}
 
 // src/plugins/context-menu.js
 function closePopover(surface) {
@@ -5258,7 +5295,7 @@ class ContextMenu extends base_plugin_default {
     const grid = this.grid;
     for (const th of grid.headerRow?.children ?? []) {
       const column = this.#columnOf(th);
-      if (!column || th.querySelector(":scope > .dg-column-menu-toggle")) {
+      if (!column || !this.#exclusiveActions(column, th).length || th.querySelector(":scope > .dg-column-menu-toggle")) {
         continue;
       }
       const toggle = grid.ownerDocument.createElement("button");
@@ -5474,6 +5511,12 @@ class ContextMenu extends base_plugin_default {
     if (grid.isColumnFilterable(column) && grid.query.filters?.[field] !== undefined) {
       add("clearFilter", { separated: true });
     }
+    const th = this.#headerOf(column);
+    let separated = true;
+    for (const action of th ? this.#exclusiveActions(column, th) : []) {
+      add(action, { separated, disabled: action !== "fitColumn" && !this.#moveTarget(column, action) });
+      separated = false;
+    }
     add("hideColumn", { separated: true, disabled: this.#shownCount() <= 1 });
     menu.replaceChildren(...items);
   }
@@ -5494,6 +5537,25 @@ class ContextMenu extends base_plugin_default {
     } else if (action === "clearFilter") {
       const { [field]: _removed, ...filters } = grid.query.filters ?? {};
       grid.setQuery({ filters });
+    } else if (action === "moveColumnLeft" || action === "moveColumnRight") {
+      const column = grid.getCol(field);
+      const target = column ? this.#moveTarget(column, action) : null;
+      const refocus = anchor === grid.ownerDocument.activeElement;
+      if (column && target && moveColumn(grid, grid.getColumnId(column), target)) {
+        if (refocus) {
+          this.#headerOf(column)?.querySelector(":scope > .dg-column-menu-toggle")?.focus();
+        }
+        return;
+      }
+    } else if (action === "fitColumn") {
+      const column = grid.getCol(field);
+      const th = column ? this.#headerOf(column) : null;
+      if (column && th) {
+        const width = measureColumnContent(grid, column, getColumnMinWidth(th), grid.scrollEl.clientWidth);
+        if (width !== undefined) {
+          commitColumnWidth(grid, th, Math.round(width));
+        }
+      }
     } else if (action === "hideColumn" && this.#shownCount() > 1) {
       const th = anchor?.closest("th");
       grid.hideColumn(field);
@@ -5503,6 +5565,36 @@ class ContextMenu extends base_plugin_default {
       return;
     }
     anchor?.focus();
+  }
+  #exclusiveActions(column, th) {
+    const options = this.grid.options;
+    const actions = [];
+    if (options.reorder && !column.virtual) {
+      actions.push("moveColumnLeft", "moveColumnRight");
+    }
+    if (options.resizable && !th.classList.contains("dg-not-resizable")) {
+      actions.push("fitColumn");
+    }
+    return actions;
+  }
+  #headerOf(column) {
+    const id = this.grid.getColumnId(column);
+    for (const th of this.grid.headerRow?.children ?? []) {
+      if (th.getAttribute("data-column-id") === id) {
+        return th;
+      }
+    }
+    return null;
+  }
+  #moveTarget(column, action) {
+    const headers = [...this.grid.headerRow?.children ?? []].filter((th) => !th.hasAttribute("hidden") && this.#columnOf(th));
+    const index = headers.findIndex((th) => th.getAttribute("data-column-id") === this.grid.getColumnId(column));
+    if (index === -1) {
+      return null;
+    }
+    const rtl = this.grid.getAttribute("dir") === "rtl";
+    const step = action === "moveColumnLeft" !== rtl ? -1 : 1;
+    return headers[index + step]?.getAttribute("data-column-id") ?? null;
   }
   #shownCount() {
     return this.#choices().filter((choice) => choice.visible).length;
@@ -5672,30 +5764,10 @@ class DraggableHeaders extends base_plugin_default {
       return;
     }
     const draggedId = dt.getData("text/plain");
-    const targetId = target.getAttribute("data-column-id");
-    if (!targetId || draggedId === targetId) {
+    const targetId = target.getAttribute("data-column-id") ?? "";
+    if (!moveColumn(this.grid, draggedId, targetId)) {
       this.grid.log("reordered col stayed the same");
-      return;
     }
-    if (draggedId.startsWith("$") || targetId.startsWith("$")) {
-      return;
-    }
-    this.grid.log(`reordered col from ${draggedId} to ${targetId}`);
-    const cols = this.grid.options.columns;
-    const from = cols.findIndex((c) => this.grid.getColumnId(c) === draggedId);
-    const to = cols.findIndex((c) => this.grid.getColumnId(c) === targetId);
-    if (from === -1 || to === -1) {
-      return;
-    }
-    const moved = cols.splice(from, 1)[0];
-    cols.splice(to, 0, moved);
-    this.grid.renderTable();
-    this.grid.renderBody();
-    dispatch(this.grid, "columnReordered", {
-      col: draggedId,
-      from,
-      to
-    });
   }
 }
 var draggable_headers_default = DraggableHeaders;
@@ -6313,28 +6385,9 @@ class AutosizeColumn extends base_plugin_default {
         return Number(width);
       }
     }
-    if (!column.field || !grid.rows.length) {
+    const width = measureColumnContent(grid, column, min, max);
+    if (width === undefined) {
       return;
-    }
-    const id = grid.getColumnId(column);
-    const cells = [
-      ...grid.tbody?.querySelectorAll(":scope > tr.dg-data-row:not([hidden]) > td[data-column-id]") ?? []
-    ].filter((cell) => cell.getAttribute("data-column-id") === id);
-    if (!cells?.length) {
-      return;
-    }
-    let width = 0;
-    for (const td of cells) {
-      const w = getTextWidth(`${td.textContent}0000`, td, true);
-      if (w > width) {
-        width = w;
-      }
-    }
-    if (width > max) {
-      width = max;
-    }
-    if (width < min) {
-      width = min;
     }
     th.setAttribute("width", String(width));
     return width;

@@ -664,6 +664,9 @@ test.skipIf(IS_WINDOWS || !IS_CHROME_BACKEND)(
         const toggle = `${grid}.querySelector('th[field="age"] .dg-column-menu-toggle')`;
         const active = "(document.activeElement?.dataset.action ?? document.activeElement?.className)";
 
+        // Moving replaces the header drag: it is what earns a header button.
+        await v.evaluate(`${grid}.setAttribute('reorder', '')`);
+        await waitFor(v, `${toggle} !== null`);
         await v.evaluate(`${toggle}.focus()`);
         await v.press("Space");
         await waitFor(v, `${menu}.matches(':popover-open')`);
@@ -691,6 +694,17 @@ test.skipIf(IS_WINDOWS || !IS_CHROME_BACKEND)(
         await waitFor(v, `${grid}.querySelector('th[field="age"]').getAttribute('aria-sort') === 'descending'`);
         expect(await read(v, `${menu}.matches(':popover-open')`)).toBe(false);
         expect(await read(v, `JSON.stringify(${grid}.query.sort)`)).toBe('[{"field":"age","direction":"desc"}]');
+
+        // Moving from the keyboard keeps the focus on the moved column.
+        const fields = `[...${grid}.headerRow.children].map((th) => th.getAttribute('field')).filter(Boolean).join()`;
+        expect(await read(v, fields)).toBe("id,name,age,company");
+        await v.evaluate(`${toggle}.focus()`);
+        await v.press("Space");
+        await waitFor(v, `${menu}.matches(':popover-open')`);
+        await v.evaluate(`${menu}.querySelector('[data-action="moveColumnRight"]').focus()`);
+        await v.press("Space");
+        await waitFor(v, `${fields} === 'id,name,company,age'`);
+        await waitFor(v, `document.activeElement === ${toggle}`);
     },
     TIMEOUT,
 );

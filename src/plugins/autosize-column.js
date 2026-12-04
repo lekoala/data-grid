@@ -1,5 +1,5 @@
 import BasePlugin from "../core/base-plugin.js";
-import getTextWidth from "../utils/getTextWidth.js";
+import { measureColumnContent } from "../utils/columnWidth.js";
 
 /**
  * Allows to resize columns
@@ -58,36 +58,9 @@ class AutosizeColumn extends BasePlugin {
                 return Number(width);
             }
         }
-        if (!column.field || !grid.rows.length) {
+        const width = measureColumnContent(grid, column, min, max);
+        if (width === undefined) {
             return;
-        }
-        // Measure the widest cell actually rendered on the loaded page: its
-        // text reflects formatters, transforms and custom renderers, and the
-        // td carries the real cell font. Other pages are out of scope by
-        // design: autosize means "fit the loaded sample", not "fit the whole
-        // dataset".
-        const id = grid.getColumnId(column);
-        const cells = /** @type {HTMLTableCellElement[]} */ (
-            [
-                ...(grid.tbody?.querySelectorAll(":scope > tr.dg-data-row:not([hidden]) > td[data-column-id]") ?? []),
-            ].filter((cell) => cell.getAttribute("data-column-id") === id)
-        );
-        if (!cells?.length) {
-            return;
-        }
-        let width = 0;
-        for (const td of cells) {
-            // Add some extra room to have some spare space
-            const w = getTextWidth(`${td.textContent}0000`, td, true);
-            if (w > width) {
-                width = w;
-            }
-        }
-        if (width > max) {
-            width = max;
-        }
-        if (width < min) {
-            width = min;
         }
         th.setAttribute("width", String(width));
         return width;

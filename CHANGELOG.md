@@ -23,9 +23,11 @@ not documented.
   the native spinners, which shifted the number off-center. A narrow footer now stays on one line longer.
 
 - `menu: true` now separates column actions from column visibility:
-  - each data column header gets a menu button (revealed on hover and keyboard focus, always visible on touch)
-    listing what the column can do now: sort, clear its filter, hide it. A header right click opens the same menu at
-    the pointer. In a table narrower than 30rem the header buttons go, so headers keep their room;
+  - a header right click opens a column menu listing what the column can do now: sort, clear its filter, move it
+    left or right (`reorder`), fit it to its content (`resizable`), hide it. Moving and fitting are the keyboard and
+    touch alternatives to the header drags. A data column header gets a menu button (revealed on hover and keyboard
+    focus, always visible on touch) only when the column has such an action, which nothing else in the grid offers;
+    in a table narrower than 30rem the buttons go, so headers keep their room;
   - visibility moves to a Columns control in the topbar: a checkbox list for a fine pointer, a native
     `<select multiple>` (the phone's own picker) for a coarse pointer. Columns folded by `responsive` are marked
     "(in details)".

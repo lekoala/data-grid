@@ -62,9 +62,9 @@ async function makeGrid(options = {}) {
 const header = (grid, field) => grid.querySelector(`thead tr.dg-head-columns th[field="${field}"]`);
 const toggle = (grid, field) => header(grid, field).querySelector(".dg-column-menu-toggle");
 
-/** Open the actions menu of a column as the header button does. */
+/** Open the actions menu of a column, through its header right click. */
 function openMenu(grid, field) {
-    toggle(grid, field).dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    header(grid, field).dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
     return [...grid.querySelectorAll(".dg-column-menu button")].map(
         (button) =>
             button.dataset.action +
@@ -96,19 +96,61 @@ test("without Popover the headers stay plain and the right click stays native", 
     }
 });
 
-test("only data columns get a named menu button, and the menu option toggles them", async () => {
-    const grid = await makeGrid({ menu: false, selectable: true });
+test("a header button appears only for columns with an action nothing else offers", async () => {
+    const grid = await makeGrid({ selectable: true, sortable: true, filterable: true });
+    // Sort, filter and hide all have a direct control: no header button.
     expect(grid.querySelector(".dg-column-menu-toggle")).toBeNull();
 
-    grid.setAttribute("menu", "");
+    grid.setAttribute("reorder", "");
     const toggles = [...grid.querySelectorAll(".dg-column-menu-toggle")];
     expect(toggles.map((button) => button.closest("th").getAttribute("field"))).toEqual(["first_name", "last_name"]);
     expect(toggles[0].getAttribute("aria-label")).toBe("Actions for First");
     expect(toggles[0].getAttribute("popovertarget")).toBe(grid.querySelector(".dg-column-menu").id);
     expect(header(grid, "first_name").classList.contains("dg-has-menu")).toBe(true);
+    // The button opens the same menu as the right click.
+    toggle(grid, "first_name").dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    expect(grid.getPlugin("ContextMenu").field).toBe("first_name");
 
-    grid.removeAttribute("menu");
+    grid.removeAttribute("reorder");
     expect(grid.querySelector(".dg-column-menu-toggle")).toBeNull();
+    grid.setAttribute("resizable", "");
+    expect(grid.querySelectorAll(".dg-column-menu-toggle")).toHaveLength(2);
+
+    grid.options.menu = false;
+    grid.renderTable();
+    expect(grid.querySelector(".dg-column-menu-toggle")).toBeNull();
+});
+
+test("move and fit replace the header drags, from the menu", async () => {
+    const grid = await makeGrid({ reorder: true, resizable: true });
+    const order = () => [...grid.headerRow.children].map((th) => th.getAttribute("field"));
+    const reordered = [];
+    grid.addEventListener("columnReordered", (event) => reordered.push(event.detail.col));
+    expect(openMenu(grid, "first_name")).toEqual(["moveColumnLeft!", "moveColumnRight", "fitColumn", "hideColumn"]);
+
+    clickItem(grid, "moveColumnRight");
+    expect(order()).toEqual(["last_name", "first_name"]);
+    expect(reordered).toEqual(["first_name"]);
+    expect(openMenu(grid, "first_name")).toEqual(["moveColumnLeft", "moveColumnRight!", "fitColumn", "hideColumn"]);
+    clickItem(grid, "moveColumnLeft");
+    expect(order()).toEqual(["first_name", "last_name"]);
+
+    // Right to left: left is the next column in the DOM.
+    grid.setAttribute("dir", "rtl");
+    expect(openMenu(grid, "first_name")).toEqual(["moveColumnLeft", "moveColumnRight!", "fitColumn", "hideColumn"]);
+    clickItem(grid, "moveColumnLeft");
+    expect(order()).toEqual(["last_name", "first_name"]);
+    grid.setAttribute("dir", "ltr");
+
+    const resized = [];
+    grid.addEventListener("columnResized", (event) => resized.push(event.detail));
+    openMenu(grid, "last_name");
+    clickItem(grid, "fitColumn");
+    expect(resized).toHaveLength(1);
+    expect(resized[0].col).toBe("last_name");
+    expect(Number(header(grid, "last_name").getAttribute("width"))).toBeGreaterThan(0);
+    // The model holds the width, so a later render keeps it.
+    expect(grid.getCol("last_name").width).toBe(Number(resized[0].width));
 });
 
 test("the menu lists what the column can do in the current state", async () => {
@@ -257,7 +299,7 @@ test("a right click on a column header opens its menu, other header areas stay n
 });
 
 test("disconnecting removes both menus and a reconnect rebuilds them once", async () => {
-    const grid = await makeGrid();
+    const grid = await makeGrid({ reorder: true });
     expect(grid.querySelectorAll(".dg-column-menu, .dg-columns-menu")).toHaveLength(2);
     const disconnected = new Promise((resolve) => grid.addEventListener("disconnected", resolve, { once: true }));
     grid.remove();

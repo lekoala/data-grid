@@ -621,6 +621,15 @@ export type Labels = {
     clearFilter: string;
     hideColumn: string;
     /**
+     * - column menu, moves towards the visual left (direction aware)
+     */
+    moveColumnLeft: string;
+    moveColumnRight: string;
+    /**
+     * - column menu, sizes the column to its loaded content
+     */
+    fitColumn: string;
+    /**
      * - column visibility control
      */
     columns: string;
