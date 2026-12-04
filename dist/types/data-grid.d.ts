@@ -896,7 +896,9 @@ declare class DataGrid extends BaseElement {
      */
     setupDataSource(): void;
     /**
-     * Seed the initial query from optional page / page-size attributes.
+     * Seed the initial query from optional page / page-size attributes and
+     * pick the initial result, on the first connect only: a reconnect resumes
+     * the live query and never replays the initial page.
      */
     setupInitialState(): void;
     /**

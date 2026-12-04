@@ -28,7 +28,7 @@ import {
     parseTextFilterQuery,
 } from "./filter-query.js";
 import { DEFAULT_LABELS } from "./labels.js";
-import { normalizeQuery } from "./query-state.js";
+import { normalizeQuery, sameQuery } from "./query-state.js";
 import addSelectOption from "./utils/addSelectOption.js";
 import applyContent from "./utils/applyContent.js";
 import { parseEnumAttribute, parseIntegerListAttribute } from "./utils/attributes.js";
@@ -679,8 +679,18 @@ class DataGrid extends BaseElement {
     #requestSeq;
     /** @type {AbortController|null} */
     #controller;
-    /** @type {PageResult|null} */
+    /** Result describing the page of the resolved initial query. Read once
+     * on the first connect, taken by the first init() and discarded by any
+     * explicit load(): it never outlives the intent it was rendered for.
+     * @type {PageResult|null} */
     #initialResult;
+    /** Whether the first connect already seeded the initial state.
+     * @type {Boolean} */
+    #seeded;
+    /** Connection cycle, bumped by _disconnected(): setup work awaited
+     * across a disconnect belongs to a stale cycle and stops there.
+     * @type {Number} */
+    #cycle;
     /** @type {Column[]} */
     #columns;
     /** @type {Map<String, HTMLTemplateElement>} */
@@ -773,8 +783,9 @@ class DataGrid extends BaseElement {
          */
         this.initialResult = Object.getOwnPropertyDescriptor(this, "initialResult")?.value ?? null;
 
-        /** @type {PageResult|null} */
-        this.#initialResult = this.options.initialResult || this.initialResult || null;
+        this.#initialResult = null;
+        this.#seeded = false;
+        this.#cycle = 0;
 
         /**
          * Rows of the current page
@@ -1469,6 +1480,11 @@ class DataGrid extends BaseElement {
 
         if (this.fireEvents) {
             this.#optionChanged(name);
+        } else if (name === "src" && this.dataSource) {
+            // Other hooks wait for the first render; the source cannot. Once
+            // built, a src change replaces it right away and supersedes any
+            // initial result or first load still describing the old one.
+            this.srcChanged();
         }
     }
 
@@ -1504,15 +1520,26 @@ class DataGrid extends BaseElement {
     }
 
     /**
-     * Seed the initial query from optional page / page-size attributes.
+     * Seed the initial query from optional page / page-size attributes and
+     * pick the initial result, on the first connect only: a reconnect resumes
+     * the live query and never replays the initial page.
      */
     setupInitialState() {
-        if (!this.#initialResult) {
-            this.#initialResult = this.options.initialResult || this.initialResult || null;
-        }
-        if (this.options.initialQuery) {
+        if (this.#seeded) {
             return;
         }
+        this.#seeded = true;
+        this.#initialResult = this.options.initialResult || this.initialResult || null;
+        if (!this.options.initialQuery) {
+            this.#seedQueryAttributes();
+        }
+        // Every seeded state goes through the same invariant as other runtime
+        // query assignments (e.g. page forced to 1 by a declarative pager="more").
+        this.#query = this.#normalizeRuntimeQuery(this.#query);
+    }
+
+    /** Seed page and page size from the `page` / `page-size` attributes. */
+    #seedQueryAttributes() {
         if (this.hasAttribute("page-size")) {
             const pageSize = parseNumberAttribute(
                 this.getAttribute("page-size") ?? "",
@@ -1530,9 +1557,6 @@ class DataGrid extends BaseElement {
                 this.#initialQuery.page = page;
             }
         }
-        // Attribute-seeded state goes through the same invariant as every
-        // other runtime query assignment (e.g. page forced to 1 in "more").
-        this.#query = this.#normalizeRuntimeQuery(this.#query);
     }
 
     /**
@@ -1697,7 +1721,30 @@ class DataGrid extends BaseElement {
      * @public
      * @returns {Promise<void>}
      */
-    async load() {
+    load() {
+        // An explicit load asks the source for the current intent: an initial
+        // result not yet taken by init() can no longer stand for it.
+        this.#initialResult = null;
+        return this.#load(null);
+    }
+
+    /**
+     * Hand the initial result to the first init() exactly once. It describes
+     * the page of the resolved initial query only: when a plugin restored
+     * another query (e.g. SaveState), the first load fetches that one instead.
+     * @returns {PageResult|null}
+     */
+    #takeInitialResult() {
+        const result = this.#initialResult;
+        this.#initialResult = null;
+        return result && sameQuery(this.#query, this.#initialQuery) ? result : null;
+    }
+
+    /**
+     * @param {PageResult|null} seed Result to apply instead of fetching
+     * @returns {Promise<void>}
+     */
+    async #load(seed) {
         this.#resetProgressiveState();
         // An explicit load is a request for data now: bypass any pending lazy
         // deferral so the observer is disarmed and the fetch proceeds.
@@ -1719,13 +1766,7 @@ class DataGrid extends BaseElement {
         this.#updateMoreButton();
 
         try {
-            let result;
-            if (this.#initialResult) {
-                result = this.#initialResult;
-                this.#initialResult = null;
-            } else {
-                result = await this.#fetchPage(this.query, controller);
-            }
+            const result = seed ?? (await this.#fetchPage(this.query, controller));
             if (requestId !== this.#requestSeq) return;
             const focusMore = document.activeElement === this.btnMore;
             if (this.applyResult(result)) {
@@ -2519,8 +2560,14 @@ class DataGrid extends BaseElement {
         this.setupDataSource();
         this.setupInitialState();
 
+        const cycle = this.#cycle;
         for (const plugin of Object.values(this.#plugins)) {
             await plugin.connected?.();
+            // Removed while a plugin was connecting: this setup is stale. The
+            // untaken initial result stays for the next connection's init().
+            if (cycle !== this.#cycle) {
+                return;
+            }
         }
 
         // Display even if we don't have data
@@ -2534,6 +2581,7 @@ class DataGrid extends BaseElement {
     }
 
     _disconnected() {
+        this.#cycle++;
         this.#loadObserver?.disconnect();
         this.#loadObserver = null;
         this.#scrollObserver?.disconnect();
@@ -2875,7 +2923,8 @@ class DataGrid extends BaseElement {
     }
 
     init() {
-        if (this.#deferInitialLoad()) {
+        const seed = this.#takeInitialResult();
+        if (!seed && this.#deferInitialLoad()) {
             // Build the chrome and mark the grid initialized now; only the
             // first async data source load is deferred until it's near the
             // viewport (or an explicit load/refresh is requested).
@@ -2887,7 +2936,7 @@ class DataGrid extends BaseElement {
             this.log("initialized (lazy)");
             return;
         }
-        return this.load().finally(() => {
+        return this.#load(seed).finally(() => {
             if (!this.isConnected) return;
             this.configureUi();
 
@@ -2902,15 +2951,12 @@ class DataGrid extends BaseElement {
     /**
      * Whether the initial data source load should be deferred until the grid
      * is near the viewport. Only async sources benefit: a purely declarative
-     * local table and a provided initialResult have no fetch worth deferring.
+     * local table has no fetch worth deferring, and init() never defers a
+     * usable initial result.
      * @returns {Boolean}
      */
     #deferInitialLoad() {
-        return (
-            this.options.loading === "lazy" &&
-            !this.#initialResult &&
-            (Boolean(this.options.src) || Boolean(this.options.dataSource))
-        );
+        return this.options.loading === "lazy" && (Boolean(this.options.src) || Boolean(this.options.dataSource));
     }
 
     /**

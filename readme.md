@@ -297,6 +297,12 @@ described in `docs/plugins.md`. Set `column.wrap` to override the grid-wide
 the column order, explicit visibility and user-resized widths, and requires a
 stable `id`.
 
+`initialResult` is the page of the resolved initial query (`initialQuery`, the
+`page`/`page-size` attributes and the declarative sort). Only the first load
+uses it, and only while the query is still that one: when `saveState` restores
+another query, or `load()`/`refresh()` runs first, the grid fetches instead. In
+`pager="more"` it must be the first chunk. A reconnect reloads the live query.
+
 ### Attributes
 
 The main attributes are `src`, `loading`, `page`, `page-size`, `sortable`, `filterable`, `searchable`,
@@ -412,7 +418,7 @@ ideal for grids in hidden tabs or far below the fold:
 
 The grid still builds its chrome (header, filters, footer) and fires
 `connected` immediately; only the fetch is postponed. It applies to async
-sources (`src`/`dataSource`) — a local declarative table or a provided
+sources (`src`/`dataSource`) — a local declarative table or a usable
 `initialResult` renders right away. Default is `"eager"` (load on connect).
 
 Query changes before activation accumulate normally: any filters, search or

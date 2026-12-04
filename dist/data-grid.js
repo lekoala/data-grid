@@ -1189,6 +1189,18 @@ function normalizeQuery(query) {
   }
   return { page: Math.max(1, page), pageSize: Math.max(1, pageSize), search, sort, filters };
 }
+function sameQuery(a, b) {
+  try {
+    return canonicalQuery(a) === canonicalQuery(b);
+  } catch {
+    return false;
+  }
+}
+function canonicalQuery(query) {
+  const q = normalizeQuery(query);
+  const filters = Object.keys(q.filters).sort().map((key) => [key, q.filters[key]]);
+  return JSON.stringify([q.page, q.pageSize, q.search, q.sort, filters]);
+}
 
 // src/utils/addSelectOption.js
 function addSelectOption(el, value, label, checked = false) {
@@ -2235,6 +2247,8 @@ class DataGrid extends base_element_default {
   #requestSeq;
   #controller;
   #initialResult;
+  #seeded;
+  #cycle;
   #columns;
   #cellTemplates;
   #warnedTemplates;
@@ -2262,7 +2276,9 @@ class DataGrid extends base_element_default {
     this.#hasMore = true;
     this.#controller = null;
     this.initialResult = Object.getOwnPropertyDescriptor(this, "initialResult")?.value ?? null;
-    this.#initialResult = this.options.initialResult || this.initialResult || null;
+    this.#initialResult = null;
+    this.#seeded = false;
+    this.#cycle = 0;
     this.rows = [];
     this.total = 0;
     this.meta = {};
@@ -2645,6 +2661,8 @@ class DataGrid extends base_element_default {
     }
     if (this.fireEvents) {
       this.#optionChanged(name);
+    } else if (name === "src" && this.dataSource) {
+      this.srcChanged();
     }
   }
   get thead() {
@@ -2669,12 +2687,17 @@ class DataGrid extends base_element_default {
     }
   }
   setupInitialState() {
-    if (!this.#initialResult) {
-      this.#initialResult = this.options.initialResult || this.initialResult || null;
-    }
-    if (this.options.initialQuery) {
+    if (this.#seeded) {
       return;
     }
+    this.#seeded = true;
+    this.#initialResult = this.options.initialResult || this.initialResult || null;
+    if (!this.options.initialQuery) {
+      this.#seedQueryAttributes();
+    }
+    this.#query = this.#normalizeRuntimeQuery(this.#query);
+  }
+  #seedQueryAttributes() {
     if (this.hasAttribute("page-size")) {
       const pageSize = parseNumberAttribute(this.getAttribute("page-size") ?? "", INITIAL_ATTRIBUTES["page-size"].type);
       if (pageSize) {
@@ -2689,7 +2712,6 @@ class DataGrid extends base_element_default {
         this.#initialQuery.page = page;
       }
     }
-    this.#query = this.#normalizeRuntimeQuery(this.#query);
   }
   #normalizeRuntimeQuery(query) {
     const next = normalizeQuery(query);
@@ -2764,7 +2786,16 @@ class DataGrid extends base_element_default {
     }
     return ds.load(query, { signal: controller.signal });
   }
-  async load() {
+  load() {
+    this.#initialResult = null;
+    return this.#load(null);
+  }
+  #takeInitialResult() {
+    const result = this.#initialResult;
+    this.#initialResult = null;
+    return result && sameQuery(this.#query, this.#initialQuery) ? result : null;
+  }
+  async#load(seed) {
     this.#resetProgressiveState();
     if (this.#lazyPending) {
       this.#lazyPending = false;
@@ -2782,13 +2813,7 @@ class DataGrid extends base_element_default {
     this.#updateStatus(this.labels.loading);
     this.#updateMoreButton();
     try {
-      let result;
-      if (this.#initialResult) {
-        result = this.#initialResult;
-        this.#initialResult = null;
-      } else {
-        result = await this.#fetchPage(this.query, controller);
-      }
+      const result = seed ?? await this.#fetchPage(this.query, controller);
       if (requestId !== this.#requestSeq)
         return;
       const focusMore = document.activeElement === this.btnMore;
@@ -3333,8 +3358,12 @@ class DataGrid extends base_element_default {
     this.showPageSizeChanged();
     this.setupDataSource();
     this.setupInitialState();
+    const cycle = this.#cycle;
     for (const plugin of Object.values(this.#plugins)) {
       await plugin.connected?.();
+      if (cycle !== this.#cycle) {
+        return;
+      }
     }
     this.setAttribute("dir", this.options.dir);
     this.snapColumnsChanged();
@@ -3344,6 +3373,7 @@ class DataGrid extends base_element_default {
     await this.init();
   }
   _disconnected() {
+    this.#cycle++;
     this.#loadObserver?.disconnect();
     this.#loadObserver = null;
     this.#scrollObserver?.disconnect();
@@ -3575,7 +3605,8 @@ class DataGrid extends base_element_default {
     }
   }
   init() {
-    if (this.#deferInitialLoad()) {
+    const seed = this.#takeInitialResult();
+    if (!seed && this.#deferInitialLoad()) {
       this.configureUi();
       this.classList.add("dg-initialized");
       this.fireEvents = true;
@@ -3584,7 +3615,7 @@ class DataGrid extends base_element_default {
       this.log("initialized (lazy)");
       return;
     }
-    return this.load().finally(() => {
+    return this.#load(seed).finally(() => {
       if (!this.isConnected)
         return;
       this.configureUi();
@@ -3594,7 +3625,7 @@ class DataGrid extends base_element_default {
     });
   }
   #deferInitialLoad() {
-    return this.options.loading === "lazy" && !this.#initialResult && (Boolean(this.options.src) || Boolean(this.options.dataSource));
+    return this.options.loading === "lazy" && (Boolean(this.options.src) || Boolean(this.options.dataSource));
   }
   #observeInitialLoad() {
     this.#loadObserver = new IntersectionObserver((entries) => {

@@ -169,6 +169,95 @@ The server must return a `PageResult`:
 
 Without `total` or `hasMore`, the grid falls back to a chunk-size heuristic in `pager="more"` mode: a full chunk assumes a sequel, a short one ends the list (at the cost of one possibly empty extra click when the last chunk is exactly full).
 
+## Example endpoint (PHP)
+
+A minimal PDO endpoint for the default bracket serialization. It applies the whole
+query contract: global search, column filters, every sort entry in order, and
+pagination.
+
+```php
+<?php
+// Whitelists: client-provided names are looked up, never interpolated.
+const SORTABLE = ['name' => 'name', 'company' => 'company', 'created' => 'created_at'];
+const FILTERABLE = ['status' => 'status', 'company' => 'company'];
+const OPERATORS = ['eq' => '= ?', 'neq' => '<> ?', 'contains' => "LIKE ? ESCAPE '!'",
+    'startsWith' => "LIKE ? ESCAPE '!'"];
+
+function like(string $value): string
+{
+    return str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $value);
+}
+
+$page = max(1, (int) ($_GET['page'] ?? 1));
+$pageSize = min(100, max(1, (int) ($_GET['pageSize'] ?? 20)));
+
+$where = [];
+$args = [];
+
+$search = $_GET['search'] ?? '';
+if (is_string($search) && trim($search) !== '') {
+    // The server decides which fields the global search covers.
+    $where[] = "(name LIKE ? ESCAPE '!' OR company LIKE ? ESCAPE '!')";
+    $term = '%' . like(trim($search)) . '%';
+    array_push($args, $term, $term);
+}
+
+$filters = $_GET['filters'] ?? [];
+foreach (is_array($filters) ? $filters : [] as $field => $filter) {
+    $column = FILTERABLE[$field] ?? null;
+    $operator = is_array($filter) ? ($filter['operator'] ?? 'contains') : null;
+    $value = is_array($filter) ? ($filter['value'] ?? '') : '';
+    $sql = is_string($operator) ? (OPERATORS[$operator] ?? null) : null;
+    if (!$column || !$sql || !is_string($value) || $value === '') {
+        continue;
+    }
+    $where[] = "$column $sql";
+    $args[] = match ($operator) {
+        'contains' => '%' . like($value) . '%',
+        'startsWith' => like($value) . '%',
+        default => $value,
+    };
+}
+
+$order = [];
+$sort = $_GET['sort'] ?? [];
+foreach (is_array($sort) ? $sort : [] as $entry) {
+    $field = is_array($entry) ? ($entry['field'] ?? null) : null;
+    $column = is_string($field) ? (SORTABLE[$field] ?? null) : null;
+    if ($column) {
+        $order[] = $column . (($entry['direction'] ?? '') === 'desc' ? ' DESC' : ' ASC');
+    }
+}
+$order[] = 'id ASC'; // deterministic tie-break: rows never move between pages
+
+$whereSql = $where ? 'WHERE ' . implode(' AND ', $where) : '';
+
+$count = $pdo->prepare("SELECT COUNT(*) FROM customers $whereSql");
+$count->execute($args);
+$total = (int) $count->fetchColumn();
+
+$rows = [];
+// Compare pages before multiplying: a huge page would overflow the offset.
+if ($page <= intdiv($total + $pageSize - 1, $pageSize)) {
+    $offset = ($page - 1) * $pageSize; // validated integers, offset < total
+    $query = $pdo->prepare(
+        "SELECT id, name, company, status FROM customers $whereSql ORDER BY " . implode(', ', $order)
+        . " LIMIT $pageSize OFFSET $offset"
+    );
+    $query->execute($args);
+    $rows = $query->fetchAll(PDO::FETCH_ASSOC);
+}
+
+header('Content-Type: application/json');
+echo json_encode(['rows' => $rows, 'total' => $total], JSON_THROW_ON_ERROR);
+```
+
+- Select only the fields the browser may see: every returned field is readable in the response.
+- A page past the end returns empty `rows` with the real `total`; the grid then reloads the last
+  valid page. Do not clamp the page on the server, or the rows would not match the requested query.
+- Unknown fields, operators and malformed values are ignored here; returning `400` is equally valid.
+  Extend `OPERATORS` with the operators your columns actually use (`in`, `between`, `empty`, ...).
+
 ## Progressive loading without COUNT(*)
 
 For log-like interfaces, counting the whole table per request is wasteful. Ask for one row more than the page size and trim:

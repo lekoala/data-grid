@@ -54,3 +54,34 @@ export function normalizeQuery(query) {
     }
     return { page: Math.max(1, page), pageSize: Math.max(1, pageSize), search, sort, filters };
 }
+
+/**
+ * Whether two queries request the same result once normalized. Sort order is
+ * significant; filter keys are not (object insertion order carries no meaning).
+ * Array filter values keep their order. Returns false when equality cannot
+ * be established.
+ * @param {?QueryState} a
+ * @param {?QueryState} b
+ * @returns {Boolean}
+ */
+export function sameQuery(a, b) {
+    try {
+        return canonicalQuery(a) === canonicalQuery(b);
+    } catch {
+        // A filter value JSON cannot represent (BigInt, cycle) is still valid
+        // for a custom source: equality is then unknown, never assumed.
+        return false;
+    }
+}
+
+/**
+ * @param {?QueryState} query
+ * @returns {String}
+ */
+function canonicalQuery(query) {
+    const q = normalizeQuery(query);
+    const filters = Object.keys(q.filters)
+        .sort()
+        .map((key) => [key, q.filters[key]]);
+    return JSON.stringify([q.page, q.pageSize, q.search, q.sort, filters]);
+}
