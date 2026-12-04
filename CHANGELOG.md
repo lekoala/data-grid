@@ -22,8 +22,19 @@ not documented.
 - The page input is sized to the digits of the last page (a square like the pager buttons up to 9 pages) and drops
   the native spinners, which shifted the number off-center. A narrow footer now stays on one line longer.
 
+- `menu: true` now gives each data column header a menu button (revealed on hover and keyboard focus, always
+  visible on touch). The menu lists what the column can do now: sort, clear its filter, hide it, and a Columns
+  submenu with the visibility checkboxes. A header right click opens the same menu at the pointer instead of the
+  visibility list; the visibility list is one step away under Columns. `.dg-context-menu` is replaced by
+  `.dg-column-menu` and `.dg-columns-menu`.
+- Header titles narrower than their column truncate with an ellipsis instead of overflowing from the start edge of
+  end-aligned columns.
+
 ### Fixed
 
+- `sortAsc()`, `sortDesc()`, `sortNone()`, `setQuery()` and `resetQuery()` did not update the header sort state, and
+  filters set through `setQuery()` or `resetQuery()` did not update the filter row. Headers and filter controls now
+  follow `grid.query`, whichever API changed it; text being typed in a filter is kept across unrelated changes.
 - `showPageSize: false` hid the page size select only in the DOM: its field stayed visible, so the range was shown
   twice. The empty page navigation no longer pushes the range text to the middle of the footer either.
 

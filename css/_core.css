@@ -1363,6 +1363,14 @@ data-grid th[data-align="end"] > .dg-sort:focus {
   justify-content: flex-end;
 }
 
+/* A header narrower than its title truncates the title, not the glyph: an
+   end-aligned column would otherwise overflow from its start edge. */
+data-grid .dg-sort-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /* Keyboard focus belongs to the sort button that has it, not to the whole
    header: an application control in a custom header never lights up the
    column, and the ring stays inside the cell (th clips its overflow). */

@@ -291,7 +291,7 @@ const defaultControlClasses = { button: "", action: "", input: "", select: "", c
  * @property {Boolean} autoheight Adjust height so that it matches table size (FixedHeight module)
  * @property {Boolean} autohidePager auto-hides the pager when number of records falls below the selected page size
  * @property {"pages"|"more"} [pager] Result navigation mode: "pages" replaces rows on page change, "more" appends transport chunks through loadMore() while query.page stays 1
- * @property {Boolean} menu Native Popover menu positioned at header context-menu coordinates when supported (ContextMenu module)
+ * @property {Boolean} menu Column menus: a header button (and right click) opens the column actions and visibility, when Popover is supported (ContextMenu module)
  * @property {Boolean} reorder Allows a column reordering functionality (DraggableHeaders module)
  * @property {Boolean} responsive Change display mode on small screens (ResponsiveGrid module)
  * @property {Boolean} responsiveToggle Show toggle column (ResponsiveGrid module)
@@ -345,6 +345,13 @@ const defaultControlClasses = { button: "", action: "", input: "", select: "", c
  * @property {String} showHiddenColumns
  * @property {String} hideHiddenColumns
  * @property {String} resizeColumn
+ * @property {String} columnActions - header button opening the column menu, with {column}
+ * @property {String} sortAscending
+ * @property {String} sortDescending
+ * @property {String} clearSort
+ * @property {String} clearFilter
+ * @property {String} hideColumn
+ * @property {String} columns - column visibility submenu
  * @property {String} search
  * @property {String} noData
  * @property {String} noResults - empty state when a search yields nothing, with {query}
@@ -1612,10 +1619,64 @@ class DataGrid extends BaseElement {
      * @param {?QueryState} query
      */
     #assignQuery(query) {
-        const previous = JSON.stringify(this.#query);
+        const previous = this.#query;
         this.#query = this.#normalizeRuntimeQuery(query);
-        if (JSON.stringify(this.#query) !== previous) {
+        if (JSON.stringify(this.#query) !== JSON.stringify(previous)) {
+            this.#syncSortHeaders();
+            this.#syncFilterControls(previous?.filters ?? {});
             dispatch(this, "querychange", { query: this.query });
+        }
+    }
+
+    /**
+     * Project the query sort onto the rendered headers, whichever control or
+     * API changed it: the headers never hold sort state of their own.
+     */
+    #syncSortHeaders() {
+        for (const th of this.headerRow?.children ?? []) {
+            const direction = this.getColumnSortDirection(th.getAttribute("field") ?? "");
+            if (direction) {
+                th.setAttribute("aria-sort", direction === "asc" ? "ascending" : "descending");
+                th.setAttribute("data-sort", direction);
+            } else {
+                th.removeAttribute("aria-sort");
+                th.removeAttribute("data-sort");
+            }
+        }
+    }
+
+    /**
+     * Project query filters that changed onto their filter-row controls. A
+     * control already reading the new state is left alone, so the control the
+     * user is typing in (the origin of the change) keeps its text and caret;
+     * a filter changed elsewhere (API, column menu) cancels any pending
+     * debounced input that would otherwise restore the old value.
+     * @param {Record<string, unknown>} previous
+     */
+    #syncFilterControls(previous) {
+        const filters = this.#query.filters ?? {};
+        const inputs = /** @type {NodeListOf<HTMLInputElement|HTMLSelectElement|HTMLDivElement>} */ (
+            this.querySelectorAll(this.#filterSelector)
+        );
+        for (const input of inputs) {
+            const name = input.dataset.name;
+            if (!name || input.closest("data-grid") !== this) {
+                continue;
+            }
+            const next = JSON.stringify(filters[name]);
+            if (next === JSON.stringify(previous[name]) || next === JSON.stringify(this.#readFilterControl(input))) {
+                continue;
+            }
+            textInputState.get(/** @type {HTMLInputElement} */ (input))?.apply.cancel();
+            // Normalized: every stored filter is a structured FilterState.
+            const state = /** @type {FilterState|undefined} */ (filters[name]);
+            if (state) {
+                this.#writeFilterControl(input, state);
+            } else if (input.dataset.filterMode === "multi") {
+                clearMultiSelect(input);
+            } else {
+                /** @type {HTMLInputElement|HTMLSelectElement} */ (input).value = "";
+            }
         }
     }
 
@@ -2068,6 +2129,7 @@ class DataGrid extends BaseElement {
             case "reorder":
             case "autosize":
             case "resizable":
+            case "menu":
             case "autohide-pager":
                 this.renderTable();
                 break;
@@ -3786,19 +3848,7 @@ class DataGrid extends BaseElement {
                       },
                   ];
 
-        // Reflect the sort state on the headers immediately
-        const headers = this.querySelectorAll("thead tr.dg-head-columns th");
-        for (const th of headers) {
-            const match = sort.find((s) => s.field === th.getAttribute("field"));
-            if (match) {
-                th.setAttribute("aria-sort", match.direction === "asc" ? "ascending" : "descending");
-                th.setAttribute("data-sort", match.direction);
-            } else {
-                th.removeAttribute("aria-sort");
-                th.removeAttribute("data-sort");
-            }
-        }
-
+        // The headers follow the query synchronously (see #syncSortHeaders).
         return this.setQuery({ sort });
     }
 

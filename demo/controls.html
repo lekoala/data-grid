@@ -174,6 +174,19 @@
           options: { searchable: true, filterable: true, sortable: true },
         },
         {
+          id: "column-menus",
+          title: "Column menus",
+          note:
+            "menu: true: a header button (revealed on hover, always on touch) lists what the column can do now; a right click opens the same menu. Sorting by header click stays direct.",
+          options: { searchable: true, sortable: true, filterable: true, menu: true, initialQuery: { pageSize: 5, sort: [{ field: "name", direction: "asc" }], filters: { status: "Active" } } },
+        },
+        {
+          id: "menu-passive",
+          title: "Column menus, no sort or filter",
+          note: "Only hiding and the Columns submenu remain: the menu shrinks with the capabilities.",
+          options: { menu: true },
+        },
+        {
           id: "full",
           title: "Full controls",
           note: "Custom content, inline bulk actions and search share one bar. Narrow: the search takes its own row.",
@@ -182,6 +195,7 @@
             filterable: true,
             sortable: true,
             resizable: true,
+            menu: true,
             selectable: true,
             bulkActions: BULK,
             bulkActionsDisplay: "inline",
@@ -341,6 +355,7 @@
             sortable: on("sort"),
             filterable: on("filter"),
             resizable: on("resize"),
+            menu: on("menu"),
             showPageSize: on("pageSize"),
             pager: data.get("pager"),
             ...bulk,
@@ -438,6 +453,7 @@
           <label><input type="checkbox" name="sort" checked /> Sort</label>
           <label><input type="checkbox" name="filter" /> Filters</label>
           <label><input type="checkbox" name="resize" /> Resize</label>
+          <label><input type="checkbox" name="menu" /> Column menus</label>
           <label><input type="checkbox" name="pageSize" checked /> Page size</label>
           <label>
             Pager

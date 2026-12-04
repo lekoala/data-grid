@@ -563,7 +563,7 @@ test.skipIf(IS_WINDOWS)(
 );
 
 test.skipIf(IS_WINDOWS || !IS_CHROME_BACKEND)(
-    "context menu is a native popover positioned at the pointer",
+    "a header right click opens the column menu as a native popover at the pointer",
     async () => {
         await using v = view();
         await v.navigate(`${ensureServer()}/${FIXTURE}`);
@@ -614,14 +614,14 @@ test.skipIf(IS_WINDOWS || !IS_CHROME_BACKEND)(
             buttons: 0,
             clickCount: 1,
         });
-        await waitFor(v, "document.querySelector('#local-grid .dg-context-menu').matches(':popover-open')");
+        await waitFor(v, "document.querySelector('#local-grid .dg-column-menu').matches(':popover-open')");
 
         const state = await read(
             v,
             `({
                 event: window.contextMenuEvent,
                 // DOMRect does not cross the WebView bridge as numbers: serialize it.
-                menu: document.querySelector('#local-grid .dg-context-menu').getBoundingClientRect().toJSON(),
+                menu: document.querySelector('#local-grid .dg-column-menu').getBoundingClientRect().toJSON(),
                 viewport: {
                     width: visualViewport?.width ?? document.documentElement.clientWidth,
                     height: visualViewport?.height ?? document.documentElement.clientHeight,
@@ -648,6 +648,48 @@ test.skipIf(IS_WINDOWS || !IS_CHROME_BACKEND)(
         expect(Math.min(Math.abs(menu.top - event.clientY), Math.abs(menu.bottom - event.clientY))).toBeLessThanOrEqual(
             1,
         );
+    },
+    TIMEOUT,
+);
+
+test.skipIf(IS_WINDOWS || !IS_CHROME_BACKEND)(
+    "the column menu opens from its header button, nests Columns and returns the focus",
+    async () => {
+        await using v = view();
+        await v.navigate(`${ensureServer()}/${FIXTURE}`);
+        await waitFor(v, "window.grid && window.grid.rows.length > 0");
+        const grid = "document.querySelector('#local-grid')";
+        const menu = `${grid}.querySelector('.dg-column-menu')`;
+        const columns = `${grid}.querySelector('.dg-columns-menu')`;
+        const active = "(document.activeElement?.dataset.action ?? document.activeElement?.className)";
+
+        await v.evaluate(`${grid}.querySelector('th[field="age"] .dg-column-menu-toggle').focus()`);
+        await v.press("Space");
+        await waitFor(v, `${menu}.matches(':popover-open')`);
+        await waitFor(v, `${active} === 'sortAscending'`);
+
+        // The Columns item opens its submenu without closing the menu.
+        await v.evaluate(`${menu}.querySelector('[data-action="columns"]').focus()`);
+        await v.press("Space");
+        await waitFor(v, `${columns}.matches(':popover-open')`);
+        expect(await read(v, `${menu}.matches(':popover-open')`)).toBe(true);
+        expect(await read(v, `${columns}.querySelectorAll('input').length`)).toBe(4);
+
+        await v.press("Escape");
+        await waitFor(v, `!${columns}.matches(':popover-open')`);
+        await waitFor(v, `${active} === 'columns'`);
+        await v.press("Escape");
+        await waitFor(v, `!${menu}.matches(':popover-open')`);
+        await waitFor(v, `document.activeElement === ${grid}.querySelector('th[field="age"] .dg-column-menu-toggle')`);
+
+        // An item runs the grid API: the header follows the query.
+        await v.press("Space");
+        await waitFor(v, `${menu}.matches(':popover-open')`);
+        await v.evaluate(`${menu}.querySelector('[data-action="sortDescending"]').focus()`);
+        await v.press("Space");
+        await waitFor(v, `${grid}.querySelector('th[field="age"]').getAttribute('aria-sort') === 'descending'`);
+        expect(await read(v, `${menu}.matches(':popover-open')`)).toBe(false);
+        expect(await read(v, `JSON.stringify(${grid}.query.sort)`)).toBe('[{"field":"age","direction":"desc"}]');
     },
     TIMEOUT,
 );

@@ -465,7 +465,7 @@ export type Options = {
      */
     pager?: "pages" | "more";
     /**
-     * Native Popover menu positioned at header context-menu coordinates when supported (ContextMenu module)
+     * Column menus: a header button (and right click) opens the column actions and visibility, when Popover is supported (ContextMenu module)
      */
     menu: boolean;
     /**
@@ -611,6 +611,19 @@ export type Labels = {
     showHiddenColumns: string;
     hideHiddenColumns: string;
     resizeColumn: string;
+    /**
+     * - header button opening the column menu, with {column}
+     */
+    columnActions: string;
+    sortAscending: string;
+    sortDescending: string;
+    clearSort: string;
+    clearFilter: string;
+    hideColumn: string;
+    /**
+     * - column visibility submenu
+     */
+    columns: string;
     search: string;
     noData: string;
     /**

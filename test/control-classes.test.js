@@ -126,13 +126,13 @@ test("check and radio roles reach every grid checkbox and update in place", asyn
         initialQuery: {},
         selectable: true,
     });
-    // The column menu needs the Popover API, which the test DOM lacks: build
-    // it directly, inside the grid, as connected() does.
+    // Fill the column visibility list without opening it: the test DOM has
+    // no popover methods. It lives inside the grid, as the plugin creates it.
     const menu = new ContextMenu(grid);
-    menu.menu = document.createElement("ul");
-    menu.menu.className = "dg-menu dg-context-menu";
-    grid.appendChild(menu.menu);
-    menu.createMenu();
+    menu.columnsMenu = document.createElement("ul");
+    menu.columnsMenu.className = "dg-menu dg-columns-menu";
+    grid.appendChild(menu.columnsMenu);
+    menu.renderColumnsMenu();
     const selectors = [
         ".dg-select-all",
         ".dg-selectable input[type='checkbox']",

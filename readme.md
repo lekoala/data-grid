@@ -257,7 +257,7 @@ Some options only work if the proper plugin is loaded.
 | `bulkActions`         | `BulkAction[]`       | `[]`                 | Bulk actions on the current selection                        |
 | `resizable`           | `Boolean`            | `false`              | Resizable columns                                            |
 | `reorder`             | `Boolean`            | `false`              | Draggable column headers                                     |
-| `menu`                | `Boolean`            | `false`              | Pointer-positioned column menu; native fallback              |
+| `menu`                | `Boolean`            | `false`              | Column menus (header button, right click); needs Popover     |
 | `responsive`          | `Boolean`            | `false`              | Responsive columns                                           |
 | `responsiveToggle`    | `Boolean`            | `true`               | Show toggle column on small screens                          |
 | `responsiveStartOpen` | `Boolean`            | `false`              | Open responsive detail rows by default                       |
@@ -714,7 +714,7 @@ The core runtime targets modern evergreen browsers with native ES modules and
 these early-2022 floors: Chromium 99+, Firefox 98+ and Safari 15.4+. Newer platform features such as
 native Popover are used as progressive enhancements:
 `filterMultiple` falls back to a working single-select filter emitting `eq`,
-and the optional context menu plugin only requires Popover support. Floating
+and the optional column menus only require Popover support. Floating
 panels are kept aligned by `@lekoala/floating`, the package's single runtime
 dependency. See
 `docs/development.md#browser-baseline` for the exact baseline and feature

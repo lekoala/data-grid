@@ -96,7 +96,7 @@ The core creates the `<th>`/`<td>` and their structural attributes
 | `RowDetails`       | `rowDetails`                  | expandable application-rendered content below a row                        |
 | `ColumnResizer`    | `resizable`                   | drag-to-resize column handlers                                             |
 | `DraggableHeaders` | `reorder`                     | drag-and-drop column reordering                                            |
-| `ContextMenu`      | `menu`                        | pointer Popover to toggle columns; native context-menu fallback            |
+| `ContextMenu`      | `menu`                        | column menus from a header button or right click; needs Popover            |
 | `EditableColumn`   | `editable` columns            | inline editing (see `docs/editing.md`)                                     |
 | `FixedHeight`      | `autoheight`                  | fills the table height on the last page                                    |
 | `AutosizeColumn`   | `autosize`                    | sizes widthless columns to the widest cell of the loaded page              |
@@ -118,10 +118,21 @@ columns rendered with an `id` and no `field`.
 The batteries-included entry (`data-grid.js`) registers them all and defines the
 `<data-grid>` element.
 
-`ContextMenu` uses Popover for top-layer rendering, light dismissal and Escape
-handling, while keeping the native context-menu coordinates. It only requires
-Popover support; browsers without it do not receive `preventDefault()` and keep
-their ordinary browser context menu.
+`ContextMenu` adds a menu button to each data column header (virtual columns
+such as selection or actions get none). The menu lists what the column can do in
+the current state, through the public grid API:
+
+- sort ascending / descending, and clear the sort when the column is sorted
+  (sortable columns only; a header click still sorts directly);
+- clear the filter, when the column is filterable and filtered;
+- hide the column (never the last visible one);
+- Columns, a nested submenu of visibility checkboxes for every column.
+
+A header right click opens the same menu at the pointer. Both surfaces are
+native `popover="auto"` lists: the browser owns light dismissal, Escape and the
+submenu nesting; the plugin returns the focus to the header button. Browsers
+without Popover get no header button and do not receive `preventDefault()` on
+right click, so they keep their ordinary browser context menu.
 
 `RowActions` uses a native Popover, kept aligned by `@lekoala/floating`, for its
 compact `⋯` presentation. Unsupported browsers keep every action inline,
