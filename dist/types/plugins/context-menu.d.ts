@@ -1,12 +1,14 @@
 import BasePlugin from "../core/base-plugin.js";
 export type Labels = import("../data-grid.js").Labels;
+/** @typedef {import("../data-grid.js").Labels} Labels */
 /**
  * Column menus and the Columns control, two separate concerns:
  *
  * - column actions: with Popover support, every data column header gets a
  *   menu button (and a right click opens the same menu at the pointer). It
  *   lists what that column can do now: sort (direct header sorting stays the
- *   primary interaction), clear its active filter, hide it;
+ *   primary interaction), filter it through the grid's Filters panel when
+ *   there is no filter row, clear its active filter, move or fit it, hide it;
  * - column visibility: a Columns control in the topbar. A fine pointer gets a
  *   button opening a checkbox list; a coarse pointer gets a native
  *   `<select multiple>`, which phones present as their own full-screen picker.

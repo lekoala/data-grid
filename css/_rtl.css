@@ -166,3 +166,13 @@ data-grid[dir="rtl"] .dg-column-menu button[aria-pressed="true"]::after {
     right: 0;
   }
 }
+
+data-grid[dir="rtl"] .dg-filter-chip > .dg-filter-chip-remove {
+  margin-right: 0;
+  margin-left: 0.1875rem;
+}
+
+data-grid[dir="rtl"] .dg-filter-chip-label {
+  padding-right: var(--dg-space-3);
+  padding-left: var(--dg-space-1);
+}

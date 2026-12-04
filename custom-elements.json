@@ -28,6 +28,9 @@
               "name": "filter-delay"
             },
             {
+              "name": "filter-display"
+            },
+            {
               "name": "searchable"
             },
             {
@@ -292,6 +295,11 @@
               "kind": "method",
               "name": "loadMore",
               "description": "Append the next transport chunk in pager \"more\" mode, then render the new rows into the existing body. No-op unless the pager is \"more\", no load is running, and the list is not exhausted yet. A concurrent setQuery() supersedes the flight: its late response is dropped and its cleanup never touches the newer load. Errors keep the loaded rows and leave the button available for a retry. Before the first successful chunk, it loads or retries page 1 through load(). Progress is already observable through rows.length, total and loading — no boolean needed."
+            },
+            {
+              "kind": "method",
+              "name": "showFilters",
+              "description": "Open the Filters panel for one column, or for every filterable column, anchored to `anchor` (the topbar Filters button by default). The panel holds the same controls as the filter row, created on opening from the current query and released on closing."
             },
             {
               "kind": "method",

@@ -153,6 +153,34 @@ test("move and fit replace the header drags, from the menu", async () => {
     expect(grid.getCol("last_name").width).toBe(Number(resized[0].width));
 });
 
+test("without a filter row, filtering a column is a header action that opens the Filters panel", async () => {
+    const grid = await makeGrid({
+        filterable: true,
+        filterDisplay: "menu",
+        columns: [
+            { field: "first_name", title: "First" },
+            { field: "last_name", title: "Last", filterable: false },
+        ],
+    });
+    const toggles = [...grid.querySelectorAll(".dg-column-menu-toggle")];
+    expect(toggles.map((button) => button.closest("th").getAttribute("field"))).toEqual(["first_name"]);
+    expect(openMenu(grid, "first_name")).toEqual(["filterColumn", "hideColumn"]);
+    expect(openMenu(grid, "last_name")).toEqual(["hideColumn"]);
+
+    // From the header button: the panel opens for that column, anchored there.
+    toggle(grid, "first_name").dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    opened.length = 0;
+    clickItem(grid, "filterColumn");
+    expect(opened).toEqual(["dg-filter-panel"]);
+    const panel = grid.querySelector(".dg-filter-panel");
+    expect([...panel.querySelectorAll("label")].map((label) => label.textContent)).toEqual(["First"]);
+
+    // With the filter row the control is right there: no header action.
+    grid.setAttribute("filter-display", "row");
+    expect(grid.querySelector(".dg-column-menu-toggle")).toBeNull();
+    expect(openMenu(grid, "first_name")).toEqual(["hideColumn"]);
+});
+
 test("the menu lists what the column can do in the current state", async () => {
     const grid = await makeGrid();
     expect(openMenu(grid, "first_name")).toEqual(["hideColumn"]);

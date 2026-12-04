@@ -13,7 +13,7 @@ not documented.
   `<data-grid>`, right before `.dg-frame`, with no surface, border or inline padding of its own; `.dg-frame` holds
   only `.dg-scroll` and `.dg-footer`. Class names and zones are unchanged. Retarget `.dg-frame > .dg-topbar`
   selectors to `data-grid > .dg-topbar`. Overrides that removed the frame chrome to fake a detached toolbar can go.
-- The search field starts at 10rem next to the other topbar controls and grows up to 24rem, so a narrow grid keeps
+- The search field starts at 8rem next to the other topbar controls and grows up to 24rem, so a narrow grid keeps
   it on the same row more often. When it does not fit, it takes its own row whole.
 - The compact footer (first / last page buttons hidden) applies to every grid narrower than about 22rem, through a
   container query: it no longer needs the `responsive` plugin, which drops its footer measurement.
@@ -34,6 +34,8 @@ not documented.
 
   The right click no longer opens the visibility list directly. `.dg-context-menu` is replaced by `.dg-column-menu`
   and `.dg-columns-menu`.
+- Hiding a filtered column no longer hides its filter: with the filter row, the filters of hidden or folded
+  columns show as chips under the topbar controls, with a × to remove them.
 - Header titles narrower than their column truncate with an ellipsis instead of overflowing from the start edge of
   end-aligned columns.
 
@@ -50,6 +52,11 @@ not documented.
 
 ### Added
 
+- `filterDisplay: "menu"` (attribute `filter-display`) presents the filters without the filter row: a Filters
+  button with the active count opens a panel of the same filter controls, each filterable column menu gets
+  "Filter…" for its own field, and the active filters show as chips (click to edit, × to remove, "Clear filters").
+  It needs Popover; older browsers keep the row. `showFilters(field?, anchor?)` opens the panel from code. New
+  labels: `filters`, `filterColumn`, `filterChip`, `activeFilters`, `removeFilter`, `clearFilters`.
 - `demo/controls.html`, a lab page showing the controls of each capability set at several component widths,
   themes, densities and directions, with a mobile scenario (responsive priorities, column menus, selection).
 

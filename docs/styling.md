@@ -270,7 +270,8 @@ content moves into `.dg-topbar-start`, while the search input lands in
 | Zone | Default content |
 |------|-----------------|
 | `.dg-topbar-start` | Inline bulk actions, selection count, application commands |
-| `.dg-topbar-end` | Summary, custom filters, global search |
+| `.dg-topbar-end` | Summary, custom filters, global search, Filters and Columns buttons |
+| `.dg-filter-chips` | Active filter chips, on their own row after both zones (created by the grid) |
 
 ## One visible title
 
@@ -310,8 +311,8 @@ and the search takes the second row at full width. Target topbar overrides at
 ### Narrow grids
 
 The search keeps a usable field rather than folding into an icon: it starts at
-10rem next to the other controls and grows into the free room, up to 24rem.
-When even 10rem does not fit, it moves onto its own row and takes it whole. In
+8rem next to the other controls and grows into the free room, up to 24rem.
+When even 8rem does not fit, it moves onto its own row and takes it whole. In
 the footer, a grid narrower than about 22rem drops the first / last page
 buttons; previous, next and the page field stay. Both follow the grid width,
 not the viewport, on every grid.
@@ -658,7 +659,9 @@ Common hooks: `.dg-head-columns th`, `.dg-sort-label`, `th.dg-sortable`, `.dg-so
 `.dg-sort-indicator`, `.dg-boolean`, `.dg-filter`, `.dg-actions`, `.dg-footer`,
 `.dg-topbar`, `.dg-topbar-start`, `.dg-topbar-end`, `.dg-search`, `.dg-bulk-actions`,
 `.dg-selection-count`, `.dg-select-matching`, `.dg-clear-selection`, `.dg-visually-hidden`, `.dg-menu`, `.dg-column-menu-toggle`, `.dg-column-menu`, `.dg-columns-menu`, `.dg-columns-control`,
-`.dg-columns-toggle`, `.dg-columns-select`,
+`.dg-columns-toggle`, `.dg-columns-select`, `.dg-filters-toggle`, `.dg-filters-count`, `.dg-filter-panel`,
+`.dg-filter-panel-field`, `.dg-filter-chips`, `.dg-filter-chip`, `.dg-filter-chip-label`, `.dg-filter-chip-remove`,
+`.dg-filters-clear`,
 `.dg-responsive-hidden`,
 `.dg-disclosure`, `.dg-disclosure-cell`, `.dg-details-dialog`, `.dg-details-panel`,
 `.dg-details-header`, `.dg-details-title`, `.dg-details-body`, `.dg-details-close`,

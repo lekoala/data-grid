@@ -142,6 +142,13 @@
         { field: "country", title: "Country" },
         { field: "amount", title: "Amount", align: "end" },
       ];
+      /** Typed filters: a select, a multiple select, a number. */
+      const FILTER_COLUMNS = [
+        { field: "name", title: "Name" },
+        { field: "status", title: "Status", filterType: "select" },
+        { field: "country", title: "Country", filterType: "select", filterMultiple: true },
+        { field: "amount", title: "Amount", align: "end", filterType: "number" },
+      ];
       /** Wider schema with responsive priorities: higher numbers fold first. */
       const MOBILE_COLUMNS = [
         { field: "name", title: "Name", responsive: 0 },
@@ -199,16 +206,32 @@
           options: { menu: true, sortable: true, filterable: true },
         },
         {
+          id: "filter-menu",
+          title: "Filters as menu + chips",
+          note:
+            "filterDisplay: \"menu\": no filter row. A Filters button opens every filter, each column menu opens its own, and the active filters show as chips (click one to edit it, × to remove it). Same controls, same query.",
+          options: {
+            columns: FILTER_COLUMNS,
+            searchable: true,
+            sortable: true,
+            filterable: true,
+            filterDisplay: "menu",
+            menu: true,
+            initialQuery: { pageSize: 5, filters: { status: "Active", country: { operator: "in", value: ["Belgium", "France"] } } },
+          },
+        },
+        {
           id: "mobile",
           title: "Mobile",
           note:
-            "Phone widths, six columns with responsive priorities, column menus, selection and the filter row. Open it with touch emulation (DevTools device mode): the menu buttons are always visible there.",
+            "Phone widths, six columns with responsive priorities, column menus, selection and filters as menu + chips. Open it with touch emulation (DevTools device mode).",
           options: {
             columns: MOBILE_COLUMNS,
             responsive: true,
             searchable: true,
             sortable: true,
             filterable: true,
+            filterDisplay: "menu",
             menu: true,
             selectable: true,
             bulkActions: BULK,
@@ -383,6 +406,7 @@
             searchable: on("search"),
             sortable: on("sort"),
             filterable: on("filter"),
+            filterDisplay: data.get("filterDisplay"),
             resizable: on("resize"),
             reorder: on("reorder"),
             menu: on("menu"),
@@ -483,6 +507,12 @@
           <label><input type="checkbox" name="search" checked /> Search</label>
           <label><input type="checkbox" name="sort" checked /> Sort</label>
           <label><input type="checkbox" name="filter" /> Filters</label>
+          <label>
+            <select class="demo-select" name="filterDisplay" aria-label="Filter display">
+              <option value="row">row</option>
+              <option value="menu">menu</option>
+            </select>
+          </label>
           <label><input type="checkbox" name="resize" /> Resize</label>
           <label><input type="checkbox" name="reorder" /> Reorder</label>
           <label><input type="checkbox" name="menu" /> Column menus</label>

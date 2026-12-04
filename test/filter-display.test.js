@@ -1,0 +1,300 @@
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import DataGrid from "../data-grid.js";
+import { ArrayDataSource } from "../src/data-source.js";
+import { change, input } from "./helpers.js";
+
+const grids = [];
+/** @type {HTMLElement[]} */
+let opened = [];
+
+/** A toggle event as the browser fires it, with its new state. */
+function toggleEvent(type, newState) {
+    return Object.assign(new Event(type), { newState });
+}
+
+// The test DOM knows the popover attribute but not its methods: fire the
+// toggle events the way the browser does (beforetoggle synchronously).
+beforeEach(() => {
+    opened = [];
+    HTMLElement.prototype.showPopover = function () {
+        opened.push(this);
+        this.dispatchEvent(toggleEvent("beforetoggle", "open"));
+        this.dispatchEvent(toggleEvent("toggle", "open"));
+    };
+    HTMLElement.prototype.hidePopover = function () {
+        if (!opened.includes(this)) {
+            return;
+        }
+        opened = opened.filter((surface) => surface !== this);
+        this.dispatchEvent(toggleEvent("beforetoggle", "closed"));
+        this.dispatchEvent(toggleEvent("toggle", "closed"));
+    };
+});
+
+afterEach(() => {
+    for (const grid of grids) {
+        grid.remove();
+    }
+    grids.length = 0;
+    Reflect.deleteProperty(HTMLElement.prototype, "showPopover");
+    Reflect.deleteProperty(HTMLElement.prototype, "hidePopover");
+});
+
+const rows = [
+    { id: 1, name: "Ada", status: "active", paid: true, amount: 10 },
+    { id: 2, name: "Grace", status: "blocked", paid: false, amount: 20 },
+    { id: 3, name: "Alan", status: "active", paid: true, amount: 30 },
+];
+
+async function makeGrid(options = {}) {
+    DataGrid.unregisterPlugins();
+    const grid = new DataGrid({
+        columns: [
+            { field: "name", title: "Name" },
+            {
+                field: "status",
+                title: "Status",
+                filterType: "select",
+                filterList: [
+                    { value: "active", text: "Active" },
+                    { value: "blocked", text: "Blocked" },
+                ],
+            },
+            { field: "paid", title: "Paid", filterType: "boolean" },
+            { field: "amount", title: "Amount", filterType: "number" },
+        ],
+        dataSource: new ArrayDataSource(rows),
+        filterable: true,
+        filterDelay: 20,
+        ...options,
+    });
+    grids.push(grid);
+    document.body.appendChild(grid);
+    await new Promise((resolve) => {
+        grid.addEventListener("connected", resolve, { once: true });
+        setTimeout(resolve, 2000);
+    });
+    return grid;
+}
+
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const filterRow = (grid) => grid.querySelector("tr.dg-head-filters");
+const rowControl = (grid, field) => grid.querySelector(`tr.dg-head-filters [data-name="${field}"]`);
+const panel = (grid) => grid.querySelector(".dg-filter-panel");
+const panelControl = (grid, field) => panel(grid).querySelector(`[data-name="${field}"]`);
+const panelLabels = (grid) => [...panel(grid).querySelectorAll("label")].map((label) => label.textContent);
+const chips = (grid) => [...grid.querySelectorAll(".dg-filter-chip")].map((chip) => chip.textContent);
+const filtersToggle = (grid) => grid.querySelector(".dg-filters-toggle");
+const click = (el, detail = 1) => el.dispatchEvent(new MouseEvent("click", { bubbles: true, detail }));
+
+test("the filter row stays the default: no Filters button, no chip for a filter it shows", async () => {
+    const grid = await makeGrid({ initialQuery: { filters: { name: "a" } } });
+    expect(filterRow(grid).hidden).toBe(false);
+    expect(filtersToggle(grid)).toBeNull();
+    expect(chips(grid)).toEqual([]);
+    expect(grid.hasFilterPanel()).toBe(false);
+    expect(grid.showFilters("name")).toBe(false);
+    expect(panel(grid)).toBeNull();
+});
+
+test("with the filter row, a hidden column's filter shows as a chip until it is visible again", async () => {
+    const grid = await makeGrid({ initialQuery: { filters: { status: { operator: "eq", value: "active" } } } });
+    grid.hideColumn("status");
+    expect(chips(grid)).toEqual(["Status: Active"]);
+    // Nothing to edit it with: a label, not a button.
+    expect(grid.querySelector(".dg-filter-chip-label").tagName).toBe("SPAN");
+
+    grid.showColumn("status");
+    expect(chips(grid)).toEqual([]);
+
+    grid.hideColumn("status");
+    click(grid.querySelector(".dg-filter-chip-remove"));
+    expect(grid.query.filters).toEqual({});
+    expect(chips(grid)).toEqual([]);
+    expect(rowControl(grid, "status").value).toBe("");
+});
+
+test("menu display hides the row and lists every active filter with readable values", async () => {
+    const grid = await makeGrid({
+        filterDisplay: "menu",
+        initialQuery: {
+            filters: {
+                status: { operator: "eq", value: "blocked" },
+                paid: { operator: "eq", value: true },
+                amount: { operator: "gte", value: 15 },
+            },
+        },
+    });
+    expect(grid.hasFilterPanel()).toBe(true);
+    expect(filterRow(grid).hidden).toBe(true);
+    expect(filtersToggle(grid).textContent).toBe("Filters 3");
+    expect(chips(grid)).toEqual(["Status: Blocked", "Paid: Yes", "Amount: >=15"]);
+    expect(grid.querySelector(".dg-filter-chips").getAttribute("aria-label")).toBe("Active filters");
+    expect(grid.querySelector(".dg-filter-chip-remove").getAttribute("aria-label")).toBe(
+        "Remove filter Status: Blocked",
+    );
+
+    click(grid.querySelector('.dg-filter-chip-remove[data-name="paid"]'));
+    expect(Object.keys(grid.query.filters)).toEqual(["status", "amount"]);
+    expect(filtersToggle(grid).textContent).toBe("Filters 2");
+
+    click(grid.querySelector(".dg-filters-clear"));
+    expect(grid.query.filters).toEqual({});
+    expect(chips(grid)).toEqual([]);
+    expect(grid.querySelector(".dg-filter-chips")).toBeNull();
+    expect(filtersToggle(grid).textContent).toBe("Filters");
+});
+
+test("the Filters button fills the panel from the query, before its native opening", async () => {
+    const grid = await makeGrid({
+        filterDisplay: "menu",
+        columns: [
+            { field: "name", title: "Name" },
+            { field: "status", title: "Status", filterType: "select" },
+            { field: "paid", title: "Paid", filterable: false },
+            { field: "amount", title: "Amount", hidden: true },
+            { field: "id", title: "Id", hidden: true },
+            { field: "custom", title: "Custom", renderFilterCell: () => {} },
+        ],
+        initialQuery: {
+            filters: { status: { operator: "eq", value: "active" }, amount: { operator: "gt", value: 5 } },
+        },
+    });
+    expect(panel(grid).id.startsWith("dg-filter")).toBe(false);
+    expect(filtersToggle(grid).getAttribute("popovertarget")).toBe(panel(grid).id);
+
+    click(filtersToggle(grid));
+    // Hidden columns only when filtered; no custom filter cell, no opt-out.
+    expect(panelLabels(grid)).toEqual(["Name", "Status", "Amount"]);
+    expect(panelControl(grid, "status").value).toBe("active");
+    expect(panelControl(grid, "amount").value).toBe(">5");
+    const label = panel(grid).querySelector("label");
+    expect(label.htmlFor).toBe(panelControl(grid, "name").id);
+    expect(panelControl(grid, "name").getAttribute("aria-labelledby")).toBe(label.id);
+});
+
+test("a panel control drives the query; the row control follows, and wins back nothing", async () => {
+    const grid = await makeGrid({ filterDisplay: "menu", initialQuery: { filters: { name: "Ad" } } });
+    grid.showFilters();
+    input(panelControl(grid, "name"), "Al");
+    await wait(60);
+    expect(grid.query.filters).toEqual({ name: { operator: "contains", value: "Al" } });
+    expect(rowControl(grid, "name").value).toBe("Al");
+    expect(chips(grid)).toEqual(["Name: Al"]);
+
+    // Emptying the panel control clears the filter although the row control
+    // (earlier in the DOM) still read the old value when the debounce fired.
+    input(panelControl(grid, "name"), "");
+    await wait(60);
+    expect(grid.query.filters).toEqual({});
+
+    panelControl(grid, "status").value = "blocked";
+    change(panelControl(grid, "status"));
+    expect(grid.query.filters).toEqual({ status: { operator: "eq", value: "blocked" } });
+    expect(rowControl(grid, "status").value).toBe("blocked");
+});
+
+test("closing the panel applies the pending typing, then releases its controls", async () => {
+    const grid = await makeGrid({ filterDisplay: "menu", filterDelay: 5000 });
+    grid.showFilters("name");
+    expect(panelLabels(grid)).toEqual(["Name"]);
+    input(panelControl(grid, "name"), "Gr");
+    expect(grid.query.filters).toEqual({});
+    panel(grid).hidePopover();
+    expect(grid.query.filters).toEqual({ name: { operator: "contains", value: "Gr" } });
+    expect(panel(grid).children.length).toBe(0);
+    expect(rowControl(grid, "name").value).toBe("Gr");
+});
+
+test("Escape in a panel field closes the panel but keeps the filter", async () => {
+    const grid = await makeGrid({ filterDisplay: "menu", initialQuery: { filters: { name: "Ad" } } });
+    grid.showFilters("name");
+    const control = panelControl(grid, "name");
+    control.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(control.value).toBe("Ad");
+    expect(grid.query.filters).toEqual({ name: { operator: "contains", value: "Ad" } });
+
+    // The row keeps its clearing Escape.
+    filterRow(grid).hidden = false;
+    rowControl(grid, "name").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(grid.query.filters).toEqual({});
+});
+
+test("one filter opens on its own, focused; a pointer opening of every filter keeps the focus", async () => {
+    const grid = await makeGrid({ filterDisplay: "menu", initialQuery: { filters: { status: "active" } } });
+    click(grid.querySelector(".dg-filter-chip-label"));
+    expect(panelLabels(grid)).toEqual(["Status"]);
+    expect(document.activeElement).toBe(panelControl(grid, "status"));
+    panel(grid).hidePopover();
+
+    filtersToggle(grid).focus();
+    click(filtersToggle(grid));
+    grid.querySelector(".dg-filter-panel").showPopover();
+    expect(document.activeElement).toBe(filtersToggle(grid));
+    panel(grid).hidePopover();
+
+    click(filtersToggle(grid), 0);
+    panel(grid).showPopover();
+    expect(document.activeElement).toBe(panelControl(grid, "name"));
+});
+
+test("removing chips keeps the focus in the group, then hands it to the Filters button", async () => {
+    const grid = await makeGrid({
+        filterDisplay: "menu",
+        initialQuery: { filters: { name: "a", status: { operator: "eq", value: "active" } } },
+    });
+    const first = grid.querySelector('.dg-filter-chip-remove[data-name="name"]');
+    first.focus();
+    click(first);
+    expect(document.activeElement.className).toBe("dg-filter-chip-remove");
+    expect(document.activeElement.dataset.name).toBe("status");
+    click(document.activeElement);
+    expect(chips(grid)).toEqual([]);
+    expect(document.activeElement).toBe(filtersToggle(grid));
+});
+
+test("switching the presentation at runtime keeps the query and swaps the chrome", async () => {
+    const grid = await makeGrid({ initialQuery: { filters: { name: "a" } } });
+    const query = JSON.stringify(grid.query);
+
+    grid.setAttribute("filter-display", "menu");
+    expect(filterRow(grid).hidden).toBe(true);
+    expect(filtersToggle(grid)).not.toBeNull();
+    expect(chips(grid)).toEqual(["Name: a"]);
+    grid.showFilters("name");
+    expect(opened).toContain(panel(grid));
+
+    grid.setAttribute("filter-display", "row");
+    expect(filterRow(grid).hidden).toBe(false);
+    expect(filtersToggle(grid)).toBeNull();
+    expect(chips(grid)).toEqual([]);
+    expect(opened).not.toContain(panel(grid));
+    expect(JSON.stringify(grid.query)).toBe(query);
+});
+
+test("without Popover the menu display keeps the filter row", async () => {
+    const descriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "popover");
+    delete HTMLElement.prototype.popover;
+    try {
+        const grid = await makeGrid({ filterDisplay: "menu", initialQuery: { filters: { name: "a" } } });
+        expect(grid.hasFilterPanel()).toBe(false);
+        expect(filterRow(grid).hidden).toBe(false);
+        expect(filtersToggle(grid)).toBeNull();
+        expect(chips(grid)).toEqual([]);
+    } finally {
+        Object.defineProperty(HTMLElement.prototype, "popover", descriptor);
+    }
+});
+
+test("a reconnected grid keeps one Filters button, one panel and one chips row", async () => {
+    const grid = await makeGrid({ filterDisplay: "menu", initialQuery: { filters: { name: "a" } } });
+    grid.showFilters();
+    grid.remove();
+    document.body.appendChild(grid);
+    await wait(50);
+    grid.renderTable();
+    expect(grid.querySelectorAll(".dg-filters-toggle").length).toBe(1);
+    expect(grid.querySelectorAll(".dg-filter-panel").length).toBe(1);
+    expect(grid.querySelectorAll(".dg-filter-chips").length).toBe(1);
+    expect(chips(grid)).toEqual(["Name: a"]);
+});

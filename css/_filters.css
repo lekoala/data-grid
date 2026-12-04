@@ -1,0 +1,187 @@
+/* Filters on demand (filterDisplay: "menu"): a topbar button carrying the
+   active count, a top-layer panel of labelled fields positioned by
+   @lekoala/floating, and chips for the active filters. With the filter row,
+   chips only show the filters it cannot: hidden or folded columns. Directional
+   physical LTR declarations are mirrored for [dir="rtl"] in _rtl.css. */
+
+data-grid .dg-filters-count {
+  background-color: var(--dg-accent);
+  border-radius: 999px;
+  box-sizing: border-box;
+  color: var(--dg-bg);
+  font-size: 0.75em;
+  font-weight: 600;
+  line-height: 1;
+  min-inline-size: 1.5em;
+  padding: 0.25em 0.4em;
+  text-align: center;
+}
+
+data-grid .dg-filter-panel {
+  background: var(--dg-bg);
+  border: var(--dg-border-width) solid var(--dg-border-color);
+  border-radius: var(--dg-radius);
+  box-shadow: 0 0.5rem 1.5rem rgb(15 23 42 / 12%);
+  box-sizing: border-box;
+  color: var(--dg-color);
+  gap: var(--dg-space-3);
+  inline-size: min(18rem, calc(100vw - 2 * var(--dg-space-3)));
+  inset: auto;
+  margin: 0;
+  max-block-size: min(28rem, var(--available-height, 28rem));
+  overflow-y: auto;
+  padding: var(--dg-space-3);
+  position: fixed;
+}
+
+data-grid .dg-filter-panel:popover-open {
+  display: grid;
+}
+
+data-grid .dg-filter-panel-field {
+  display: grid;
+  gap: var(--dg-space-1);
+}
+
+data-grid .dg-filter-panel-field > label {
+  color: var(--dg-muted-color);
+  font-size: 0.875em;
+  font-weight: 500;
+}
+
+data-grid .dg-filter-panel-field > :is(.dg-text-field, .dg-select-field, .dg-multiselect),
+data-grid .dg-filter-panel-field :is(.dg-text-field, .dg-select-field) > :is(input, select) {
+  box-sizing: border-box;
+  inline-size: 100%;
+}
+
+/* The multi-select keeps its borderless look in a filter cell; in the panel
+   it is a field among fields. */
+data-grid .dg-filter-panel .dg-multiselect.dg-skin {
+  align-items: center;
+  background-color: var(--dg-control-bg);
+  border: var(--dg-border-width) solid var(--dg-control-border-color);
+  border-radius: var(--dg-radius);
+  display: flex;
+  min-block-size: var(--dg-control-height);
+  padding: 0 var(--dg-control-padding-inline);
+}
+
+data-grid .dg-filter-panel .dg-multiselect.dg-skin:has(> .dg-multiselect-trigger:focus-visible) {
+  outline: var(--dg-focus-width) solid var(--dg-focus-color);
+  outline-offset: calc(var(--dg-focus-width) * -1);
+}
+
+/* The chips row sits under the topbar controls, right above the table. */
+data-grid > .dg-topbar > .dg-filter-chips {
+  flex: 1 0 100%;
+}
+
+data-grid .dg-filter-chips {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--dg-space-1) var(--dg-space-2);
+  min-inline-size: 0;
+}
+
+data-grid .dg-filter-chip {
+  align-items: center;
+  background-color: var(--dg-accent-soft);
+  border-radius: 999px;
+  color: var(--dg-color);
+  display: inline-flex;
+  font-size: 0.875em;
+  max-inline-size: 100%;
+  min-block-size: 1.75rem;
+  min-inline-size: 0;
+}
+
+data-grid .dg-filter-chip > button,
+data-grid .dg-filters-clear {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  margin: 0;
+}
+
+data-grid .dg-filter-chip-label {
+  border-radius: 999px;
+  min-inline-size: 0;
+  overflow: hidden;
+  padding: var(--dg-space-1) var(--dg-space-1) var(--dg-space-1) var(--dg-space-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+data-grid .dg-filter-chip > .dg-filter-chip-remove {
+  align-items: center;
+  border-radius: 999px;
+  display: flex;
+  flex: none;
+  justify-content: center;
+  padding: 0;
+  /* Inset from the pill on every side: its hover never touches the edge. */
+  block-size: 1.375rem;
+  inline-size: 1.375rem;
+  margin-right: 0.1875rem;
+}
+
+data-grid .dg-filter-chip-remove::before {
+  background-color: currentColor;
+  content: "";
+  block-size: 0.875rem;
+  inline-size: 0.875rem;
+  -webkit-mask: var(--dg-icon-close) center / contain no-repeat;
+  mask: var(--dg-icon-close) center / contain no-repeat;
+}
+
+/* An editable chip reads as one control: the whole pill takes a light tint
+   on hover and the focus ring of its label; the × gets its own, stronger
+   hover on top. */
+data-grid .dg-filter-chip:has(> button.dg-filter-chip-label):hover {
+  background-color: color-mix(in srgb, var(--dg-accent-soft), currentColor 6%);
+}
+
+data-grid .dg-filter-chip-remove:hover {
+  background-color: color-mix(in srgb, currentColor 14%, transparent);
+}
+
+data-grid .dg-filter-chip:has(> .dg-filter-chip-label:focus-visible) {
+  outline: var(--dg-focus-width) solid var(--dg-focus-color);
+  outline-offset: calc(var(--dg-focus-width) * -1);
+}
+
+data-grid .dg-filter-chip-label:focus-visible {
+  outline: 0;
+}
+
+data-grid :is(.dg-filter-chip-remove, .dg-filters-clear):focus-visible {
+  outline: var(--dg-focus-width) solid var(--dg-focus-color);
+  outline-offset: calc(var(--dg-focus-width) * -1);
+}
+
+data-grid .dg-topbar .dg-filters-clear {
+  border-radius: var(--dg-space-1);
+  color: var(--dg-accent);
+  font-size: 0.875em;
+  padding: var(--dg-space-1);
+}
+
+data-grid .dg-filters-clear:hover {
+  text-decoration: underline;
+}
+
+@media (forced-colors: active) {
+  data-grid .dg-filter-chip {
+    border: 1px solid CanvasText;
+  }
+
+  data-grid .dg-filters-count {
+    border: 1px solid CanvasText;
+  }
+}

@@ -377,21 +377,28 @@ data-grid .dg-topbar-end:empty {
   display: none;
 }
 
+/* A topbar whose controls all went away (search turned off, last chip
+   removed) leaves no gap above the table. */
+data-grid > .dg-topbar:has(> .dg-topbar-start:empty):has(> .dg-topbar-end:empty):not(:has(> .dg-filter-chips)) {
+  display: none;
+}
+
 data-grid .dg-topbar-end {
   margin-left: auto;
   flex: 1 1 auto;
   justify-content: flex-end;
 }
 
-/* The search keeps a usable field: it starts at 10rem next to the other
-   controls and grows into the free room, up to 24rem. When even 10rem does not
+/* The search keeps a usable field: it starts at 8rem next to the other
+   controls and grows into the free room, up to 24rem. 8rem keeps search,
+   Filters and Columns on one row in a 320px grid. When even 8rem does not
    fit, the end zone wraps onto its own row and the field takes it whole. */
 data-grid .dg-search-field {
   display: inline-flex;
-  flex: 1 1 10rem;
-  /* Also the field's intrinsic size, so the end zone measures 10rem rather
+  flex: 1 1 8rem;
+  /* Also the field's intrinsic size, so the end zone measures 8rem rather
      than the native input width when the topbar decides to wrap. */
-  inline-size: 10rem;
+  inline-size: 8rem;
   max-inline-size: 24rem;
   position: relative;
 }

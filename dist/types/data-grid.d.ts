@@ -361,6 +361,10 @@ export type Options = {
      */
     filterable: boolean;
     /**
+     * Filter presentation: a filter row under the headers ("row", default) or a Filters panel opened from the topbar and the column menus, active filters shown as chips ("menu"; needs Popover, older browsers keep the row)
+     */
+    filterDisplay?: "row" | "menu";
+    /**
      * Dir
      */
     dir: string;
@@ -637,6 +641,30 @@ export type Labels = {
      * - a column folded into the row details by the responsive plugin, with {column}
      */
     columnFolded: string;
+    /**
+     * - Filters panel and its topbar button (`filterDisplay: "menu"`)
+     */
+    filters: string;
+    /**
+     * - column menu, opens the Filters panel for that column
+     */
+    filterColumn: string;
+    /**
+     * - active filter chip, with {column} and {value}
+     */
+    filterChip: string;
+    /**
+     * - accessible name of the active filter chips group
+     */
+    activeFilters: string;
+    /**
+     * - chip remove button, with {filter} (the chip text)
+     */
+    removeFilter: string;
+    /**
+     * - removes every active filter
+     */
+    clearFilters: string;
     search: string;
     noData: string;
     /**
@@ -1027,6 +1055,26 @@ declare class DataGrid extends BaseElement {
      */
     renderSearch(): void;
     /**
+     * Whether filters are presented through the Filters panel and chips
+     * instead of the filter row: `filterDisplay: "menu"` on a filterable grid,
+     * in a browser with Popover. Older browsers keep the row, so filtering is
+     * never lost to a presentation choice.
+     * @plugin
+     * @returns {Boolean}
+     */
+    hasFilterPanel(): boolean;
+    /**
+     * Open the Filters panel for one column, or for every filterable column,
+     * anchored to `anchor` (the topbar Filters button by default). The panel
+     * holds the same controls as the filter row, created on opening from the
+     * current query and released on closing.
+     * @public
+     * @param {String|null} [field]
+     * @param {HTMLElement|null} [anchor]
+     * @returns {Boolean} Whether the panel opened
+     */
+    showFilters(field?: string | null, anchor?: HTMLElement | null): boolean;
+    /**
      * Commit the current search input value to the query. An empty value clears
      * the search; a non-empty value below `minSearchLength` is ignored so the
      * current results stay in place.
@@ -1406,10 +1454,10 @@ declare class DataGrid extends BaseElement {
     renderDefaultFilterCell(th: HTMLTableCellElement, column: Column, relatedTh: HTMLTableCellElement): void;
     /**
      * @param {Column} column
-     * @param {HTMLTableCellElement} relatedTh
+     * @param {HTMLElement} relatedTh The element naming the control: its header, or its label in the Filters panel
      * @returns {HTMLInputElement|HTMLSelectElement|HTMLDivElement}
      */
-    createFilterElement(column: Column, relatedTh: HTMLTableCellElement): HTMLInputElement | HTMLSelectElement | HTMLDivElement;
+    createFilterElement(column: Column, relatedTh: HTMLElement): HTMLInputElement | HTMLSelectElement | HTMLDivElement;
     /**
      * Resolve the options of a select filter, directly consumable by the
      * <select>. Never derives from the currently loaded page: for a server

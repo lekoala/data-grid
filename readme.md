@@ -274,6 +274,7 @@ Some options only work if the proper plugin is loaded.
 | `pageSizes`           | `Number[]`           | `[10,25,50,100,250]` | Available page size options                                  |
 | `showPageSize`        | `Boolean`            | `true`               | Show the page size select                                    |
 | `filterDelay`         | `Number`             | `300`                | Debounce delay (ms) for text column filters                  |
+| `filterDisplay`       | `String`             | `"row"`              | `row` (filter row) / `menu` (Filters panel and chips)        |
 | `searchable`          | `Boolean`            | `false`              | Show the global search input                                 |
 | `searchPlaceholder`   | `String\|null`       | `null`               | Search hint; defaults to the translated search label         |
 | `searchDelay`         | `Number`             | `300`                | Debounce delay (ms) for the global search                    |
@@ -310,7 +311,7 @@ the server already has. See [Declarative initial state](docs/server-data.md#decl
 ### Attributes
 
 The main attributes are `src`, `loading`, `page`, `page-size`, `sortable`, `filterable`, `searchable`,
-`search-placeholder`, `search-delay`, `min-search-length`, `filter-delay`, `responsive`,
+`search-placeholder`, `search-delay`, `min-search-length`, `filter-delay`, `filter-display`, `responsive`,
 `responsive-toggle`, `responsive-start-open`, `row-details-start-open`, `details-display`, `selectable`,
 `single-select`,
 `select-visible-only`, `row-click`, `row-key`, `row-label`,
@@ -524,6 +525,7 @@ response protection).
 | `updateRow(rowKey, patch)` / `removeRow(rowKey)`         | mutate / remove a row (see `docs/actions.md`)   |
 | `getFirst()` / `getPrev()` / `getNext()` / `getLast()`   | paging                                          |
 | `clearFilters()`                                         | clear the current filters                       |
+| `showFilters(field?, anchor?)`                           | open the Filters panel (`filterDisplay: "menu"`) |
 | `sortAsc(field)` / `sortDesc(field)` / `sortNone(field)` | sort helpers                                    |
 | `DataGrid.registerPlugins(map)`                          | merge plugin constructors by name               |
 | `DataGrid.getLabels()` / `setLabels(labels)`             | read / translate the UI labels                  |

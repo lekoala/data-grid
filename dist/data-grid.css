@@ -307,6 +307,10 @@ data-grid .dg-topbar-start:empty, data-grid .dg-topbar-end:empty {
   display: none;
 }
 
+data-grid > .dg-topbar:has( > .dg-topbar-start:empty):has( > .dg-topbar-end:empty):not(:has( > .dg-filter-chips)) {
+  display: none;
+}
+
 data-grid .dg-topbar-end {
   flex: auto;
   justify-content: flex-end;
@@ -316,8 +320,8 @@ data-grid .dg-topbar-end {
 data-grid .dg-search-field {
   display: inline-flex;
   position: relative;
-  flex: 10rem;
-  inline-size: 10rem;
+  flex: 8rem;
+  inline-size: 8rem;
   max-inline-size: 24rem;
 }
 
@@ -1589,6 +1593,16 @@ data-grid[dir="rtl"] .dg-column-menu button[aria-pressed="true"]:after {
   }
 }
 
+data-grid[dir="rtl"] .dg-filter-chip > .dg-filter-chip-remove {
+  margin-left: .1875rem;
+  margin-right: 0;
+}
+
+data-grid[dir="rtl"] .dg-filter-chip-label {
+  padding-right: var(--dg-space-3);
+  padding-left: var(--dg-space-1);
+}
+
 /* css/_menu.css */
 data-grid .dg-menu {
   position: absolute;
@@ -1865,6 +1879,211 @@ data-grid .dg-multiselect-panel {
   width: max-content;
   max-width: 260px;
   margin: 0;
+}
+
+/* css/_filters.css */
+data-grid .dg-filters-count {
+  background-color: var(--dg-accent);
+  box-sizing: border-box;
+  color: var(--dg-bg);
+  text-align: center;
+  border-radius: 999px;
+  min-inline-size: 1.5em;
+  padding: .25em .4em;
+  font-size: .75em;
+  font-weight: 600;
+  line-height: 1;
+}
+
+data-grid .dg-filter-panel {
+  background: var(--dg-bg);
+  border: var(--dg-border-width) solid var(--dg-border-color);
+  border-radius: var(--dg-radius);
+  box-sizing: border-box;
+  color: var(--dg-color);
+  gap: var(--dg-space-3);
+  inline-size: min(18rem, calc(100vw - 2 * var(--dg-space-3)));
+  max-block-size: min(28rem, var(--available-height, 28rem));
+  overflow-y: auto;
+  padding: var(--dg-space-3);
+  position: fixed;
+  margin: 0;
+  inset: auto;
+  box-shadow: 0 .5rem 1.5rem #0f172a1f;
+}
+
+data-grid .dg-filter-panel:popover-open {
+  display: grid;
+}
+
+data-grid .dg-filter-panel-field {
+  display: grid;
+  gap: var(--dg-space-1);
+}
+
+data-grid .dg-filter-panel-field > label {
+  color: var(--dg-muted-color);
+  font-size: .875em;
+  font-weight: 500;
+}
+
+data-grid .dg-filter-panel-field > :-webkit-any(.dg-text-field, .dg-select-field, .dg-multiselect) {
+  box-sizing: border-box;
+  inline-size: 100%;
+}
+
+data-grid .dg-filter-panel-field > :-moz-any(.dg-text-field, .dg-select-field, .dg-multiselect) {
+  box-sizing: border-box;
+  inline-size: 100%;
+}
+
+data-grid .dg-filter-panel-field > :is(.dg-text-field, .dg-select-field, .dg-multiselect) {
+  box-sizing: border-box;
+  inline-size: 100%;
+}
+
+data-grid .dg-filter-panel-field :-webkit-any(.dg-text-field, .dg-select-field) > :-webkit-any(input, select) {
+  box-sizing: border-box;
+  inline-size: 100%;
+}
+
+data-grid .dg-filter-panel-field :-moz-any(.dg-text-field, .dg-select-field) > :-moz-any(input, select) {
+  box-sizing: border-box;
+  inline-size: 100%;
+}
+
+data-grid .dg-filter-panel-field :is(.dg-text-field, .dg-select-field) > :is(input, select) {
+  box-sizing: border-box;
+  inline-size: 100%;
+}
+
+data-grid .dg-filter-panel .dg-multiselect.dg-skin {
+  background-color: var(--dg-control-bg);
+  border: var(--dg-border-width) solid var(--dg-control-border-color);
+  border-radius: var(--dg-radius);
+  display: flex;
+  min-block-size: var(--dg-control-height);
+  padding: 0 var(--dg-control-padding-inline);
+  align-items:  center;
+}
+
+data-grid .dg-filter-panel .dg-multiselect.dg-skin:has( > .dg-multiselect-trigger:focus-visible) {
+  outline: var(--dg-focus-width) solid var(--dg-focus-color);
+  outline-offset: calc(var(--dg-focus-width) * -1);
+}
+
+data-grid > .dg-topbar > .dg-filter-chips {
+  flex: 1 0 100%;
+}
+
+data-grid .dg-filter-chips {
+  display: flex;
+  align-items:  center;
+  gap: var(--dg-space-1) var(--dg-space-2);
+  flex-wrap: wrap;
+  min-inline-size: 0;
+}
+
+data-grid .dg-filter-chip {
+  background-color: var(--dg-accent-soft);
+  color: var(--dg-color);
+  display: inline-flex;
+  border-radius: 999px;
+  align-items:  center;
+  min-block-size: 1.75rem;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  font-size: .875em;
+}
+
+data-grid .dg-filter-chip > button, data-grid .dg-filters-clear {
+  appearance: none;
+  box-shadow: none;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  background: none;
+  border: 0;
+  margin: 0;
+}
+
+data-grid .dg-filter-chip-label {
+  overflow: hidden;
+  padding: var(--dg-space-1) var(--dg-space-1) var(--dg-space-1) var(--dg-space-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border-radius: 999px;
+  min-inline-size: 0;
+}
+
+data-grid .dg-filter-chip > .dg-filter-chip-remove {
+  display: flex;
+  border-radius: 999px;
+  flex: none;
+  justify-content: center;
+  align-items:  center;
+  block-size: 1.375rem;
+  inline-size: 1.375rem;
+  margin-right: .1875rem;
+  padding: 0;
+}
+
+data-grid .dg-filter-chip-remove:before {
+  content: "";
+  -webkit-mask: var(--dg-icon-close) center / contain no-repeat;
+  mask: var(--dg-icon-close) center / contain no-repeat;
+  background-color: currentColor;
+  block-size: .875rem;
+  inline-size: .875rem;
+}
+
+data-grid .dg-filter-chip:has( > button.dg-filter-chip-label):hover {
+  background-color: color-mix(in srgb, var(--dg-accent-soft), currentColor 6%);
+}
+
+data-grid .dg-filter-chip-remove:hover {
+  background-color: color-mix(in srgb, currentColor 14%, transparent);
+}
+
+data-grid .dg-filter-chip:has( > .dg-filter-chip-label:focus-visible) {
+  outline: var(--dg-focus-width) solid var(--dg-focus-color);
+  outline-offset: calc(var(--dg-focus-width) * -1);
+}
+
+data-grid .dg-filter-chip-label:focus-visible {
+  outline: 0;
+}
+
+data-grid :-webkit-any(.dg-filter-chip-remove, .dg-filters-clear):focus-visible {
+  outline: var(--dg-focus-width) solid var(--dg-focus-color);
+  outline-offset: calc(var(--dg-focus-width) * -1);
+}
+
+data-grid :-moz-any(.dg-filter-chip-remove, .dg-filters-clear):focus-visible {
+  outline: var(--dg-focus-width) solid var(--dg-focus-color);
+  outline-offset: calc(var(--dg-focus-width) * -1);
+}
+
+data-grid :is(.dg-filter-chip-remove, .dg-filters-clear):focus-visible {
+  outline: var(--dg-focus-width) solid var(--dg-focus-color);
+  outline-offset: calc(var(--dg-focus-width) * -1);
+}
+
+data-grid .dg-topbar .dg-filters-clear {
+  border-radius: var(--dg-space-1);
+  color: var(--dg-accent);
+  padding: var(--dg-space-1);
+  font-size: .875em;
+}
+
+data-grid .dg-filters-clear:hover {
+  text-decoration: underline;
+}
+
+@media (forced-colors: active) {
+  data-grid .dg-filter-chip, data-grid .dg-filters-count {
+    border: 1px solid canvastext;
+  }
 }
 
 /* css/_actions.css */

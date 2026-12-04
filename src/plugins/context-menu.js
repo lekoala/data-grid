@@ -4,23 +4,10 @@ import BasePlugin from "../core/base-plugin.js";
 import { commitColumnWidth, getColumnMinWidth, measureColumnContent } from "../utils/columnWidth.js";
 import { styleControl } from "../utils/controlClasses.js";
 import { moveColumn } from "../utils/moveColumn.js";
-import { supportsPopover } from "../utils/popover.js";
+import { closePopover, supportsPopover } from "../utils/popover.js";
 import randstr from "../utils/randstr.js";
 
 /** @typedef {import("../data-grid.js").Labels} Labels */
-
-/**
- * Close a popover that may already be closed: the first Popover
- * implementations threw on a closed one instead of ignoring the call.
- * @param {HTMLElement|null} surface
- */
-function closePopover(surface) {
-    try {
-        surface?.hidePopover();
-    } catch {
-        // Already closed.
-    }
-}
 
 /**
  * Column menus and the Columns control, two separate concerns:
@@ -28,7 +15,8 @@ function closePopover(surface) {
  * - column actions: with Popover support, every data column header gets a
  *   menu button (and a right click opens the same menu at the pointer). It
  *   lists what that column can do now: sort (direct header sorting stays the
- *   primary interaction), clear its active filter, hide it;
+ *   primary interaction), filter it through the grid's Filters panel when
+ *   there is no filter row, clear its active filter, move or fit it, hide it;
  * - column visibility: a Columns control in the topbar. A fine pointer gets a
  *   button opening a checkbox list; a coarse pointer gets a native
  *   `<select multiple>`, which phones present as their own full-screen picker.
@@ -448,7 +436,10 @@ class ContextMenu extends BasePlugin {
         const th = this.#headerOf(column);
         let separated = true;
         for (const action of th ? this.#exclusiveActions(column, th) : []) {
-            add(action, { separated, disabled: action !== "fitColumn" && !this.#moveTarget(column, action) });
+            add(action, {
+                separated,
+                disabled: action.startsWith("moveColumn") && !this.#moveTarget(column, action),
+            });
             separated = false;
         }
         add("hideColumn", { separated: true, disabled: this.#shownCount() <= 1 });
@@ -475,6 +466,12 @@ class ContextMenu extends BasePlugin {
         } else if (action === "clearFilter") {
             const { [field]: _removed, ...filters } = grid.query.filters ?? {};
             grid.setQuery({ filters });
+        } else if (action === "filterColumn") {
+            // The header button, or the header itself after a right click.
+            const column = grid.getCol(field);
+            if (grid.showFilters(field, anchor ?? (column ? this.#headerOf(column) : null))) {
+                return;
+            }
         } else if (action === "moveColumnLeft" || action === "moveColumnRight") {
             const column = grid.getCol(field);
             const target = column ? this.#moveTarget(column, action) : null;
@@ -512,8 +509,9 @@ class ContextMenu extends BasePlugin {
 
     /**
      * Actions with no direct equivalent elsewhere in the grid: they are what
-     * justifies a header button. Moving replaces the header drag, fitting the
-     * resize drag, for keyboard and touch users alike.
+     * justifies a header button. Filtering when no filter row shows the
+     * column's control; moving replaces the header drag, fitting the resize
+     * drag, for keyboard and touch users alike.
      * @param {import("../data-grid.js").Column} column
      * @param {Element} th
      * @returns {(keyof Labels)[]}
@@ -522,6 +520,9 @@ class ContextMenu extends BasePlugin {
         const options = this.grid.options;
         /** @type {(keyof Labels)[]} */
         const actions = [];
+        if (this.grid.hasFilterPanel() && this.grid.isColumnFilterable(column) && !column.renderFilterCell) {
+            actions.push("filterColumn");
+        }
         if (options.reorder && !column.virtual) {
             actions.push("moveColumnLeft", "moveColumnRight");
         }

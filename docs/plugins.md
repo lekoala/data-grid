@@ -125,15 +125,17 @@ in the current state, through the public grid API:
 
 - sort ascending / descending, and clear the sort when the column is sorted
   (sortable columns only; a header click still sorts directly);
+- filter, when the grid shows filters through the Filters panel
+  (`filterDisplay: "menu"`): opens the panel for that column;
 - clear the filter, when the column is filterable and filtered;
 - move left / right (`reorder`) and fit to content (`resizable`): the
   keyboard and touch alternatives to the header drags;
 - hide the column (never the last one the user has not hidden).
 
 Direct action first: a data column header gets a menu button only when the
-column has an action no other control offers (today moving and fitting).
-Sorting, filtering and hiding alone already have their header, filter row and
-Columns control. Virtual columns (selection, actions) never get one. In a table
+column has an action no other control offers (today filtering without a filter
+row, moving and fitting). Sorting, filtering and hiding alone already have their
+header, filter row and Columns control. Virtual columns (selection, actions) never get one. In a table
 narrower than 30rem (a container query on `.dg-scroll`) the buttons are not shown.
 
 Column visibility: a Columns control in the topbar. A fine pointer gets a button
