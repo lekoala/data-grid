@@ -258,6 +258,66 @@ echo json_encode(['rows' => $rows, 'total' => $total], JSON_THROW_ON_ERROR);
 - Unknown fields, operators and malformed values are ignored here; returning `400` is equally valid.
   Extend `OPERATORS` with the operators your columns actually use (`in`, `between`, `empty`, ...).
 
+## Declarative initial state
+
+By default a remote grid renders its shell, then requests the first page. That is the recommended setup: the
+page never waits for the data, which matters for slow queries or external APIs. When the page already knows
+its query, or already has its first page, place one `<script type="application/json" data-state>` directly
+inside `<data-grid>`. It is the declarative form of the `initialQuery` and `initialResult` options, with the
+same contracts (`QueryState` and `PageResult`):
+
+```html
+<data-grid src="/admin/customers/data" sortable searchable>
+    <script type="application/json" data-state>
+    {
+        "initialQuery": { "page": 2, "pageSize": 20, "sort": [{ "field": "name", "direction": "asc" }] },
+        "initialResult": { "rows": [{ "id": 21, "name": "Acme Studio" }], "total": 21 }
+    }
+    </script>
+    <table>
+        <thead><tr><th data-field="name">Name</th></tr></thead>
+    </table>
+</data-grid>
+```
+
+- With `initialQuery` only, the grid configures its query from HTML and loads that page with one request.
+- With `initialResult`, it renders that page as soon as it upgrades, without requesting it. The server pays
+  for the query before sending the page: keep the default for data that is slow to fetch.
+- The rows always come from `initialResult`. Body rows written in the table are only what browsers without
+  JavaScript see; the grid replaces them and never reads data back from them.
+
+Rules:
+
+- `initialQuery` replaces the `page`/`page-size` attributes and the table's `data-sort`, like the JS option,
+  and is the query `resetQuery()` returns to. Without it, the result describes the query those declare.
+- Only the first load uses `initialResult`, and only while the query is still that one: when `saveState`
+  restored another query, or `load()`/`refresh()` or a `src` change comes first, the grid fetches instead.
+  In `pager="more"` it must be the first chunk.
+- JavaScript configuration wins as a whole: when `initialQuery`, `initialResult` or the `initialResult`
+  property is set, the block is ignored with a console warning.
+- The block is read once, on the first connection. A reconnect reloads the live query.
+- An invalid block (malformed JSON, several direct blocks, a malformed `initialQuery`) is ignored with a
+  warning and the grid loads as usual; a malformed `initialResult` alone is dropped. Warnings never repeat the
+  block's content.
+
+On the server, build the block and the JSON route from the same validated query and result function, and embed
+only what that route would return to the same user. `filters` and `meta` are JSON objects: in PHP, cast them
+with `(object)` so empty ones are not encoded as `[]`. Encode with `JSON_HEX_TAG`, so a value containing
+`</script>` stays JSON text, and output it as is:
+
+```php
+$query['filters'] = (object) $query['filters'];
+$state = ['initialQuery' => $query, 'initialResult' => ['rows' => $rows, 'total' => $total]];
+$json = json_encode($state, JSON_THROW_ON_ERROR | JSON_HEX_TAG);
+?>
+<data-grid src="/admin/customers/data">
+    <script type="application/json" data-state><?= $json ?></script>
+    <table>...</table>
+</data-grid>
+```
+
+See `demo/ssr.html`, rendered by `demo/server.js` (`bun demo/server.js`).
+
 ## Progressive loading without COUNT(*)
 
 For log-like interfaces, counting the whole table per request is wasteful. Ask for one row more than the page size and trim:

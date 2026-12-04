@@ -1202,6 +1202,82 @@ function canonicalQuery(query) {
   return JSON.stringify([q.page, q.pageSize, q.search, q.sort, filters]);
 }
 
+// src/state-block.js
+var SELECTOR = ':scope > script[type="application/json"][data-state]';
+function readStateBlock(host) {
+  const scripts = host.querySelectorAll(SELECTOR);
+  if (scripts.length === 0) {
+    return null;
+  }
+  if (scripts.length > 1) {
+    warn("only one direct data-state block is allowed; all ignored");
+    return {};
+  }
+  let value;
+  try {
+    value = JSON.parse(scripts[0].textContent || "");
+  } catch {
+    warn("data-state must contain valid JSON; ignored");
+    return {};
+  }
+  if (!isObject(value)) {
+    warn("data-state must contain a JSON object; ignored");
+    return {};
+  }
+  const state = {};
+  if (value.initialQuery !== undefined) {
+    if (!isQuery(value.initialQuery)) {
+      warn("data-state initialQuery is malformed; block ignored");
+      return {};
+    }
+    state.initialQuery = value.initialQuery;
+  }
+  if (value.initialResult !== undefined) {
+    if (isResult(value.initialResult)) {
+      state.initialResult = value.initialResult;
+    } else {
+      warn("data-state initialResult is malformed; the page will be loaded");
+    }
+  }
+  return state;
+}
+function warn(message) {
+  console.warn(`data-grid: ${message}`);
+}
+function isObject(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+function isPositiveInteger(value) {
+  return Number.isInteger(value) && value >= 1;
+}
+function isQuery(query) {
+  if (!isObject(query)) {
+    return false;
+  }
+  const { page, pageSize, search, sort, filters } = query;
+  if (page !== undefined && !isPositiveInteger(page))
+    return false;
+  if (pageSize !== undefined && !isPositiveInteger(pageSize))
+    return false;
+  if (search !== undefined && typeof search !== "string")
+    return false;
+  if (sort !== undefined && !(Array.isArray(sort) && sort.every((entry) => isObject(entry) && typeof entry.field === "string" && entry.field !== "" && (entry.direction === undefined || entry.direction === "asc" || entry.direction === "desc")))) {
+    return false;
+  }
+  if (filters !== undefined) {
+    if (!(isObject(filters) && Object.values(filters).every(isFilter))) {
+      return false;
+    }
+  }
+  return true;
+}
+function isFilter(filter) {
+  return isObject(filter) && typeof filter.operator === "string" && filter.operator !== "";
+}
+function isResult(result) {
+  return isObject(result) && Array.isArray(result.rows) && result.rows.every(isObject) && (result.hasMore === undefined || typeof result.hasMore === "boolean") && (result.meta === undefined || isObject(result.meta));
+}
+
 // src/utils/addSelectOption.js
 function addSelectOption(el, value, label, checked = false) {
   const opt = document.createElement("option");
@@ -2697,6 +2773,24 @@ class DataGrid extends base_element_default {
     }
     this.#query = this.#normalizeRuntimeQuery(this.#query);
   }
+  #applyStateBlock() {
+    const state = readStateBlock(this);
+    if (!state) {
+      return;
+    }
+    if (this.options.initialQuery || this.options.initialResult || this.initialResult) {
+      console.warn("data-grid: data-state ignored; initialQuery/initialResult are set in JavaScript");
+      return;
+    }
+    if (state.initialQuery) {
+      this.options.initialQuery = state.initialQuery;
+      this.#initialQuery = normalizeQuery(this.options.initialQuery);
+      this.#query = this.#normalizeRuntimeQuery(this.#initialQuery);
+    }
+    if (state.initialResult) {
+      this.options.initialResult = state.initialResult;
+    }
+  }
   #seedQueryAttributes() {
     if (this.hasAttribute("page-size")) {
       const pageSize = parseNumberAttribute(this.getAttribute("page-size") ?? "", INITIAL_ATTRIBUTES["page-size"].type);
@@ -3332,6 +3426,9 @@ class DataGrid extends base_element_default {
   }
   async _connected() {
     this.#readInstanceLabels();
+    if (!this.#seeded) {
+      this.#applyStateBlock();
+    }
     this.#adoptDeclarativeTable();
     this.#collectCellTemplates();
     this.table = this.querySelector("table");

@@ -29,6 +29,7 @@ import {
 } from "./filter-query.js";
 import { DEFAULT_LABELS } from "./labels.js";
 import { normalizeQuery, sameQuery } from "./query-state.js";
+import { readStateBlock } from "./state-block.js";
 import addSelectOption from "./utils/addSelectOption.js";
 import applyContent from "./utils/applyContent.js";
 import { parseEnumAttribute, parseIntegerListAttribute } from "./utils/attributes.js";
@@ -778,7 +779,9 @@ class DataGrid extends BaseElement {
         this.#controller = null;
 
         /**
-         * Optional initial result, can be set as a property before connection
+         * Initial result, settable as a property before connection. A child
+         * script[data-state] declares the initial query and result in HTML.
+         * @public
          * @type {PageResult|null}
          */
         this.initialResult = Object.getOwnPropertyDescriptor(this, "initialResult")?.value ?? null;
@@ -1536,6 +1539,33 @@ class DataGrid extends BaseElement {
         // Every seeded state goes through the same invariant as other runtime
         // query assignments (e.g. page forced to 1 by a declarative pager="more").
         this.#query = this.#normalizeRuntimeQuery(this.#query);
+    }
+
+    /**
+     * Declarative twin of the `initialQuery` / `initialResult` options: a
+     * server-rendered child `<script type="application/json" data-state>`.
+     * Read on the first connect, before the table's sort declaration, so the
+     * block's query wins over attributes exactly like the JS option does.
+     * JavaScript configuration and the block never mix: when either option or
+     * the `initialResult` property is set, the whole block is ignored.
+     */
+    #applyStateBlock() {
+        const state = readStateBlock(this);
+        if (!state) {
+            return;
+        }
+        if (this.options.initialQuery || this.options.initialResult || this.initialResult) {
+            console.warn("data-grid: data-state ignored; initialQuery/initialResult are set in JavaScript");
+            return;
+        }
+        if (state.initialQuery) {
+            this.options.initialQuery = /** @type {QueryState} */ (state.initialQuery);
+            this.#initialQuery = normalizeQuery(this.options.initialQuery);
+            this.#query = this.#normalizeRuntimeQuery(this.#initialQuery);
+        }
+        if (state.initialResult) {
+            this.options.initialResult = state.initialResult;
+        }
     }
 
     /** Seed page and page size from the `page` / `page-size` attributes. */
@@ -2525,6 +2555,9 @@ class DataGrid extends BaseElement {
 
     async _connected() {
         this.#readInstanceLabels();
+        if (!this.#seeded) {
+            this.#applyStateBlock();
+        }
         this.#adoptDeclarativeTable();
         this.#collectCellTemplates();
         this.table = this.querySelector("table");

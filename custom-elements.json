@@ -153,6 +153,11 @@
             },
             {
               "kind": "field",
+              "name": "initialResult",
+              "description": "Initial result, settable as a property before connection. A child script[data-state] declares the initial query and result in HTML."
+            },
+            {
+              "kind": "field",
               "name": "rows",
               "description": "Rows of the current page"
             },

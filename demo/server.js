@@ -59,6 +59,9 @@ function editForm(record) {
 
 // Number of /api/users list requests served (for the lazy-load demo)
 let userListRequests = 0;
+// Number of /api/ssr-users list requests: isolated from the editable /api/users
+// dataset so the server-rendered page can assert "no request at mount".
+let ssrListRequests = 0;
 
 /**
  * Decode the bracket-notation query string produced by encodeSearchParams
@@ -155,6 +158,15 @@ export async function handleApi(req, url) {
         return NativeResponse.json({ count: userListRequests }, { headers });
     }
 
+    if (url.pathname === "/api/ssr-users/requests") {
+        return NativeResponse.json({ count: ssrListRequests }, { headers });
+    }
+
+    if (url.pathname === "/api/ssr-users") {
+        ssrListRequests++;
+        return NativeResponse.json(listRows(rows, ssrQuery(url.searchParams)), { headers });
+    }
+
     // Full edit demo: a server-rendered fragment and its dedicated submit route.
     const editMatch = url.pathname.match(/^\/api\/users\/(\d+)\/edit$/);
     if (editMatch) {
@@ -216,21 +228,103 @@ export async function handleApi(req, url) {
 
     userListRequests++; // list request (eager/lazy demo counter)
 
-    const query = decodeQuery(url.searchParams);
     const data = rows.map((r) => overrides.get(r.id) ?? r);
+    return NativeResponse.json(listRows(data, decodeQuery(url.searchParams)), { headers });
+}
+
+/**
+ * One page of a dataset for a query: shared by the JSON routes and the
+ * server-rendered page, so both always describe the same result.
+ * @param {Array<Record<string, any>>} data
+ * @param {import("../src/data-source.js").QueryState} query
+ * @returns {import("../src/data-source.js").PageResult}
+ */
+function listRows(data, query) {
     const filtered = applyFilters(data, query.filters);
     const searched = applySearch(filtered, query.search);
     const sorted = applySort(searched, query.sort);
-    const pageRows = paginate(sorted, query.page, query.pageSize);
+    return {
+        rows: paginate(sorted, query.page, query.pageSize),
+        total: sorted.length,
+        meta: { unfilteredTotal: data.length },
+    };
+}
 
-    return NativeResponse.json(
-        {
-            rows: pageRows,
-            total: sorted.length,
-            meta: { unfilteredTotal: data.length },
-        },
-        { headers },
-    );
+const SSR_FIELDS = ["id", "first_name", "last_name", "company"];
+const SSR_TITLES = { id: "#", first_name: "First name", last_name: "Last name", company: "Company" };
+
+/**
+ * Validate the page URL into the query both the HTML and the JSON block use.
+ * @param {URLSearchParams} params
+ * @returns {import("../src/data-source.js").QueryState}
+ */
+function ssrQuery(params) {
+    const decoded = decodeQuery(params);
+    const sort = decoded.sort
+        .filter((entry) => SSR_FIELDS.includes(entry?.field))
+        .map((entry) => ({ field: entry.field, direction: entry.direction === "desc" ? "desc" : "asc" }));
+    return {
+        page: Math.max(1, Math.floor(decoded.page) || 1),
+        pageSize: Math.min(100, Math.max(1, Math.floor(decoded.pageSize) || 10)),
+        search: typeof decoded.search === "string" ? decoded.search : "",
+        sort,
+        filters: {},
+    };
+}
+
+/**
+ * Server-rendered page: the table of the requested page, readable without
+ * JavaScript, plus the data-state block the grid starts from without a
+ * request. Cells are HTML-escaped; the JSON block escapes "<" so a value
+ * containing "</script>" stays JSON text.
+ * @param {URL} url
+ * @returns {Response}
+ */
+export function renderSsrPage(url) {
+    const query = ssrQuery(url.searchParams);
+    const result = listRows(rows, query);
+    const state = JSON.stringify({ initialQuery: query, initialResult: result }).replace(/</g, "\\u003c");
+    const head = SSR_FIELDS.map((field) => `<th data-field="${field}">${SSR_TITLES[field]}</th>`).join("");
+    const body = result.rows
+        .map((row) => `<tr>${SSR_FIELDS.map((field) => `<td>${escapeHtml(row[field])}</td>`).join("")}</tr>`)
+        .join("\n");
+    const html = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Data Grid Demo — Server-rendered</title>
+  <link rel="stylesheet" href="/dist/data-grid.css" />
+  <link rel="stylesheet" href="/demo/demo.css" />
+  <script type="module" src="/dist/data-grid.js"></script>
+</head>
+<body>
+  <main>
+    <div data-demo-nav></div>
+    <script type="module">
+      import { renderDemoNav } from "/demo/nav.js";
+      renderDemoNav();
+    </script>
+    <h2>Server-rendered initial state</h2>
+    <p>The server renders this page from the same query and result as <code>/api/ssr-users</code>, read from
+      the URL (e.g. <code>?page=2</code>). The component starts from the <code>data-state</code> block without
+      requesting that page again; every later interaction goes through the JSON route. The table rows are only
+      the no-JavaScript view: the grid replaces them.</p>
+    <data-grid id="ssr-grid" src="/api/ssr-users" sortable searchable>
+      <script type="application/json" data-state>${state}</script>
+      <table>
+        <caption>Users</caption>
+        <thead><tr>${head}</tr></thead>
+        <tbody>
+${body}
+        </tbody>
+      </table>
+    </data-grid>
+  </main>
+</body>
+</html>
+`;
+    return new NativeResponse(html, { headers: { "Content-Type": "text/html; charset=utf-8" } });
 }
 
 /**
@@ -267,6 +361,9 @@ export function start(port = Number(Bun.env.PORT ?? 8002)) {
             const url = new URL(req.url);
             if (url.pathname.startsWith("/api/")) {
                 return handleApi(req, url);
+            }
+            if (url.pathname === "/demo/ssr.html") {
+                return renderSsrPage(url);
             }
             return handleStatic(url);
         },

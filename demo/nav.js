@@ -15,6 +15,7 @@ const GROUPS = [
 const DEMOS = [
     { href: "index.html", label: "Default", group: "grids" },
     { href: "server.html", label: "Server", group: "grids" },
+    { href: "ssr.html", label: "Server-rendered", group: "grids" },
     { href: "lazy.html", label: "Lazy", group: "grids" },
     { href: "declarative.html", label: "Declarative", group: "grids" },
     { href: "responsive.html", label: "Responsive", group: "grids" },

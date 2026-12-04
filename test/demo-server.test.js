@@ -137,3 +137,28 @@ test("the full edit route persists a valid form", async () => {
     expect(list.rows).toHaveLength(1);
     expect(list.rows[0].id).toBe(3);
 });
+
+test("the server-rendered page matches the JSON route", async () => {
+    const html = await (await Bun.fetch(`${base}/demo/ssr.html?page=2&search=%3C/script%3E`)).text();
+    // One end tag per script element: the searched "</script>" stays JSON text.
+    expect(html.match(/<\/script>/g)?.length).toBe(html.match(/<script/g)?.length);
+
+    const listed = await (
+        await Bun.fetch(`${base}/demo/ssr.html?page=2&sort[0][field]=last_name&sort[0][direction]=desc`)
+    ).text();
+    const embedded = JSON.parse(listed.match(/data-state>(.*?)<\/script>/s)?.[1] ?? "null");
+    const json = await (
+        await Bun.fetch(`${base}/api/ssr-users?page=2&pageSize=10&sort[0][field]=last_name&sort[0][direction]=desc`)
+    ).json();
+    expect(embedded.initialResult).toEqual(json);
+    expect(embedded.initialQuery).toEqual({
+        page: 2,
+        pageSize: 10,
+        search: "",
+        sort: [{ field: "last_name", direction: "desc" }],
+        filters: {},
+    });
+    for (const row of json.rows) {
+        expect(listed).toContain(`<td>${row.last_name}</td>`);
+    }
+});

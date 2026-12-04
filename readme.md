@@ -303,6 +303,10 @@ uses it, and only while the query is still that one: when `saveState` restores
 another query, or `load()`/`refresh()` runs first, the grid fetches instead. In
 `pager="more"` it must be the first chunk. A reconnect reloads the live query.
 
+A page can declare both in HTML with a child
+`<script type="application/json" data-state>`, for instance to start from a page
+the server already has. See [Declarative initial state](docs/server-data.md#declarative-initial-state).
+
 ### Attributes
 
 The main attributes are `src`, `loading`, `page`, `page-size`, `sortable`, `filterable`, `searchable`,

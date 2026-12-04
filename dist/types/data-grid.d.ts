@@ -644,7 +644,9 @@ export type TextInputState = {
 declare class DataGrid extends BaseElement {
     #private;
     /**
-     * Optional initial result, can be set as a property before connection
+     * Initial result, settable as a property before connection. A child
+     * script[data-state] declares the initial query and result in HTML.
+     * @public
      * @type {PageResult|null}
      */
     initialResult: PageResult | null;

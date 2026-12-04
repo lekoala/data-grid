@@ -5,6 +5,28 @@ Notable changes to data-grid are documented here.
 This changelog starts with the 3.x series. Earlier releases are intentionally
 not documented.
 
+## [Unreleased]
+
+### Added
+
+- A child `<script type="application/json" data-state>` declares `initialQuery` and `initialResult` in HTML.
+  With a result, the grid starts without requesting that page. See `docs/server-data.md`.
+- `demo/ssr.html`, served by `demo/server.js`, starts a grid from a server-rendered state.
+
+### Fixed
+
+- `initialResult` is only used by the first load, and only while the query is still the initial one: a query
+  restored by `saveState`, an earlier `load()`/`refresh()` or a `src` change now loads the current query.
+- A reconnect no longer replays the initial rows or resets the page to the `page` attribute.
+- A `src` change before the first load completes replaces the source instead of being ignored.
+- A grid removed while a plugin is connecting no longer renders after disconnection.
+- A `pager` attribute set after construction now resets an `initialQuery` page to 1 in `pager="more"`.
+
+### Removed
+
+- `demo/demo-server.php`, outdated against the response contract. `docs/server-data.md` now has an example
+  PHP endpoint.
+
 ## [3.11.0] - 2026-11-23
 
 ### Added
