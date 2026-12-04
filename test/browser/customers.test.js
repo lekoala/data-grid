@@ -387,7 +387,6 @@ test.skipIf(!IS_CHROME_BACKEND)(
             const footer = ${GRID}.footerEl;
             const shown = (selector) => footer.querySelector(selector).getClientRects().length > 0;
             return JSON.stringify({
-                compact: footer.classList.contains('dg-footer-compact'),
                 first: shown('.dg-btn-first'),
                 last: shown('.dg-btn-last'),
                 prev: shown('.dg-btn-prev'),
@@ -395,7 +394,7 @@ test.skipIf(!IS_CHROME_BACKEND)(
                 position: shown('.dg-input-page'),
             });
         })()`;
-        expect(JSON.parse(await read(v, state)).compact).toBe(false);
+        expect(JSON.parse(await read(v, state)).first).toBe(true);
         // A longer total guarantees the footer cannot fit on one narrow line.
         await v.evaluate(`(() => {
             ${GRID}.constructor.setLabels({ pageRange: '{from}–{to} of {total} matching customer records' });
@@ -407,9 +406,8 @@ test.skipIf(!IS_CHROME_BACKEND)(
             deviceScaleFactor: 1,
             mobile: true,
         });
-        await waitFor(v, `${GRID}.footerEl.classList.contains('dg-footer-compact')`);
+        await waitFor(v, `${GRID}.footerEl.querySelector('.dg-btn-first').getClientRects().length === 0`);
         expect(JSON.parse(await read(v, state))).toEqual({
-            compact: true,
             first: false,
             last: false,
             prev: true,

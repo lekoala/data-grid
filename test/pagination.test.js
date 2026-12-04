@@ -227,3 +227,20 @@ test("the footer shows the results window on the page size control and a plain p
     expect(pagination.getAttribute("aria-label")).toBe("Page 1 of 2");
     removeGrid(inst);
 });
+
+test("the page input is sized to the digits of the last page and follows the page count", async () => {
+    const inst = await makeReadyGrid();
+    const digits = () => inst.inputPage.style.getPropertyValue("--dg-page-digits");
+    // 30 rows, 10 per page: 3 pages.
+    expect(digits()).toBe("1");
+
+    await inst.setQuery({ pageSize: 2 });
+    // 15 pages.
+    expect(digits()).toBe("2");
+
+    await inst.setQuery({ search: "row1" });
+    // row1, row10..row19: 11 rows, 6 pages.
+    expect(inst.pages).toBe(6);
+    expect(digits()).toBe("1");
+    removeGrid(inst);
+});

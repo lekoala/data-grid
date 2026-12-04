@@ -4922,6 +4922,8 @@ class DataGrid extends BaseElement {
         // Show current page in input
         this.inputPage.max = `${this.pages}`;
         this.inputPage.value = `${this.#query.page}`;
+        // Sizes the field to the widest page number it can hold (see CSS).
+        this.inputPage.style.setProperty("--dg-page-digits", `${String(this.pages).length}`);
         this.inputPage.disabled = this.pages < 2;
         this.updatePageStatus();
         return this;

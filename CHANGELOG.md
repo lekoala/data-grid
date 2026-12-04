@@ -13,10 +13,14 @@ not documented.
   `<data-grid>`, right before `.dg-frame`, with no surface, border or inline padding of its own; `.dg-frame` holds
   only `.dg-scroll` and `.dg-footer`. Class names and zones are unchanged. Retarget `.dg-frame > .dg-topbar`
   selectors to `data-grid > .dg-topbar`. Overrides that removed the frame chrome to fake a detached toolbar can go.
-- In a topbar narrower than 30rem that also holds other controls, an idle, empty search folds into an icon control
-  and unfolds when focused. Opt out with `container-type: normal` on `.dg-topbar`. See `docs/styling.md`.
+- The search field starts at 10rem next to the other topbar controls and grows up to 24rem, so a narrow grid keeps
+  it on the same row more often. When it does not fit, it takes its own row whole.
+- The compact footer (first / last page buttons hidden) applies to every grid narrower than about 22rem, through a
+  container query: it no longer needs the `responsive` plugin, which drops its footer measurement.
 - `loadedCountUnknown` (`pager: "more"` without a total) now names what it counts: "20 loaded" instead of a bare
   "20", in the footer and in the status announcement. All locales are updated; apps that set this label keep theirs.
+- The page input is sized to the digits of the last page (a square like the pager buttons up to 9 pages) and drops
+  the native spinners, which shifted the number off-center. A narrow footer now stays on one line longer.
 
 ### Fixed
 

@@ -286,7 +286,6 @@ data-grid .dg-selectable {
 }
 
 data-grid > .dg-topbar {
-  container: dg-topbar / inline-size;
   display: flex;
   margin-bottom: var(--dg-space-3);
   flex-wrap: wrap;
@@ -317,7 +316,8 @@ data-grid .dg-topbar-end {
 data-grid .dg-search-field {
   display: inline-flex;
   position: relative;
-  flex: 18rem;
+  flex: 10rem;
+  inline-size: 10rem;
   max-inline-size: 24rem;
 }
 
@@ -341,28 +341,6 @@ data-grid .dg-search-icon {
   inline-size: 16px;
   top: 50%;
   transform: translateY(-50%);
-}
-
-@container dg-topbar (width <= 30rem) {
-  data-grid > .dg-topbar:has( > .dg-topbar-start:not(:empty),  > .dg-topbar-end > :not(.dg-search-field)) .dg-search-field:not(.dg-host-input):not(:focus-within):has( > .dg-search:placeholder-shown) {
-    inline-size: var(--dg-control-height);
-    flex: none;
-  }
-
-  data-grid > .dg-topbar:has( > .dg-topbar-start:not(:empty),  > .dg-topbar-end > :not(.dg-search-field)) .dg-search-field:not(.dg-host-input):not(:focus-within):has( > .dg-search:placeholder-shown) > .dg-search {
-    cursor: pointer;
-    padding: 0;
-  }
-
-  data-grid > .dg-topbar:has( > .dg-topbar-start:not(:empty),  > .dg-topbar-end > :not(.dg-search-field)) .dg-search-field:not(.dg-host-input):not(:focus-within):has( > .dg-search:placeholder-shown) > .dg-search::placeholder {
-    color: #0000;
-  }
-
-  data-grid > .dg-topbar:has( > .dg-topbar-start:not(:empty),  > .dg-topbar-end > :not(.dg-search-field)) .dg-search-field:not(.dg-host-input):not(:focus-within):has( > .dg-search:placeholder-shown) > .dg-search-icon {
-    left: 50%;
-    right: auto;
-    transform: translate(-50%, -50%);
-  }
 }
 
 data-grid .dg-bulk-actions {
@@ -1143,8 +1121,23 @@ data-grid .dg-footer .dg-page-nav {
 }
 
 data-grid .dg-footer .dg-input-page.dg-skin {
+  -moz-appearance: textfield;
+  appearance: textfield;
+  box-sizing: border-box;
+  font-variant-numeric: tabular-nums;
+  inline-size: max(2em, calc(var(--dg-page-digits, 1) * 1ch + 1.25em));
   text-align: center;
-  width: 4.5rem;
+  padding: 0 .25em;
+}
+
+data-grid .dg-footer .dg-input-page.dg-skin::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+data-grid .dg-footer .dg-input-page.dg-skin::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
 }
 
 data-grid .dg-footer .dg-select-per-page.dg-skin, data-grid .dg-footer .dg-input-page.dg-skin {
@@ -1245,25 +1238,22 @@ data-grid .dg-footer .dg-meta {
   font-size: .875em;
 }
 
-data-grid .dg-footer.dg-footer-compact {
-  column-gap: var(--dg-space-1);
+data-grid .dg-footer {
+  container: dg-footer / inline-size;
 }
 
-data-grid .dg-footer.dg-footer-compact .dg-input-page.dg-skin {
-  width: 3em;
-  padding: 0 .25em;
-}
+@container dg-footer (width <= 22rem) {
+  data-grid .dg-footer .dg-pagination > button:-webkit-any(.dg-btn-first, .dg-btn-last) {
+    display: none;
+  }
 
-data-grid .dg-footer.dg-footer-compact .dg-pagination > button:-webkit-any(.dg-btn-first, .dg-btn-last) {
-  display: none;
-}
+  data-grid .dg-footer .dg-pagination > button:-moz-any(.dg-btn-first, .dg-btn-last) {
+    display: none;
+  }
 
-data-grid .dg-footer.dg-footer-compact .dg-pagination > button:-moz-any(.dg-btn-first, .dg-btn-last) {
-  display: none;
-}
-
-data-grid .dg-footer.dg-footer-compact .dg-pagination > button:is(.dg-btn-first, .dg-btn-last) {
-  display: none;
+  data-grid .dg-footer .dg-pagination > button:is(.dg-btn-first, .dg-btn-last) {
+    display: none;
+  }
 }
 
 data-grid.dg-pager-more .dg-footer .dg-pagination, data-grid.dg-pager-more .dg-footer .dg-page-nav {

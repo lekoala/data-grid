@@ -307,25 +307,14 @@ The zones wrap naturally: on a narrow grid the actions stay on the first row
 and the search takes the second row at full width. Target topbar overrides at
 `data-grid > .dg-topbar`.
 
-### Compact search
+### Narrow grids
 
-The topbar is an inline-size container named `dg-topbar`, so its controls adapt
-to the grid width, not the viewport. Below 30rem, when the topbar holds other
-controls too, an idle and empty search folds into a square icon control:
-
-- it is the same input, never recreated: focusing it (pointer, Tab, a script)
-  unfolds it in place, and it wraps onto its own row when it no longer fits;
-- it stays unfolded while it holds a value, so an active search stays visible;
-- a lone search keeps its permanent field, and host-skinned inputs
-  (`controlClasses`) are left alone since they have no icon to fold into.
-
-To keep a permanent field, opt out of the container:
-
-```css
-data-grid > .dg-topbar {
-  container-type: normal;
-}
-```
+The search keeps a usable field rather than folding into an icon: it starts at
+10rem next to the other controls and grows into the free room, up to 24rem.
+When even 10rem does not fit, it moves onto its own row and takes it whole. In
+the footer, a grid narrower than about 22rem drops the first / last page
+buttons; previous, next and the page field stay. Both follow the grid width,
+not the viewport, on every grid.
 
 `demo/controls.html` shows each capability set at 320, 600 and 1200px.
 

@@ -4937,6 +4937,7 @@ class DataGrid extends base_element_default {
     }
     this.inputPage.max = `${this.pages}`;
     this.inputPage.value = `${this.#query.page}`;
+    this.inputPage.style.setProperty("--dg-page-digits", `${String(this.pages).length}`);
     this.inputPage.disabled = this.pages < 2;
     this.updatePageStatus();
     return this;
@@ -6124,7 +6125,6 @@ class ResponsiveGrid extends base_plugin_default {
     if (changed) {
       this.#rebuildDetailsSafely();
     }
-    this.#syncFooter();
     table.style.visibility = "visible";
   }
   #resizeWidth(width) {
@@ -6227,23 +6227,6 @@ class ResponsiveGrid extends base_plugin_default {
       }
     }
     return changed;
-  }
-  #syncFooter() {
-    const footer = this.grid.footerEl;
-    if (!footer?.clientWidth) {
-      return;
-    }
-    const items = footer.querySelectorAll(":scope > div:not(.dg-footer-controls), :scope > .dg-footer-controls > *");
-    const widths = [...items].map((item) => item.offsetWidth).filter(Boolean);
-    const { paddingLeft, paddingRight, columnGap } = getComputedStyle(footer);
-    const innerWidth = footer.clientWidth - Number.parseFloat(paddingLeft) - Number.parseFloat(paddingRight);
-    const gaps = Math.max(0, widths.length - 1) * (Number.parseFloat(columnGap) || 0);
-    const remainingWidth = innerWidth - widths.reduce((total, width) => total + width, gaps);
-    if (remainingWidth < 0) {
-      footer.classList.add("dg-footer-compact");
-    } else if (remainingWidth > 250) {
-      footer.classList.remove("dg-footer-compact");
-    }
   }
   #rebuildDetailsSafely() {
     this.#blockObserver();

@@ -229,7 +229,6 @@ class ResponsiveGrid extends BasePlugin {
         if (changed) {
             this.#rebuildDetailsSafely();
         }
-        this.#syncFooter();
         table.style.visibility = "visible";
     }
 
@@ -412,30 +411,6 @@ class ResponsiveGrid extends BasePlugin {
         }
 
         return changed;
-    }
-
-    #syncFooter() {
-        // Footer compact state is independent of column changes. The footer is
-        // grid chrome outside the table: measure its own available width.
-        const footer = this.grid.footerEl;
-        if (!footer?.clientWidth) {
-            return;
-        }
-        // The controls wrapper is display: contents, so measure its children,
-        // which are the actual footer items.
-        const items = footer.querySelectorAll(
-            ":scope > div:not(.dg-footer-controls), :scope > .dg-footer-controls > *",
-        );
-        const widths = /** @type {HTMLElement[]} */ ([...items]).map((item) => item.offsetWidth).filter(Boolean);
-        const { paddingLeft, paddingRight, columnGap } = getComputedStyle(footer);
-        const innerWidth = footer.clientWidth - Number.parseFloat(paddingLeft) - Number.parseFloat(paddingRight);
-        const gaps = Math.max(0, widths.length - 1) * (Number.parseFloat(columnGap) || 0);
-        const remainingWidth = innerWidth - widths.reduce((total, width) => total + width, gaps);
-        if (remainingWidth < 0) {
-            footer.classList.add("dg-footer-compact");
-        } else if (remainingWidth > 250) {
-            footer.classList.remove("dg-footer-compact");
-        }
     }
 
     #rebuildDetailsSafely() {

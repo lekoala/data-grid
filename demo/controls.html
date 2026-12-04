@@ -176,7 +176,7 @@
         {
           id: "full",
           title: "Full controls",
-          note: "Custom content, inline bulk actions and search share one bar. Narrow: the idle search folds.",
+          note: "Custom content, inline bulk actions and search share one bar. Narrow: the search takes its own row.",
           options: {
             searchable: true,
             filterable: true,
@@ -212,6 +212,13 @@
           title: "No page size choice",
           note: "showPageSize: false: the footer shows the range as plain text and keeps the page navigation.",
           options: { searchable: true, sortable: true, showPageSize: false },
+        },
+        {
+          id: "many-pages",
+          title: "Many pages",
+          note: "1200 rows, 240 pages: the jump field grows with the digits of the last page.",
+          options: { searchable: true, sortable: true },
+          total: "many",
         },
         {
           id: "more-known",
@@ -266,6 +273,10 @@
 
       const SOURCES = {
         known: () => new ArrayDataSource(ROWS),
+        many: () =>
+          new ArrayDataSource(
+            Array.from({ length: 1200 }, (_, i) => ({ ...ROWS[i % ROWS.length], id: i + 1, amount: 1000 + ((i * 7919) % 9000) })),
+          ),
         unknown: () => countlessSource(true),
         "unknown-no-signal": () => countlessSource(false),
       };
@@ -439,6 +450,7 @@
             Total
             <select class="demo-select" name="total">
               <option value="known">known</option>
+              <option value="many">known, 240 pages</option>
               <option value="unknown">unknown (hasMore)</option>
               <option value="unknown-no-signal">unknown (no signal)</option>
             </select>
@@ -456,8 +468,8 @@
           <div id="playground"></div>
         </div>
         <p class="demo-note">
-          Resize the container below 30rem with bulk actions or custom content enabled: the idle, empty search folds
-          into an icon control. Focus it (click or Tab) to unfold it; it stays unfolded while it holds a value.
+          Resize the container: the search starts at 10rem next to the other controls and moves onto its own row
+          when it no longer fits. Below about 22rem, the footer drops the first / last page buttons.
         </p>
       </div>
 

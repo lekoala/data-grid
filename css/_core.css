@@ -349,12 +349,8 @@ data-grid .dg-selectable {
 /* Toolbar chrome: detached from the table card, right before .dg-frame. It
    has no surface, border or inline padding of its own, so the table stays the
    dominant element and the controls align with the card edges. Zones wrap
-   naturally so a narrow grid stacks actions above a full-width search without
-   any viewport media query. The bar is a named inline-size container: its
-   width follows the host, and its controls adapt to it (see the compact
-   search below), independently of the viewport. */
+   naturally, so the bar follows the grid width without any media query. */
 data-grid > .dg-topbar {
-  container: dg-topbar / inline-size;
   display: flex;
   flex: none;
   flex-wrap: wrap;
@@ -387,9 +383,15 @@ data-grid .dg-topbar-end {
   justify-content: flex-end;
 }
 
+/* The search keeps a usable field: it starts at 10rem next to the other
+   controls and grows into the free room, up to 24rem. When even 10rem does not
+   fit, the end zone wraps onto its own row and the field takes it whole. */
 data-grid .dg-search-field {
   display: inline-flex;
-  flex: 1 1 18rem;
+  flex: 1 1 10rem;
+  /* Also the field's intrinsic size, so the end zone measures 10rem rather
+     than the native input width when the topbar decides to wrap. */
+  inline-size: 10rem;
   max-inline-size: 24rem;
   position: relative;
 }
@@ -414,44 +416,6 @@ data-grid .dg-search-icon {
   top: 50%;
   transform: translateY(-50%);
   z-index: 1;
-}
-
-/* Compact search: in a narrow topbar that also holds other controls, an idle
-   empty search folds into a square icon control instead of pushing them onto
-   extra rows. It is the same input, never recreated: focusing it (pointer,
-   Tab or a script) unfolds it in place, and it stays unfolded while it holds a
-   value. When the unfolded field no longer fits its row, the zone wraps it
-   onto its own line, so no other control disappears. A lone search keeps its
-   permanent field. Host-skinned inputs have no icon to fold into and are left
-   alone. Opt out with `container-type: normal` on the topbar. */
-@container dg-topbar (max-width: 30rem) {
-  data-grid > .dg-topbar:has(> .dg-topbar-start:not(:empty), > .dg-topbar-end > :not(.dg-search-field))
-    .dg-search-field:not(.dg-host-input):not(:focus-within):has(> .dg-search:placeholder-shown) {
-    flex: none;
-    inline-size: var(--dg-control-height);
-  }
-
-  data-grid > .dg-topbar:has(> .dg-topbar-start:not(:empty), > .dg-topbar-end > :not(.dg-search-field))
-    .dg-search-field:not(.dg-host-input):not(:focus-within):has(> .dg-search:placeholder-shown)
-    > .dg-search {
-    cursor: pointer;
-    padding: 0;
-  }
-
-  data-grid > .dg-topbar:has(> .dg-topbar-start:not(:empty), > .dg-topbar-end > :not(.dg-search-field))
-    .dg-search-field:not(.dg-host-input):not(:focus-within):has(> .dg-search:placeholder-shown)
-    > .dg-search::placeholder {
-    color: transparent;
-  }
-
-  /* Centered pictogram: physical and identical in RTL. */
-  data-grid > .dg-topbar:has(> .dg-topbar-start:not(:empty), > .dg-topbar-end > :not(.dg-search-field))
-    .dg-search-field:not(.dg-host-input):not(:focus-within):has(> .dg-search:placeholder-shown)
-    > .dg-search-icon {
-    left: 50%;
-    right: auto;
-    transform: translate(-50%, -50%);
-  }
 }
 
 data-grid .dg-bulk-actions {
@@ -1197,9 +1161,25 @@ data-grid .dg-footer .dg-page-nav {
   gap: var(--dg-space-2);
 }
 
+/* The page input is a jump field sized to the last page number: a square like
+   the pager buttons for single-digit counts, one character wider per extra
+   digit (--dg-page-digits, set by the grid). Native spinners are dropped:
+   they shift the number off-center and duplicate previous / next; the arrow
+   keys still step the value. */
 data-grid .dg-footer .dg-input-page.dg-skin {
+  -moz-appearance: textfield;
+  appearance: textfield;
+  box-sizing: border-box;
+  font-variant-numeric: tabular-nums;
+  inline-size: max(2em, calc(var(--dg-page-digits, 1) * 1ch + 1.25em));
+  padding: 0 0.25em;
   text-align: center;
-  width: 4.5rem;
+}
+
+data-grid .dg-footer .dg-input-page.dg-skin::-webkit-inner-spin-button,
+data-grid .dg-footer .dg-input-page.dg-skin::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
 }
 
 /* The page-size select and page input share the pager button rhythm: a 2em
@@ -1314,18 +1294,18 @@ data-grid .dg-footer .dg-meta {
   white-space: nowrap;
 }
 
-/* Compact: the position stays, first and last go. */
-data-grid .dg-footer.dg-footer-compact {
-  column-gap: var(--dg-space-1);
+/* Compact: in a narrow footer the position stays, first and last go. The
+   footer is a named inline-size container, so this follows the grid width on
+   every grid, independently of the viewport and of any plugin. Its width
+   comes from the frame: the containment never changes the grid's own size. */
+data-grid .dg-footer {
+  container: dg-footer / inline-size;
 }
 
-data-grid .dg-footer.dg-footer-compact .dg-input-page.dg-skin {
-  width: 3em;
-  padding: 0 0.25em;
-}
-
-data-grid .dg-footer.dg-footer-compact .dg-pagination > button:is(.dg-btn-first, .dg-btn-last) {
-  display: none;
+@container dg-footer (max-width: 22rem) {
+  data-grid .dg-footer .dg-pagination > button:is(.dg-btn-first, .dg-btn-last) {
+    display: none;
+  }
 }
 
 /* Progressive pager ("more"): the page navigation hides, the explicit Load
