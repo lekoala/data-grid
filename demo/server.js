@@ -24,8 +24,20 @@ const revenueRows = Array.from({ length: 64 }, (_, i) => ({
     health: i % 13 === 0 ? null : ((i * 17) % 101) / 100,
 }));
 
-// In-memory overrides for the edit action
-const overrides = new Map();
+/**
+ * Mutable demo state, owned by one started server: edits and request counters
+ * never leak from one server (or test file) to the next.
+ * @typedef {Object} DemoState
+ * @property {Map<Number, Record<string, any>>} overrides In-memory overrides for the edit actions
+ * @property {Number} userListRequests /api/users list requests served (lazy-load demo)
+ * @property {Number} ssrListRequests /api/ssr-users list requests: isolated from the editable dataset so
+ * the server-rendered page can assert "no request at mount"
+ */
+
+/** @returns {DemoState} */
+function createState() {
+    return { overrides: new Map(), userListRequests: 0, ssrListRequests: 0 };
+}
 
 const HTML_ESCAPES = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 
@@ -57,11 +69,6 @@ function editForm(record) {
 </form>`;
 }
 
-// Number of /api/users list requests served (for the lazy-load demo)
-let userListRequests = 0;
-// Number of /api/ssr-users list requests: isolated from the editable /api/users
-// dataset so the server-rendered page can assert "no request at mount".
-let ssrListRequests = 0;
 
 /**
  * Decode the bracket-notation query string produced by encodeSearchParams
@@ -119,9 +126,10 @@ function decodeQuery(params) {
  * API handler: /api/users (list + edit), /api/errors (simulated failure).
  * @param {Request} req
  * @param {URL} url
+ * @param {DemoState} state
  * @returns {Promise<Response>}
  */
-export async function handleApi(req, url) {
+export async function handleApi(req, url, state) {
     const headers = {
         "Access-Control-Allow-Origin": "*",
         "Access-Control-Allow-Headers": "*",
@@ -155,15 +163,15 @@ export async function handleApi(req, url) {
     }
 
     if (url.pathname === "/api/users/requests") {
-        return NativeResponse.json({ count: userListRequests }, { headers });
+        return NativeResponse.json({ count: state.userListRequests }, { headers });
     }
 
     if (url.pathname === "/api/ssr-users/requests") {
-        return NativeResponse.json({ count: ssrListRequests }, { headers });
+        return NativeResponse.json({ count: state.ssrListRequests }, { headers });
     }
 
     if (url.pathname === "/api/ssr-users") {
-        ssrListRequests++;
+        state.ssrListRequests++;
         return NativeResponse.json(listRows(rows, ssrQuery(url.searchParams)), { headers });
     }
 
@@ -175,7 +183,7 @@ export async function handleApi(req, url) {
         if (!base) {
             return new NativeResponse("Not found", { status: 404, headers });
         }
-        const record = { ...base, ...overrides.get(id) };
+        const record = { ...base, ...state.overrides.get(id) };
         if (req.method === "POST") {
             const form = await req.formData();
             const patch = {
@@ -198,7 +206,7 @@ export async function handleApi(req, url) {
                 return NativeResponse.json({ errors }, { status: 422, headers });
             }
             const updated = { ...record, ...patch };
-            overrides.set(id, updated);
+            state.overrides.set(id, updated);
             return NativeResponse.json({ success: 1, record: updated }, { headers });
         }
         if (req.method !== "GET") {
@@ -221,14 +229,14 @@ export async function handleApi(req, url) {
         const body = await req.json().catch(() => null);
         const record = body?.data ?? null;
         if (record?.id) {
-            overrides.set(Number(record.id), record);
+            state.overrides.set(Number(record.id), record);
         }
         return NativeResponse.json({ success: 1, record }, { headers });
     }
 
-    userListRequests++; // list request (eager/lazy demo counter)
+    state.userListRequests++; // list request (eager/lazy demo counter)
 
-    const data = rows.map((r) => overrides.get(r.id) ?? r);
+    const data = rows.map((r) => state.overrides.get(r.id) ?? r);
     return NativeResponse.json(listRows(data, decodeQuery(url.searchParams)), { headers });
 }
 
@@ -354,13 +362,14 @@ async function handleStatic(url) {
  * @returns {Server}
  */
 export function start(port = Number(Bun.env.PORT ?? 8002)) {
+    const state = createState();
     return Bun.serve({
         hostname: "localhost",
         port,
         async fetch(req) {
             const url = new URL(req.url);
             if (url.pathname.startsWith("/api/")) {
-                return handleApi(req, url);
+                return handleApi(req, url, state);
             }
             if (url.pathname === "/demo/ssr.html") {
                 return renderSsrPage(url);

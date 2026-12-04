@@ -87,14 +87,16 @@
     </script>
 
     <h2>Server usage</h2>
-    <p>Url should point to an endpoint that returns a json response with a <code>data</code> key that contains an array</p>
-    <p>It should also return a `meta` key with</p>
+    <p>Use <code>src</code> to enable a server-side data source. The endpoint returns a JSON
+      <code>PageResult</code>:</p>
     <ul>
-      <li><code>total</code> the total (unfiltered) number of rows.</li>
-      <li><code>filtered</code> the total value of rows matching the current filter.</li>
+      <li><code>rows</code> the rows of the requested page.</li>
+      <li><code>total</code> the number of rows matching the current search and filters.</li>
+      <li><code>meta</code> optional extra information, such as <code>unfilteredTotal</code>.</li>
     </ul>
-    <p>Server parameters are sent as query string and are <code>page</code>, <code>pageSize</code>, <code>sort</code> and <code>filters</code> (configurable through <code>serializeQuery</code> on <code>FetchDataSource</code> if needed).</p>
-    <p>Use <code>src</code> to enable a server-side data source.</p>
+    <p>The query is sent as query string parameters: <code>page</code>, <code>pageSize</code>, <code>search</code>,
+      <code>sort</code> and <code>filters</code> (configurable through <code>serializeQuery</code> on
+      <code>FetchDataSource</code> if needed). See <code>docs/server-data.md</code> for the full contract.</p>
     <p>To test this locally, run <code>bun demo/server.js</code></p>
 
     <div id="server-demo"></div>
