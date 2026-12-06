@@ -3879,6 +3879,16 @@ class DataGrid extends base_element_default {
         state.composing = false;
       }
     }
+    this.#stopFilterPanel?.();
+    this.#stopFilterPanel = null;
+    if (this.#filterPanel) {
+      this.#cancelTextInputs(this.#filterPanel);
+      closePopover(this.#filterPanel);
+      this.#filterPanel.replaceChildren();
+    }
+    this.#filterAnchor = null;
+    this.#focusFilterPanel = false;
+    this.querySelector(":scope > .dg-topbar .dg-filters-toggle")?.setAttribute("aria-expanded", "false");
     off(this, CORE_EVENTS, this);
     if (this.#frozenFrame !== null) {
       cancelAnimationFrame(this.#frozenFrame);
@@ -5618,15 +5628,20 @@ class ContextMenu extends base_plugin_default {
       const doc = grid.ownerDocument;
       const control = doc.createElement("span");
       control.className = "dg-columns-control";
-      if (this.#ensureMenus() && this.columnsMenu) {
-        const button = doc.createElement("button");
-        button.type = "button";
-        button.className = "dg-columns-toggle";
-        button.setAttribute("popovertarget", this.columnsMenu.id);
+      const columnsMenu = this.#ensureMenus() && this.columnsMenu;
+      control.classList.toggle("dg-no-popover", !columnsMenu);
+      const button = doc.createElement("button");
+      button.type = "button";
+      button.className = "dg-columns-toggle";
+      if (columnsMenu) {
+        button.setAttribute("popovertarget", columnsMenu.id);
         button.setAttribute("aria-expanded", "false");
-        styleControl(grid, button, "action");
-        control.appendChild(button);
+      } else {
+        button.setAttribute("aria-hidden", "true");
+        button.tabIndex = -1;
       }
+      styleControl(grid, button, "action");
+      control.appendChild(button);
       const select = doc.createElement("select");
       select.multiple = true;
       select.className = "dg-columns-select";

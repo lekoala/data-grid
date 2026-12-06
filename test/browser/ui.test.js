@@ -801,6 +801,80 @@ test.skipIf(IS_WINDOWS)(
 );
 
 test.skipIf(IS_WINDOWS)(
+    "removing a grid closes and releases an open Filters panel without flushing typing",
+    async () => {
+        await using v = view();
+        await v.navigate(`${ensureServer()}/${FIXTURE}`);
+        await v.evaluate(`(async () => {
+            const { default: DataGrid, ArrayDataSource } = await import('/dist/data-grid.js');
+            window.filterRemovalGrid = new DataGrid({
+                columns: [{ field: 'name' }],
+                dataSource: new ArrayDataSource([{ id: 1, name: 'Ada' }]),
+                filterable: true,
+                filterDisplay: 'menu',
+                filterDelay: 30,
+            });
+            document.body.appendChild(window.filterRemovalGrid);
+        })()`);
+        await waitFor(v, "window.filterRemovalGrid?.isConnected && window.filterRemovalGrid.rows.length > 0");
+        const grid = "window.filterRemovalGrid";
+        const panel = `${grid}.querySelector('.dg-filter-panel')`;
+
+        await v.evaluate(`${grid}.showFilters('name')`);
+        await waitFor(v, `${panel}.matches(':popover-open')`);
+        await v.evaluate(`(() => {
+            const control = ${panel}.querySelector('[data-name="name"]');
+            control.value = 'Ada';
+            control.dispatchEvent(new Event('input', { bubbles: true }));
+            ${grid}.remove();
+        })()`);
+        await v.evaluate("new Promise((resolve) => setTimeout(resolve, 100))");
+        expect(await read(v, `${panel}.matches(':popover-open')`)).toBe(false);
+        expect(await read(v, `${panel}.childElementCount`)).toBe(0);
+        expect(await read(v, `${grid}.query.filters?.name ?? null`)).toBeNull();
+
+        await v.evaluate(`document.body.appendChild(${grid})`);
+        await waitFor(v, `${grid}.isConnected`);
+        await v.evaluate(`${grid}.showFilters('name')`);
+        await waitFor(v, `${panel}.matches(':popover-open') && ${panel}.querySelector('[data-name="name"]') !== null`);
+    },
+    TIMEOUT,
+);
+
+test.skipIf(IS_WINDOWS || !IS_CHROME_BACKEND)(
+    "the coarse Columns fallback keeps a button-sized target without Popover",
+    async () => {
+        await using v = view();
+        await v.navigate(`${ensureServer()}/${FIXTURE}`);
+        await v.cdp("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
+        await v.evaluate(`(async () => {
+            delete HTMLElement.prototype.popover;
+            const { default: DataGrid, ArrayDataSource } = await import('/dist/data-grid.js');
+            window.coarseFallbackGrid = new DataGrid({
+                columns: [{ field: 'name' }],
+                dataSource: new ArrayDataSource([{ id: 1, name: 'Ada' }]),
+                menu: true,
+            });
+            document.body.appendChild(window.coarseFallbackGrid);
+        })()`);
+        await waitFor(
+            v,
+            `window.coarseFallbackGrid?.isConnected
+            && window.coarseFallbackGrid.querySelector('.dg-columns-control.dg-no-popover') !== null`,
+        );
+        expect(await read(v, "matchMedia('(pointer: coarse)').matches")).toBe(true);
+        const rect = await read(
+            v,
+            `JSON.stringify(window.coarseFallbackGrid.querySelector('.dg-columns-control').getBoundingClientRect())`,
+        );
+        const box = JSON.parse(rect);
+        expect(box.width).toBeGreaterThan(20);
+        expect(box.height).toBeGreaterThan(20);
+    },
+    TIMEOUT,
+);
+
+test.skipIf(IS_WINDOWS)(
     "a host button color rule does not recolor sort headers",
     async () => {
         await using v = view();

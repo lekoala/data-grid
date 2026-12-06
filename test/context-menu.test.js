@@ -86,6 +86,13 @@ test("without Popover the headers stay plain and the right click stays native", 
         const grid = await makeGrid();
         expect(grid.querySelector(".dg-column-menu-toggle")).toBeNull();
         expect(grid.querySelector(".dg-column-menu")).toBeNull();
+        const control = grid.querySelector(".dg-columns-control");
+        expect(control.classList.contains("dg-no-popover")).toBe(true);
+        const presentation = control.querySelector(".dg-columns-toggle");
+        expect(presentation.getAttribute("aria-hidden")).toBe("true");
+        expect(presentation.tabIndex).toBe(-1);
+        expect(presentation.getAttribute("popovertarget")).toBeNull();
+        expect(control.querySelector(".dg-columns-select")).not.toBeNull();
         const event = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
         header(grid, "first_name").dispatchEvent(event);
         expect(event.defaultPrevented).toBe(false);

@@ -181,15 +181,22 @@ class ContextMenu extends BasePlugin {
             const doc = grid.ownerDocument;
             const control = doc.createElement("span");
             control.className = "dg-columns-control";
-            if (this.#ensureMenus() && this.columnsMenu) {
-                const button = doc.createElement("button");
-                button.type = "button";
-                button.className = "dg-columns-toggle";
-                button.setAttribute("popovertarget", this.columnsMenu.id);
+            const columnsMenu = this.#ensureMenus() && this.columnsMenu;
+            control.classList.toggle("dg-no-popover", !columnsMenu);
+            const button = doc.createElement("button");
+            button.type = "button";
+            button.className = "dg-columns-toggle";
+            if (columnsMenu) {
+                button.setAttribute("popovertarget", columnsMenu.id);
                 button.setAttribute("aria-expanded", "false");
-                styleControl(grid, button, "action");
-                control.appendChild(button);
+            } else {
+                // Presentation only: without Popover it sizes the native
+                // fallback on coarse pointers, but is not a control itself.
+                button.setAttribute("aria-hidden", "true");
+                button.tabIndex = -1;
             }
+            styleControl(grid, button, "action");
+            control.appendChild(button);
             const select = doc.createElement("select");
             select.multiple = true;
             select.className = "dg-columns-select";

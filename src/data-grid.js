@@ -3148,6 +3148,19 @@ class DataGrid extends BaseElement {
             }
         }
 
+        // Removing the host closes an open panel without the close toggle that
+        // normally stops its positioning and releases its controls.
+        this.#stopFilterPanel?.();
+        this.#stopFilterPanel = null;
+        if (this.#filterPanel) {
+            this.#cancelTextInputs(this.#filterPanel);
+            closePopover(this.#filterPanel);
+            this.#filterPanel.replaceChildren();
+        }
+        this.#filterAnchor = null;
+        this.#focusFilterPanel = false;
+        this.querySelector(":scope > .dg-topbar .dg-filters-toggle")?.setAttribute("aria-expanded", "false");
+
         off(this, CORE_EVENTS, this);
         if (this.#frozenFrame !== null) {
             cancelAnimationFrame(this.#frozenFrame);

@@ -324,6 +324,25 @@ test("without Popover the menu display keeps the filter row", async () => {
     }
 });
 
+test("removing an open panel releases it without committing pending typing", async () => {
+    const grid = await makeGrid({ filterDisplay: "menu" });
+    grid.showFilters("name");
+    const surface = panel(grid);
+    input(panelControl(grid, "name"), "Ada");
+
+    grid.remove();
+    await wait(0);
+    expect(opened).not.toContain(surface);
+    expect(surface.children).toHaveLength(0);
+    await wait(50);
+    expect(grid.query.filters?.name).toBeUndefined();
+
+    document.body.appendChild(grid);
+    await wait(50);
+    grid.showFilters("name");
+    expect(panelControl(grid, "name")).not.toBeNull();
+});
+
 test("a reconnected grid keeps one Filters button, one panel and one chips row", async () => {
     const grid = await makeGrid({ filterDisplay: "menu", initialQuery: { filters: { name: "a" } } });
     grid.showFilters();

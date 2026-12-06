@@ -1824,11 +1824,15 @@ data-grid .dg-columns-control {
   flex: none;
 }
 
-data-grid .dg-columns-control > .dg-columns-select {
+data-grid .dg-columns-control > .dg-columns-select, data-grid .dg-columns-control.dg-no-popover {
   display: none;
 }
 
 @media (pointer: coarse) {
+  data-grid .dg-columns-control.dg-no-popover {
+    display: inline-flex;
+  }
+
   data-grid .dg-columns-control > .dg-columns-toggle {
     pointer-events: none;
   }

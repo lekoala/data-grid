@@ -231,7 +231,18 @@ data-grid .dg-columns-control > .dg-columns-select {
   display: none;
 }
 
+/* Without Popover there is no fine-pointer list. Keep the zero-sized control
+   hidden there; on a coarse pointer the presentation button below sizes the
+   native fallback select that covers it. */
+data-grid .dg-columns-control.dg-no-popover {
+  display: none;
+}
+
 @media (pointer: coarse) {
+  data-grid .dg-columns-control.dg-no-popover {
+    display: inline-flex;
+  }
+
   data-grid .dg-columns-control > .dg-columns-toggle {
     pointer-events: none;
   }
