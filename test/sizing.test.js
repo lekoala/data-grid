@@ -207,8 +207,10 @@ test("autosize uses the minimum width fallback when a custom header renders no s
     const th = inst.querySelector('thead th[data-column-id="name"]');
     th.removeAttribute("width");
     inst.getPlugin("AutosizeColumn").afterRender("table");
-    expect(Number.isFinite(Number(th.getAttribute("width")))).toBe(true);
-    expect(th.getAttribute("width")).not.toBe("NaN");
+    const width = th.getAttribute("width");
+    expect(width).not.toBeNull();
+    expect(Number.isFinite(Number(width))).toBe(true);
+    expect(width).not.toBe("NaN");
     removeGrid(inst);
 });
 

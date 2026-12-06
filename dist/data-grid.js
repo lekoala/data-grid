@@ -6001,10 +6001,14 @@ class ContextMenu extends base_plugin_default {
         const toggle = invoker;
         toggle.setAttribute("aria-expanded", "false");
         const active = this.grid.ownerDocument.activeElement;
-        const lost = active === null || active === this.grid.ownerDocument.body || surface.contains(active) || surface === this.menu && this.menuFocusInside;
+        const restoredInvoker = active instanceof HTMLElement && active.classList.contains("dg-column-menu-toggle") && active.getAttribute("popovertarget") === surface.id;
+        const lost = active === null || active === this.grid.ownerDocument.body || surface.contains(active) || surface === this.menu && this.menuFocusInside && restoredInvoker;
         if (toggle.isConnected && lost) {
           toggle.focus();
         }
+      }
+      if (surface === this.menu) {
+        this.menuFocusInside = false;
       }
       return;
     }

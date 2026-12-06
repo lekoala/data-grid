@@ -764,6 +764,43 @@ test.skipIf(IS_WINDOWS || !IS_CHROME_BACKEND)(
 );
 
 test.skipIf(IS_WINDOWS)(
+    "another popover keeps the focus it receives while the column menu closes",
+    async () => {
+        await using v = view();
+        await v.navigate(`${ensureServer()}/${FIXTURE}`);
+        await waitFor(v, "window.grid && window.grid.rows.length > 0");
+        const grid = "document.querySelector('#local-grid')";
+        const menu = `${grid}.querySelector('.dg-column-menu')`;
+        const ageToggle = `${grid}.querySelector('th[field="age"] .dg-column-menu-toggle')`;
+
+        await v.evaluate(`${grid}.setAttribute('reorder', '')`);
+        await waitFor(v, `${ageToggle} !== null`);
+        await v.evaluate(`${ageToggle}.focus()`);
+        await v.press("Space");
+        await waitFor(v, `(document.activeElement?.dataset.action ?? '') === 'sortAscending'`);
+
+        // Showing the host popover hides the menu synchronously, while its
+        // toggle event is queued. The input focus lands before that event.
+        await v.evaluate(`(() => {
+            const other = document.createElement('div');
+            other.id = 'host-popover';
+            other.popover = 'auto';
+            const input = document.createElement('input');
+            input.id = 'host-popover-input';
+            other.appendChild(input);
+            document.body.appendChild(other);
+            other.showPopover();
+            input.focus();
+        })()`);
+        await v.evaluate("new Promise((resolve) => setTimeout(resolve, 100))");
+        expect(await read(v, `!${menu}.matches(':popover-open')`)).toBe(true);
+        expect(await read(v, "document.activeElement?.id")).toBe("host-popover-input");
+        await v.evaluate("document.querySelector('#host-popover')?.hidePopover()");
+    },
+    TIMEOUT,
+);
+
+test.skipIf(IS_WINDOWS)(
     "a host button color rule does not recolor sort headers",
     async () => {
         await using v = view();

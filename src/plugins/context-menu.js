@@ -723,16 +723,23 @@ class ContextMenu extends BasePlugin {
                 const toggle = invoker;
                 toggle.setAttribute("aria-expanded", "false");
                 // Repair the focus when it is lost or still inside the closed
-                // surface, never when the user moved it elsewhere.
+                // surface, never when another element received it after the hide.
                 const active = this.grid.ownerDocument.activeElement;
+                const restoredInvoker =
+                    active instanceof HTMLElement &&
+                    active.classList.contains("dg-column-menu-toggle") &&
+                    active.getAttribute("popovertarget") === surface.id;
                 const lost =
                     active === null ||
                     active === this.grid.ownerDocument.body ||
                     surface.contains(active) ||
-                    (surface === this.menu && this.menuFocusInside);
+                    (surface === this.menu && this.menuFocusInside && restoredInvoker);
                 if (toggle.isConnected && lost) {
                     toggle.focus();
                 }
+            }
+            if (surface === this.menu) {
+                this.menuFocusInside = false;
             }
             return;
         }
