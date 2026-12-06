@@ -22,12 +22,7 @@ import {
     parseDeclarativeTable,
     rowsFromTable,
 } from "./declarative-table.js";
-import {
-    formatDateFilterQuery,
-    formatTextFilterQuery,
-    parseDateFilterQuery,
-    parseTextFilterQuery,
-} from "./filter-query.js";
+import { filterControlText, filterDisplayText, parseDateFilterQuery, parseTextFilterQuery } from "./filter-query.js";
 import { DEFAULT_LABELS } from "./labels.js";
 import { normalizeQuery, sameQuery } from "./query-state.js";
 import { readStateBlock } from "./state-block.js";
@@ -394,55 +389,6 @@ let plugins = {};
  * @type {WeakMap<HTMLInputElement, TextInputState>}
  */
 const textInputState = new WeakMap();
-
-/**
- * The text a filter control shows for a query filter: the filter row syntax
- * (operators, partial dates), percents on their visible scale. Also the value
- * of an active filter chip.
- * @param {String} mode The control's resolved filter mode
- * @param {Boolean} percent
- * @param {FilterState} state
- * @returns {String}
- */
-function filterControlText(mode, percent, state) {
-    if (mode === "text") {
-        return formatTextFilterQuery(state);
-    }
-    if (mode === "number") {
-        const number = Number(state.value);
-        const value = percent && Number.isFinite(number) ? number * 100 : state.value;
-        return formatTextFilterQuery({ operator: state.operator, value });
-    }
-    if (mode === "date") {
-        return formatDateFilterQuery(state);
-    }
-    return percent ? String(Number(state.value) * 100) : String(state.value ?? "");
-}
-
-/**
- * Prefix a non-default equality-style operator using the filter row syntax.
- * Textual operators without a compact token stay explicit rather than being
- * silently presented as equality.
- * @param {import("./data-source.js").FilterOperator} operator
- * @param {String} text
- * @returns {String}
- */
-function prefixedFilterOperator(operator, text) {
-    switch (operator) {
-        case "neq":
-            return `!=${text}`;
-        case "lt":
-            return `<${text}`;
-        case "lte":
-            return `<=${text}`;
-        case "gt":
-            return `>${text}`;
-        case "gte":
-            return `>=${text}`;
-        default:
-            return `${operator} ${text}`;
-    }
-}
 
 /**
  * @type {Labels}
@@ -2731,47 +2677,19 @@ class DataGrid extends BaseElement {
             if (!all && column && this.isColumnFilterable(column) && !isColumnHidden(column)) {
                 continue;
             }
+            const type = column ? getColumnFilterType(column) : "text";
             const text = this.formatLabel(this.labels.filterChip, {
                 column: column?.title || field,
-                value: this.#filterValueText(column, /** @type {FilterState} */ (state)),
+                value: filterDisplayText(/** @type {FilterState} */ (state), {
+                    type,
+                    percent: Boolean(column && isPercentColumn(column)),
+                    options: column && type === "select" ? this.getFilterOptions(column) : [],
+                    labels: this.labels,
+                }),
             });
             items.push({ field, text });
         }
         return items;
-    }
-
-    /**
-     * The readable value of a filter: option labels for selects and booleans,
-     * the filter row syntax (operators, partial dates) for the others.
-     * @param {Column|null} column
-     * @param {FilterState} state
-     * @returns {String}
-     */
-    #filterValueText(column, state) {
-        if (state.operator === "empty" || state.operator === "notEmpty") {
-            return state.operator;
-        }
-        if (state.operator === "between" && Array.isArray(state.value)) {
-            return state.value.join("–");
-        }
-        const type = column ? getColumnFilterType(column) : "text";
-        if (type === "boolean" || type === "select") {
-            let text = "";
-            if (type === "boolean") {
-                text = String(state.value) === "true" ? this.labels.booleanTrue : this.labels.booleanFalse;
-            } else {
-                const options = column ? this.getFilterOptions(column) : [];
-                const values = Array.isArray(state.value) ? state.value : [state.value];
-                text = values
-                    .map((value) => `${options.find((option) => `${option.value}` === `${value}`)?.text ?? value}`)
-                    .join(", ");
-            }
-            if (state.operator === "eq" || state.operator === "in") {
-                return text;
-            }
-            return prefixedFilterOperator(state.operator, text);
-        }
-        return filterControlText(type, Boolean(column && isPercentColumn(column)), state);
     }
 
     /** @returns {HTMLDivElement} */

@@ -1114,6 +1114,55 @@ function formatDateFilterQuery(filter) {
       return text;
   }
 }
+function filterControlText(mode, percent, filter) {
+  if (mode === "text") {
+    return formatTextFilterQuery(filter);
+  }
+  if (mode === "number") {
+    const number = Number(filter.value);
+    const value = percent && Number.isFinite(number) ? number * 100 : filter.value;
+    return formatTextFilterQuery({ operator: filter.operator, value });
+  }
+  if (mode === "date") {
+    return formatDateFilterQuery(filter);
+  }
+  return percent ? String(Number(filter.value) * 100) : String(filter.value ?? "");
+}
+function filterDisplayText(filter, { type, percent, options, labels }) {
+  if (filter.operator === "empty" || filter.operator === "notEmpty") {
+    return filter.operator;
+  }
+  if (filter.operator === "between" && Array.isArray(filter.value)) {
+    return filter.value.join("–");
+  }
+  if (type !== "boolean" && type !== "select") {
+    return filterControlText(type, percent, filter);
+  }
+  let text = "";
+  if (type === "boolean") {
+    text = String(filter.value) === "true" ? labels.booleanTrue : labels.booleanFalse;
+  } else {
+    const values = Array.isArray(filter.value) ? filter.value : [filter.value];
+    text = values.map((value) => `${options.find((option) => `${option.value}` === `${value}`)?.text ?? value}`).join(", ");
+  }
+  return filter.operator === "eq" || filter.operator === "in" ? text : prefixedOperator(filter.operator, text);
+}
+function prefixedOperator(operator, text) {
+  switch (operator) {
+    case "neq":
+      return `!=${text}`;
+    case "lt":
+      return `<${text}`;
+    case "lte":
+      return `<=${text}`;
+    case "gt":
+      return `>${text}`;
+    case "gte":
+      return `>=${text}`;
+    default:
+      return `${operator} ${text}`;
+  }
+}
 
 // src/labels.js
 var DEFAULT_LABELS = {
@@ -2240,36 +2289,6 @@ function transformValue(value, transform, ctx) {
 var defaultControlClasses = { button: "", action: "", input: "", select: "", check: "", radio: "" };
 var plugins = {};
 var textInputState = new WeakMap;
-function filterControlText(mode, percent, state) {
-  if (mode === "text") {
-    return formatTextFilterQuery(state);
-  }
-  if (mode === "number") {
-    const number = Number(state.value);
-    const value = percent && Number.isFinite(number) ? number * 100 : state.value;
-    return formatTextFilterQuery({ operator: state.operator, value });
-  }
-  if (mode === "date") {
-    return formatDateFilterQuery(state);
-  }
-  return percent ? String(Number(state.value) * 100) : String(state.value ?? "");
-}
-function prefixedFilterOperator(operator, text) {
-  switch (operator) {
-    case "neq":
-      return `!=${text}`;
-    case "lt":
-      return `<${text}`;
-    case "lte":
-      return `<=${text}`;
-    case "gt":
-      return `>${text}`;
-    case "gte":
-      return `>=${text}`;
-    default:
-      return `${operator} ${text}`;
-  }
-}
 var labels = { ...DEFAULT_LABELS };
 var LABEL_PLACEHOLDER_PATTERN = /\{(\w+)\}/g;
 var CORE_EVENTS = [
@@ -3678,37 +3697,19 @@ class DataGrid extends base_element_default {
       if (!all && column && this.isColumnFilterable(column) && !isColumnHidden(column)) {
         continue;
       }
+      const type = column ? getColumnFilterType(column) : "text";
       const text = this.formatLabel(this.labels.filterChip, {
         column: column?.title || field,
-        value: this.#filterValueText(column, state)
+        value: filterDisplayText(state, {
+          type,
+          percent: Boolean(column && isPercentColumn(column)),
+          options: column && type === "select" ? this.getFilterOptions(column) : [],
+          labels: this.labels
+        })
       });
       items.push({ field, text });
     }
     return items;
-  }
-  #filterValueText(column, state) {
-    if (state.operator === "empty" || state.operator === "notEmpty") {
-      return state.operator;
-    }
-    if (state.operator === "between" && Array.isArray(state.value)) {
-      return state.value.join("–");
-    }
-    const type = column ? getColumnFilterType(column) : "text";
-    if (type === "boolean" || type === "select") {
-      let text = "";
-      if (type === "boolean") {
-        text = String(state.value) === "true" ? this.labels.booleanTrue : this.labels.booleanFalse;
-      } else {
-        const options = column ? this.getFilterOptions(column) : [];
-        const values = Array.isArray(state.value) ? state.value : [state.value];
-        text = values.map((value) => `${options.find((option) => `${option.value}` === `${value}`)?.text ?? value}`).join(", ");
-      }
-      if (state.operator === "eq" || state.operator === "in") {
-        return text;
-      }
-      return prefixedFilterOperator(state.operator, text);
-    }
-    return filterControlText(type, Boolean(column && isPercentColumn(column)), state);
   }
   #ensureFilterPanel() {
     if (this.#filterPanel) {

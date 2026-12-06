@@ -31,4 +31,35 @@ export declare function formatTextFilterQuery(filter: FilterState | undefined): 
  * @returns {string}
  */
 export declare function formatDateFilterQuery(filter: FilterState | undefined): string;
+/**
+ * The text a filter control shows for a query filter: the filter row syntax
+ * (operators, partial dates), percents on their visible scale.
+ * @param {String} mode The control's resolved filter mode
+ * @param {Boolean} percent
+ * @param {FilterState} filter
+ * @returns {String}
+ */
+export declare function filterControlText(mode: string, percent: boolean, filter: FilterState): string;
+/**
+ * The readable value of a filter, as an active filter chip shows it: option
+ * labels for selects and booleans, the filter row syntax for the others.
+ * Non-default operators keep their compact prefix ("!=Active"), so a `neq`
+ * is never presented as an `eq`.
+ * @param {FilterState} filter
+ * @param {Object} context
+ * @param {String} context.type The column's filter type
+ * @param {Boolean} context.percent
+ * @param {Array<import("./data-source.js").FilterOption>} context.options Select options
+ * @param {{ booleanTrue: String, booleanFalse: String }} context.labels
+ * @returns {String}
+ */
+export declare function filterDisplayText(filter: FilterState, { type, percent, options, labels }: {
+    type: string;
+    percent: boolean;
+    options: Array<import("./data-source.js").FilterOption>;
+    labels: {
+        booleanTrue: string;
+        booleanFalse: string;
+    };
+}): string;
 //# sourceMappingURL=filter-query.d.ts.map

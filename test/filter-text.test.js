@@ -1,0 +1,48 @@
+import { expect, test } from "bun:test";
+import { filterControlText, filterDisplayText } from "../src/filter-query.js";
+
+const labels = { booleanTrue: "Yes", booleanFalse: "No" };
+const options = [
+    { value: "active", text: "Active" },
+    { value: "blocked", text: "Blocked" },
+];
+/** @param {Partial<Parameters<typeof filterDisplayText>[1]>} [context] */
+const context = (context = {}) => ({ type: "text", percent: false, options: [], labels, ...context });
+
+test("a control shows the filter in the filter row syntax", () => {
+    expect(filterControlText("text", false, { operator: "contains", value: "Ad" })).toBe("Ad");
+    expect(filterControlText("number", false, { operator: "gte", value: 10 })).toBe(">=10");
+    // Percents are stored as fractions and shown on their visible scale.
+    expect(filterControlText("number", true, { operator: "lt", value: 0.25 })).toBe("<25");
+    expect(filterControlText("select", true, { operator: "eq", value: 0.5 })).toBe("50");
+    expect(filterControlText("select", false, { operator: "eq", value: "active" })).toBe("active");
+});
+
+test("a chip shows option labels, never raw values", () => {
+    expect(filterDisplayText({ operator: "eq", value: "active" }, context({ type: "select", options }))).toBe("Active");
+    expect(
+        filterDisplayText(
+            { operator: "in", value: ["active", "blocked", "gone"] },
+            context({ type: "select", options }),
+        ),
+    ).toBe("Active, Blocked, gone");
+    expect(filterDisplayText({ operator: "eq", value: true }, context({ type: "boolean" }))).toBe("Yes");
+    expect(filterDisplayText({ operator: "eq", value: "false" }, context({ type: "boolean" }))).toBe("No");
+});
+
+test("a chip keeps a non-default operator explicit instead of presenting it as equality", () => {
+    expect(filterDisplayText({ operator: "neq", value: "active" }, context({ type: "select", options }))).toBe(
+        "!=Active",
+    );
+    expect(filterDisplayText({ operator: "gt", value: true }, context({ type: "boolean" }))).toBe(">Yes");
+    expect(filterDisplayText({ operator: "contains", value: "act" }, context({ type: "select", options }))).toBe(
+        "contains act",
+    );
+});
+
+test("a chip shows ranges and emptiness, and the row syntax for the other types", () => {
+    expect(filterDisplayText({ operator: "between", value: [1, 5] }, context({ type: "number" }))).toBe("1–5");
+    expect(filterDisplayText({ operator: "empty", value: null }, context())).toBe("empty");
+    expect(filterDisplayText({ operator: "notEmpty", value: null }, context())).toBe("notEmpty");
+    expect(filterDisplayText({ operator: "gte", value: 0.1 }, context({ type: "number", percent: true }))).toBe(">=10");
+});
