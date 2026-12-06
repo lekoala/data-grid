@@ -2665,6 +2665,8 @@ class DataGrid extends BaseElement {
             }
         }
 
+        /** @type {Array<HTMLElement>} */
+        const ordered = [];
         for (const { field, text } of items) {
             let chip = previous.get(field);
             previous.delete(field);
@@ -2696,7 +2698,13 @@ class DataGrid extends BaseElement {
             const name = this.formatLabel(this.labels.removeFilter, { filter: text });
             remove.setAttribute("aria-label", name);
             remove.title = name;
-            group.appendChild(chip);
+            ordered.push(chip);
+        }
+        for (let index = 0; index < ordered.length; index++) {
+            const chip = ordered[index];
+            if (group.children[index] !== chip) {
+                group.insertBefore(chip, group.children[index] ?? null);
+            }
         }
         for (const chip of previous.values()) {
             chip.remove();
@@ -2718,12 +2726,16 @@ class DataGrid extends BaseElement {
             // Its own row, under the controls and right above the table.
             this.ensureTopbar().appendChild(group);
         }
-        // A removed chip takes its button with it: keep the focus in the
-        // group, on the button now at the same place. Chips that only changed
-        // text keep their elements, so panel anchors and focus survive typing.
-        if (focusInGroup && active instanceof Element && !group.contains(active)) {
-            const next = [...group.querySelectorAll("button")];
-            next[Math.min(Math.max(focused, 0), next.length - 1)]?.focus();
+        // The ordered insertion above leaves correctly placed chips untouched.
+        // A necessary move can still drop focus, so restore it there; when its
+        // chip is removed, keep the focus on the button now at the same place.
+        if (focusInGroup && active instanceof HTMLElement && document.activeElement !== active) {
+            if (group.contains(active)) {
+                active.focus();
+            } else {
+                const next = [...group.querySelectorAll("button")];
+                next[Math.min(Math.max(focused, 0), next.length - 1)]?.focus();
+            }
         }
     }
 

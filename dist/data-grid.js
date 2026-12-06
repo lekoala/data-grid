@@ -3540,6 +3540,7 @@ class DataGrid extends base_element_default {
         child.remove();
       }
     }
+    const ordered = [];
     for (const { field, text } of items) {
       let chip = previous.get(field);
       previous.delete(field);
@@ -3571,7 +3572,13 @@ class DataGrid extends base_element_default {
       const name = this.formatLabel(this.labels.removeFilter, { filter: text });
       remove.setAttribute("aria-label", name);
       remove.title = name;
-      group.appendChild(chip);
+      ordered.push(chip);
+    }
+    for (let index = 0;index < ordered.length; index++) {
+      const chip = ordered[index];
+      if (group.children[index] !== chip) {
+        group.insertBefore(chip, group.children[index] ?? null);
+      }
     }
     for (const chip of previous.values()) {
       chip.remove();
@@ -3591,9 +3598,13 @@ class DataGrid extends base_element_default {
     if (!existing) {
       this.ensureTopbar().appendChild(group);
     }
-    if (focusInGroup && active instanceof Element && !group.contains(active)) {
-      const next = [...group.querySelectorAll("button")];
-      next[Math.min(Math.max(focused, 0), next.length - 1)]?.focus();
+    if (focusInGroup && active instanceof HTMLElement && document.activeElement !== active) {
+      if (group.contains(active)) {
+        active.focus();
+      } else {
+        const next = [...group.querySelectorAll("button")];
+        next[Math.min(Math.max(focused, 0), next.length - 1)]?.focus();
+      }
     }
   }
   #filterChipItems(all) {

@@ -880,6 +880,35 @@ test.skipIf(IS_WINDOWS)(
     TIMEOUT,
 );
 
+test.skipIf(IS_WINDOWS)(
+    "refreshing a focused chip preserves its focus",
+    async () => {
+        await using v = view();
+        await v.navigate(`${ensureServer()}/${FIXTURE}`);
+        await v.evaluate(`(async () => {
+            const { default: DataGrid, ArrayDataSource } = await import('/dist/data-grid.js');
+            window.focusedChipGrid = new DataGrid({
+                columns: [{ field: 'name' }],
+                dataSource: new ArrayDataSource([{ id: 1, name: 'Ada' }]),
+                filterable: true,
+                filterDisplay: 'menu',
+                initialQuery: { filters: { name: 'A' } },
+            });
+            document.body.appendChild(window.focusedChipGrid);
+        })()`);
+        await waitFor(v, "window.focusedChipGrid?.isConnected && window.focusedChipGrid.rows.length > 0");
+        const grid = "window.focusedChipGrid";
+        const chip = `${grid}.querySelector('.dg-filter-chip-label')`;
+
+        await v.evaluate(`${chip}.focus()`);
+        expect(await read(v, `document.activeElement === ${chip}`)).toBe(true);
+        await v.evaluate(`${grid}.setQuery({ filters: { name: 'Ad' } })`);
+        await waitFor(v, `${grid}.query.filters?.name?.value === 'Ad'`);
+        await waitFor(v, `document.activeElement === ${chip}`);
+    },
+    TIMEOUT,
+);
+
 test.skipIf(IS_WINDOWS || !IS_CHROME_BACKEND)(
     "the coarse Columns fallback keeps a button-sized target without Popover",
     async () => {
