@@ -841,6 +841,45 @@ test.skipIf(IS_WINDOWS)(
     TIMEOUT,
 );
 
+test.skipIf(IS_WINDOWS)(
+    "editing a filter opened from its chip keeps the panel open and focused",
+    async () => {
+        await using v = view();
+        await v.navigate(`${ensureServer()}/${FIXTURE}`);
+        await v.evaluate(`(async () => {
+            const { default: DataGrid, ArrayDataSource } = await import('/dist/data-grid.js');
+            window.chipFilterGrid = new DataGrid({
+                id: 'chip-filter-grid',
+                columns: [{ field: 'name' }],
+                dataSource: new ArrayDataSource([{ id: 1, name: 'Ada' }, { id: 2, name: 'Grace' }]),
+                filterable: true,
+                filterDisplay: 'menu',
+                filterDelay: 30,
+                initialQuery: { filters: { name: 'A' } },
+            });
+            document.body.appendChild(window.chipFilterGrid);
+        })()`);
+        await waitFor(v, "window.chipFilterGrid?.isConnected && window.chipFilterGrid.rows.length > 0");
+        const grid = "window.chipFilterGrid";
+        const panel = `${grid}.querySelector('.dg-filter-panel')`;
+        const control = `${panel}.querySelector('[data-name="name"]')`;
+
+        await v.evaluate(`${grid}.querySelector('.dg-filter-chip-label').click()`);
+        await waitFor(v, `${panel}.matches(':popover-open') && ${control} !== null`);
+        await v.evaluate(`(() => { ${control}.focus(); ${control}.setSelectionRange(1, 1); })()`);
+        await v.type("d");
+        await v.evaluate("new Promise((resolve) => setTimeout(resolve, 120))");
+        expect(await read(v, `${panel}.matches(':popover-open')`)).toBe(true);
+        expect(await read(v, `document.activeElement === ${control}`)).toBe(true);
+
+        await v.type("a");
+        await waitFor(v, `${grid}.query.filters?.name?.value === 'Ada'`);
+        expect(await read(v, `${panel}.matches(':popover-open')`)).toBe(true);
+        expect(await read(v, `document.activeElement === ${control}`)).toBe(true);
+    },
+    TIMEOUT,
+);
+
 test.skipIf(IS_WINDOWS || !IS_CHROME_BACKEND)(
     "the coarse Columns fallback keeps a button-sized target without Popover",
     async () => {

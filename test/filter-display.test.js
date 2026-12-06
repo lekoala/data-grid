@@ -145,6 +145,19 @@ test("menu display hides the row and lists every active filter with readable val
     expect(filtersToggle(grid).textContent).toBe("Filters");
 });
 
+test("select and boolean chips keep non-default operators visible", async () => {
+    const grid = await makeGrid({
+        filterDisplay: "menu",
+        initialQuery: {
+            filters: {
+                status: { operator: "neq", value: "active" },
+                paid: { operator: "neq", value: true },
+            },
+        },
+    });
+    expect(chips(grid)).toEqual(["Status: !=Active", "Paid: !=Yes"]);
+});
+
 test("the Filters button fills the panel from the query, before its native opening", async () => {
     const grid = await makeGrid({
         filterDisplay: "menu",

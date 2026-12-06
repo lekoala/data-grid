@@ -518,6 +518,28 @@ test("text eq query matches accents end to end", async () => {
     document.body.removeChild(inst);
 });
 
+test("editing another native filter preserves a programmatic select operator", async () => {
+    const inst = await makeReadyGrid(
+        {
+            columns: [{ field: "name" }, { field: "status", filterType: "select" }],
+            filterable: true,
+            filterDelay: 20,
+            initialQuery: { filters: { status: { operator: "neq", value: "active" } } },
+        },
+        [
+            { name: "Ada", status: "active" },
+            { name: "Grace", status: "blocked" },
+        ],
+    );
+
+    typeFilter(inst, "name", "ada");
+    await sleep(80);
+
+    expect(inst.query.filters.status).toEqual({ operator: "neq", value: "active" });
+    expect(inst.query.filters.name).toEqual({ operator: "contains", value: "ada" });
+    document.body.removeChild(inst);
+});
+
 test("text query filters are reflected back into text inputs", async () => {
     const inst = await makeReadyGrid(
         {

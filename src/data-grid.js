@@ -420,6 +420,31 @@ function filterControlText(mode, percent, state) {
 }
 
 /**
+ * Prefix a non-default equality-style operator using the filter row syntax.
+ * Textual operators without a compact token stay explicit rather than being
+ * silently presented as equality.
+ * @param {import("./data-source.js").FilterOperator} operator
+ * @param {String} text
+ * @returns {String}
+ */
+function prefixedFilterOperator(operator, text) {
+    switch (operator) {
+        case "neq":
+            return `!=${text}`;
+        case "lt":
+            return `<${text}`;
+        case "lte":
+            return `<=${text}`;
+        case "gt":
+            return `>${text}`;
+        case "gte":
+            return `>=${text}`;
+        default:
+            return `${operator} ${text}`;
+    }
+}
+
+/**
  * @type {Labels}
  */
 let labels = { ...DEFAULT_LABELS };
@@ -2607,13 +2632,15 @@ class DataGrid extends BaseElement {
         }
         this.#chipsSignature = signature;
         const group = existing ?? document.createElement("div");
+        const active = document.activeElement;
         const buttons = [...group.querySelectorAll("button")];
-        const focused = buttons.indexOf(/** @type {HTMLButtonElement} */ (document.activeElement));
+        const focused = buttons.indexOf(/** @type {HTMLButtonElement} */ (active));
+        const focusInGroup = active instanceof Element && group.contains(active);
         if (!items.length) {
             group.remove();
             // The last chip went with the focus: hand it to the Filters
             // button, or the search.
-            if (focused !== -1) {
+            if (focusInGroup) {
                 /** @type {HTMLElement|null} */ (
                     this.querySelector(":scope > .dg-topbar .dg-filters-toggle") ?? this.searchInput
                 )?.focus();
@@ -2623,46 +2650,80 @@ class DataGrid extends BaseElement {
         group.className = "dg-filter-chips";
         group.setAttribute("role", "group");
         group.setAttribute("aria-label", this.labels.activeFilters);
-        /** @type {HTMLElement[]} */
-        const chips = [];
+
+        /** @type {Map<String, HTMLElement>} */
+        const previous = new Map();
+        for (const child of [...group.children]) {
+            if (!(child instanceof HTMLElement) || !child.classList.contains("dg-filter-chip")) {
+                continue;
+            }
+            const field = child.dataset.field;
+            if (field) {
+                previous.set(field, child);
+            } else {
+                child.remove();
+            }
+        }
+
         for (const { field, text } of items) {
-            const chip = document.createElement("span");
-            chip.className = "dg-filter-chip";
-            const label = document.createElement(editable ? "button" : "span");
-            label.className = "dg-filter-chip-label";
+            let chip = previous.get(field);
+            previous.delete(field);
+            const labelTag = editable ? "button" : "span";
+            if (chip?.querySelector(".dg-filter-chip-label")?.tagName.toLowerCase() !== labelTag) {
+                chip?.remove();
+                chip = undefined;
+            }
+            if (!chip) {
+                chip = document.createElement("span");
+                chip.className = "dg-filter-chip";
+                chip.dataset.field = field;
+                const label = document.createElement(labelTag);
+                label.className = "dg-filter-chip-label";
+                const remove = document.createElement("button");
+                remove.type = "button";
+                remove.className = "dg-filter-chip-remove";
+                chip.append(label, remove);
+            }
+            const label = /** @type {HTMLElement} */ (chip.querySelector(".dg-filter-chip-label"));
             if (label instanceof HTMLButtonElement) {
                 label.type = "button";
                 label.dataset.name = field;
                 label.setAttribute("aria-haspopup", "dialog");
             }
             label.textContent = text;
-            const remove = document.createElement("button");
-            remove.type = "button";
-            remove.className = "dg-filter-chip-remove";
+            const remove = /** @type {HTMLButtonElement} */ (chip.querySelector(".dg-filter-chip-remove"));
             remove.dataset.name = field;
             const name = this.formatLabel(this.labels.removeFilter, { filter: text });
             remove.setAttribute("aria-label", name);
             remove.title = name;
-            chip.append(label, remove);
-            chips.push(chip);
+            group.appendChild(chip);
         }
+        for (const chip of previous.values()) {
+            chip.remove();
+        }
+
+        let clear = /** @type {HTMLButtonElement|null} */ (group.querySelector(":scope > .dg-filters-clear"));
         if (items.length > 1) {
-            const clear = document.createElement("button");
-            clear.type = "button";
-            clear.className = "dg-filters-clear";
+            if (!clear) {
+                clear = document.createElement("button");
+                clear.type = "button";
+                clear.className = "dg-filters-clear";
+            }
             clear.textContent = this.labels.clearFilters;
-            chips.push(clear);
+            group.appendChild(clear);
+        } else {
+            clear?.remove();
         }
-        group.replaceChildren(...chips);
         if (!existing) {
             // Its own row, under the controls and right above the table.
             this.ensureTopbar().appendChild(group);
         }
         // A removed chip takes its button with it: keep the focus in the
-        // group, on the button now at the same place.
-        if (focused !== -1) {
+        // group, on the button now at the same place. Chips that only changed
+        // text keep their elements, so panel anchors and focus survive typing.
+        if (focusInGroup && active instanceof Element && !group.contains(active)) {
             const next = [...group.querySelectorAll("button")];
-            next[Math.min(focused, next.length - 1)]?.focus();
+            next[Math.min(Math.max(focused, 0), next.length - 1)]?.focus();
         }
     }
 
@@ -2697,16 +2758,28 @@ class DataGrid extends BaseElement {
      * @returns {String}
      */
     #filterValueText(column, state) {
-        const type = column ? getColumnFilterType(column) : "text";
-        if (type === "boolean") {
-            return String(state.value) === "true" ? this.labels.booleanTrue : this.labels.booleanFalse;
+        if (state.operator === "empty" || state.operator === "notEmpty") {
+            return state.operator;
         }
-        if (column && type === "select") {
-            const options = this.getFilterOptions(column);
-            const values = Array.isArray(state.value) ? state.value : [state.value];
-            return values
-                .map((value) => `${options.find((option) => `${option.value}` === `${value}`)?.text ?? value}`)
-                .join(", ");
+        if (state.operator === "between" && Array.isArray(state.value)) {
+            return state.value.join("–");
+        }
+        const type = column ? getColumnFilterType(column) : "text";
+        if (type === "boolean" || type === "select") {
+            let text = "";
+            if (type === "boolean") {
+                text = String(state.value) === "true" ? this.labels.booleanTrue : this.labels.booleanFalse;
+            } else {
+                const options = column ? this.getFilterOptions(column) : [];
+                const values = Array.isArray(state.value) ? state.value : [state.value];
+                text = values
+                    .map((value) => `${options.find((option) => `${option.value}` === `${value}`)?.text ?? value}`)
+                    .join(", ");
+            }
+            if (state.operator === "eq" || state.operator === "in") {
+                return text;
+            }
+            return prefixedFilterOperator(state.operator, text);
         }
         return filterControlText(type, Boolean(column && isPercentColumn(column)), state);
     }
@@ -3391,14 +3464,14 @@ class DataGrid extends BaseElement {
         // Select column filters apply on change; text filters run through input.
         const filter = /** @type {HTMLSelectElement|null} */ (target.closest(this.#filterSelector));
         if (filter && this.ownsControl(filter) && /select/i.test(filter.tagName)) {
-            return this.filterData();
+            return this.#commitFilterControl(filter);
         }
 
         // Multi-select checkboxes apply on change like selects do
         const multi = target.closest(".dg-multiselect");
         if (multi && this.ownsControl(multi)) {
             updateMultiSelectSummary(/** @type {HTMLElement} */ (multi));
-            return this.filterData();
+            return this.#commitFilterControl(/** @type {HTMLDivElement} */ (multi));
         }
     }
 
@@ -3461,7 +3534,7 @@ class DataGrid extends BaseElement {
             if (this.ownsControl(filter) && state && input.value && !filter?.closest(".dg-filter-panel")) {
                 input.value = "";
                 state.apply.cancel();
-                return this.filterData();
+                return this.#commitFilterControl(/** @type {HTMLInputElement} */ (filter));
             }
         }
     }
@@ -4451,6 +4524,29 @@ class DataGrid extends BaseElement {
     }
 
     /**
+     * Commit one grid-owned filter control without rereading the others. Unlike
+     * the filterData() compatibility path, this preserves programmatic states
+     * that a control cannot represent faithfully (for example `neq` on a
+     * select) while the user edits another column.
+     * @param {HTMLInputElement|HTMLSelectElement|HTMLDivElement} input
+     * @returns {Promise<void>|undefined}
+     */
+    #commitFilterControl(input) {
+        const name = input.dataset.name;
+        if (!name || !input.classList.contains("dg-filter-control")) {
+            return this.filterData();
+        }
+        const filter = this.#readFilterControl(input);
+        const filters = { ...(this.#query.filters ?? {}) };
+        if (filter) {
+            filters[name] = filter;
+        } else {
+            delete filters[name];
+        }
+        return this.setQuery({ filters });
+    }
+
+    /**
      * Translate one filter control into canonical query state.
      * @param {HTMLInputElement|HTMLSelectElement|HTMLDivElement} input
      * @returns {FilterState|undefined}
@@ -4827,8 +4923,8 @@ class DataGrid extends BaseElement {
         const tr = document.createElement("tr");
         tr.setAttribute("class", "dg-head-filters");
         // The Filters panel presents the same controls on demand: the row
-        // stays in the DOM (hidden) so filterData() keeps one control per
-        // filterable column whatever the presentation.
+        // stays in the DOM (hidden) so changing the presentation back to a row
+        // does not need a different control contract.
         if (!this.options.filterable || this.hasFilterPanel()) {
             tr.setAttribute("hidden", "");
         }
@@ -4899,7 +4995,7 @@ class DataGrid extends BaseElement {
             const input = /** @type {HTMLInputElement} */ (el);
             textInputState.set(input, {
                 composing: false,
-                apply: debounce(() => this.filterData(), this.options.filterDelay),
+                apply: debounce(() => this.#commitFilterControl(input), this.options.filterDelay),
             });
         }
     }

@@ -2178,6 +2178,22 @@ function filterControlText(mode, percent, state) {
   }
   return percent ? String(Number(state.value) * 100) : String(state.value ?? "");
 }
+function prefixedFilterOperator(operator, text) {
+  switch (operator) {
+    case "neq":
+      return `!=${text}`;
+    case "lt":
+      return `<${text}`;
+    case "lte":
+      return `<=${text}`;
+    case "gt":
+      return `>${text}`;
+    case "gte":
+      return `>=${text}`;
+    default:
+      return `${operator} ${text}`;
+  }
+}
 var labels = { ...DEFAULT_LABELS };
 var LABEL_PLACEHOLDER_PATTERN = /\{(\w+)\}/g;
 var CORE_EVENTS = [
@@ -3498,11 +3514,13 @@ class DataGrid extends base_element_default {
     }
     this.#chipsSignature = signature;
     const group = existing ?? document.createElement("div");
+    const active = document.activeElement;
     const buttons = [...group.querySelectorAll("button")];
-    const focused = buttons.indexOf(document.activeElement);
+    const focused = buttons.indexOf(active);
+    const focusInGroup = active instanceof Element && group.contains(active);
     if (!items.length) {
       group.remove();
-      if (focused !== -1) {
+      if (focusInGroup) {
         (this.querySelector(":scope > .dg-topbar .dg-filters-toggle") ?? this.searchInput)?.focus();
       }
       return;
@@ -3510,42 +3528,72 @@ class DataGrid extends base_element_default {
     group.className = "dg-filter-chips";
     group.setAttribute("role", "group");
     group.setAttribute("aria-label", this.labels.activeFilters);
-    const chips = [];
+    const previous = new Map;
+    for (const child of [...group.children]) {
+      if (!(child instanceof HTMLElement) || !child.classList.contains("dg-filter-chip")) {
+        continue;
+      }
+      const field = child.dataset.field;
+      if (field) {
+        previous.set(field, child);
+      } else {
+        child.remove();
+      }
+    }
     for (const { field, text } of items) {
-      const chip = document.createElement("span");
-      chip.className = "dg-filter-chip";
-      const label = document.createElement(editable ? "button" : "span");
-      label.className = "dg-filter-chip-label";
+      let chip = previous.get(field);
+      previous.delete(field);
+      const labelTag = editable ? "button" : "span";
+      if (chip?.querySelector(".dg-filter-chip-label")?.tagName.toLowerCase() !== labelTag) {
+        chip?.remove();
+        chip = undefined;
+      }
+      if (!chip) {
+        chip = document.createElement("span");
+        chip.className = "dg-filter-chip";
+        chip.dataset.field = field;
+        const label = document.createElement(labelTag);
+        label.className = "dg-filter-chip-label";
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.className = "dg-filter-chip-remove";
+        chip.append(label, remove);
+      }
+      const label = chip.querySelector(".dg-filter-chip-label");
       if (label instanceof HTMLButtonElement) {
         label.type = "button";
         label.dataset.name = field;
         label.setAttribute("aria-haspopup", "dialog");
       }
       label.textContent = text;
-      const remove = document.createElement("button");
-      remove.type = "button";
-      remove.className = "dg-filter-chip-remove";
+      const remove = chip.querySelector(".dg-filter-chip-remove");
       remove.dataset.name = field;
       const name = this.formatLabel(this.labels.removeFilter, { filter: text });
       remove.setAttribute("aria-label", name);
       remove.title = name;
-      chip.append(label, remove);
-      chips.push(chip);
+      group.appendChild(chip);
     }
+    for (const chip of previous.values()) {
+      chip.remove();
+    }
+    let clear = group.querySelector(":scope > .dg-filters-clear");
     if (items.length > 1) {
-      const clear = document.createElement("button");
-      clear.type = "button";
-      clear.className = "dg-filters-clear";
+      if (!clear) {
+        clear = document.createElement("button");
+        clear.type = "button";
+        clear.className = "dg-filters-clear";
+      }
       clear.textContent = this.labels.clearFilters;
-      chips.push(clear);
+      group.appendChild(clear);
+    } else {
+      clear?.remove();
     }
-    group.replaceChildren(...chips);
     if (!existing) {
       this.ensureTopbar().appendChild(group);
     }
-    if (focused !== -1) {
+    if (focusInGroup && active instanceof Element && !group.contains(active)) {
       const next = [...group.querySelectorAll("button")];
-      next[Math.min(focused, next.length - 1)]?.focus();
+      next[Math.min(Math.max(focused, 0), next.length - 1)]?.focus();
     }
   }
   #filterChipItems(all) {
@@ -3567,14 +3615,26 @@ class DataGrid extends base_element_default {
     return items;
   }
   #filterValueText(column, state) {
-    const type = column ? getColumnFilterType(column) : "text";
-    if (type === "boolean") {
-      return String(state.value) === "true" ? this.labels.booleanTrue : this.labels.booleanFalse;
+    if (state.operator === "empty" || state.operator === "notEmpty") {
+      return state.operator;
     }
-    if (column && type === "select") {
-      const options = this.getFilterOptions(column);
-      const values = Array.isArray(state.value) ? state.value : [state.value];
-      return values.map((value) => `${options.find((option) => `${option.value}` === `${value}`)?.text ?? value}`).join(", ");
+    if (state.operator === "between" && Array.isArray(state.value)) {
+      return state.value.join("–");
+    }
+    const type = column ? getColumnFilterType(column) : "text";
+    if (type === "boolean" || type === "select") {
+      let text = "";
+      if (type === "boolean") {
+        text = String(state.value) === "true" ? this.labels.booleanTrue : this.labels.booleanFalse;
+      } else {
+        const options = column ? this.getFilterOptions(column) : [];
+        const values = Array.isArray(state.value) ? state.value : [state.value];
+        text = values.map((value) => `${options.find((option) => `${option.value}` === `${value}`)?.text ?? value}`).join(", ");
+      }
+      if (state.operator === "eq" || state.operator === "in") {
+        return text;
+      }
+      return prefixedFilterOperator(state.operator, text);
     }
     return filterControlText(type, Boolean(column && isPercentColumn(column)), state);
   }
@@ -4037,12 +4097,12 @@ class DataGrid extends base_element_default {
     }
     const filter = target.closest(this.#filterSelector);
     if (filter && this.ownsControl(filter) && /select/i.test(filter.tagName)) {
-      return this.filterData();
+      return this.#commitFilterControl(filter);
     }
     const multi = target.closest(".dg-multiselect");
     if (multi && this.ownsControl(multi)) {
       updateMultiSelectSummary(multi);
-      return this.filterData();
+      return this.#commitFilterControl(multi);
     }
   }
   #handleInput(target) {
@@ -4089,7 +4149,7 @@ class DataGrid extends base_element_default {
       if (this.ownsControl(filter) && state && input.value && !filter?.closest(".dg-filter-panel")) {
         input.value = "";
         state.apply.cancel();
-        return this.filterData();
+        return this.#commitFilterControl(filter);
       }
     }
   }
@@ -4654,6 +4714,20 @@ class DataGrid extends base_element_default {
     }
     return this.setQuery({ filters });
   }
+  #commitFilterControl(input) {
+    const name = input.dataset.name;
+    if (!name || !input.classList.contains("dg-filter-control")) {
+      return this.filterData();
+    }
+    const filter = this.#readFilterControl(input);
+    const filters = { ...this.#query.filters ?? {} };
+    if (filter) {
+      filters[name] = filter;
+    } else {
+      delete filters[name];
+    }
+    return this.setQuery({ filters });
+  }
   #readFilterControl(input) {
     if (input.dataset.filterMode === "multi") {
       const values = readMultiSelect(input);
@@ -4956,7 +5030,7 @@ class DataGrid extends base_element_default {
       const input = el;
       textInputState.set(input, {
         composing: false,
-        apply: debounce(() => this.filterData(), this.options.filterDelay)
+        apply: debounce(() => this.#commitFilterControl(input), this.options.filterDelay)
       });
     }
   }

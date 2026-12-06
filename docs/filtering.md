@@ -277,9 +277,11 @@ With `"menu"`:
   for that column only. It is an action the header offers nothing else for, so it
   brings the header menu button;
 - the active filters show as chips on a row of their own under the topbar
-  controls: "Status: Active", with option labels rather than raw values. A click
-  on a chip opens its field; its × removes the filter; "Clear filters" removes
-  them all.
+  controls: "Status: Active", with option labels rather than raw values.
+  Non-default structured operators keep their compact query prefix ("Status:
+  !=Active"), so a programmatic `neq` is not presented as an `eq`. A click on a
+  chip opens its field; its × removes the filter; "Clear filters" removes them
+  all.
 
 The panel fields are the filter row controls: same filter types, query syntax,
 debounce, select options and multiple select. They are built from `grid.query`
@@ -319,7 +321,9 @@ Clearing works precisely:
 ## API
 
 - `clearFilters()` - clears the filter inputs and resets the filters.
-- `filterData()` - collects the current filter inputs into the query and reloads.
+- `filterData()` - collects the current filter inputs into the query and reloads. Built-in controls instead
+  commit their own field precisely, so editing one filter preserves structured operators set programmatically on
+  the others; keep `filterData()` for custom filter controls and compatibility.
 - `showFilters(field?, anchor?)` - opens the Filters panel (`filterDisplay: "menu"`) for one column or all;
   returns `false` when there is no panel.
 - `setSearch(value)` / `clearSearch()` - set / clear the global search.
