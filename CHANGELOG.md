@@ -27,7 +27,8 @@ not documented.
     left or right (`reorder`), fit it to its content (`resizable`), hide it. Moving and fitting are the keyboard and
     touch alternatives to the header drags. A header keeps one interaction: it sorts on click, unless the column has
     such an action, which nothing else in the grid offers; then the header itself opens the menu, marked with a
-    caret, and sorting moves into the menu. No second header button, nothing revealed on hover;
+    caret, and sorting moves into the menu. No second header button, nothing revealed on hover. A header rendered by
+    `renderHeaderCell` or holding its own control keeps its content; its menu opens on right click;
   - visibility moves to a Columns icon button in the topbar, named by its tooltip, opening a checkbox list (it needs
     Popover). Columns folded by `responsive` are marked "(in details)".
 

@@ -152,6 +152,54 @@ test("a header that does not sort wraps its title in the menu button, its resize
     expect(button.querySelector(".dg-resizer")).toBeNull();
 });
 
+test("a header the application renders or fills with a control is never restructured", async () => {
+    const grid = await makeGrid({
+        reorder: true,
+        columns: [
+            {
+                field: "first_name",
+                title: "First",
+                renderHeaderCell(th) {
+                    const link = document.createElement("a");
+                    link.href = "#first";
+                    link.textContent = "First";
+                    th.appendChild(link);
+                },
+            },
+            { field: "last_name", title: "Last" },
+        ],
+    });
+    const custom = header(grid, "first_name");
+    expect(custom.querySelector(".dg-column-menu-toggle")).toBeNull();
+    expect(custom.querySelector(":scope > a[href]")).not.toBeNull();
+    expect(custom.classList.contains("dg-has-menu")).toBe(false);
+    // The menu stays one right click away.
+    expect(openMenu(grid, "first_name")).toContain("moveColumnRight");
+    expect(toggle(grid, "last_name")).not.toBeNull();
+});
+
+test("a declarative title holding a link keeps it out of a header button", async () => {
+    DataGrid.unregisterPlugins();
+    DataGrid.registerPlugins({ ContextMenu });
+    const grid = new DataGrid({ menu: true, reorder: true, sortable: false });
+    grid.innerHTML = `<table><thead><tr>
+        <th data-field="doc"><a href="#doc">Doc</a></th>
+        <th data-field="status"><span class="status-label">Status</span></th>
+    </tr></thead><tbody><tr><td>a</td><td>b</td></tr></tbody></table>`;
+    grids.push(grid);
+    document.body.appendChild(grid);
+    await new Promise((resolve) => {
+        grid.addEventListener("connected", resolve, { once: true });
+        setTimeout(resolve, 2000);
+    });
+    const doc = grid.querySelector('th[data-column-id="doc"]');
+    expect(doc.querySelector("button")).toBeNull();
+    expect(doc.querySelector("a[href]")).not.toBeNull();
+    // A plain declarative title is wrapped, its markup kept.
+    const status = grid.querySelector('th[data-column-id="status"] > .dg-column-menu-toggle');
+    expect(status.querySelector(".dg-sort-label > .status-label")).not.toBeNull();
+});
+
 test("move and fit replace the header drags, from the menu", async () => {
     const grid = await makeGrid({ reorder: true, resizable: true });
     const order = () => [...grid.headerRow.children].map((th) => th.getAttribute("field"));

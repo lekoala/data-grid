@@ -2016,7 +2016,7 @@ function closePopover(surface) {
 }
 
 // src/utils/positionPopover.js
-var CONFIGS = new WeakMap;
+var GRIDS = new WeakMap;
 var PENDING = new WeakMap;
 var OPEN = new WeakMap;
 var FOCUSABLE = 'button:not(:disabled), input:not(:disabled), select:not(:disabled), a[href]:not([aria-disabled="true"])';
@@ -2036,16 +2036,33 @@ function isOpen(panel) {
     return false;
   }
 }
+function owns(grid, element) {
+  for (let node = element.parentElement;node; node = node.parentElement) {
+    if (GRIDS.has(node)) {
+      return node === grid;
+    }
+  }
+  return false;
+}
+function releasePopovers(grid) {
+  const state = GRIDS.get(grid);
+  for (const panel of state?.open ?? []) {
+    OPEN.get(panel)?.stop?.();
+    OPEN.delete(panel);
+    PENDING.delete(panel);
+  }
+  state?.open.clear();
+}
 function attachPopoverPositioning(grid, options) {
-  let configs = CONFIGS.get(grid);
-  if (!configs) {
-    const created = new Map;
-    configs = created;
-    CONFIGS.set(grid, created);
+  let state = GRIDS.get(grid);
+  if (!state) {
+    const created = { configs: new Map, open: new Set };
+    state = created;
+    GRIDS.set(grid, created);
     grid.addEventListener("click", (event) => {
       const trigger = event.target instanceof Element ? event.target.closest("[popovertarget]") : null;
       const panel = trigger && grid.ownerDocument.getElementById(trigger.getAttribute("popovertarget") ?? "");
-      if (panel) {
+      if (trigger && panel && owns(grid, trigger)) {
         PENDING.set(panel, {
           anchor: trigger,
           focus: event.detail === 0
@@ -2054,10 +2071,10 @@ function attachPopoverPositioning(grid, options) {
     });
     grid.addEventListener("toggle", (event) => {
       const panel = event.target;
-      if (!(panel instanceof HTMLElement)) {
+      if (!(panel instanceof HTMLElement) || !owns(grid, panel)) {
         return;
       }
-      for (const [selector, config] of created) {
+      for (const [selector, config] of created.configs) {
         if (panel.matches(selector)) {
           onToggle(grid, panel, event, config);
           return;
@@ -2065,7 +2082,7 @@ function attachPopoverPositioning(grid, options) {
       }
     }, true);
   }
-  configs.set(options.selector, options);
+  state.configs.set(options.selector, options);
 }
 function onToggle(grid, panel, event, config) {
   if (event.newState === "open") {
@@ -2075,6 +2092,7 @@ function onToggle(grid, panel, event, config) {
   PENDING.delete(panel);
   const previous = OPEN.get(panel);
   OPEN.delete(panel);
+  GRIDS.get(grid)?.open.delete(panel);
   previous?.stop?.();
   if (previous?.anchor instanceof HTMLElement) {
     release(panel, previous.anchor);
@@ -2085,6 +2103,7 @@ function open(grid, panel, config) {
   PENDING.delete(panel);
   const previous = OPEN.get(panel);
   OPEN.delete(panel);
+  GRIDS.get(grid)?.open.delete(panel);
   previous?.stop?.();
   if (!panel.isConnected) {
     return;
@@ -2122,6 +2141,7 @@ function open(grid, panel, config) {
     });
   }
   OPEN.set(panel, { anchor, stop, grid, config });
+  GRIDS.get(grid)?.open.add(panel);
   if (opening.focus) {
     panel.querySelector(FOCUSABLE)?.focus();
   }
@@ -3781,7 +3801,7 @@ class DataGrid extends base_element_default {
       const { [field]: _removed, ...filters } = this.#query.filters ?? {};
       this.setQuery({ filters });
     } else {
-      this.setQuery({ filters: {} });
+      this.clearFilters();
     }
     return true;
   }
@@ -3972,6 +3992,7 @@ class DataGrid extends base_element_default {
         state.composing = false;
       }
     }
+    releasePopovers(this);
     if (this.#filterPanel) {
       this.#cancelTextInputs(this.#filterPanel);
       closePopover(this.#filterPanel);
@@ -5619,6 +5640,8 @@ function moveColumn(grid, columnId, targetId) {
 }
 
 // src/plugins/context-menu.js
+var INTERACTIVE = "a[href], button, input, select, textarea, [tabindex], [contenteditable]";
+
 class ContextMenu extends base_plugin_default {
   constructor(grid) {
     super(grid);
@@ -5699,18 +5722,28 @@ class ContextMenu extends base_plugin_default {
       if (!column || !this.#exclusiveActions(column, th).length || th.querySelector(":scope > .dg-column-menu-toggle")) {
         continue;
       }
-      const toggle = this.#headerButton(th);
+      const toggle = this.#headerButton(th, column);
+      if (!toggle) {
+        continue;
+      }
       toggle.setAttribute("popovertarget", menu.id);
       toggle.setAttribute("aria-expanded", "false");
       this.#labelToggle(toggle, column);
       th.classList.add("dg-has-menu");
     }
   }
-  #headerButton(th) {
+  #headerButton(th, column) {
+    if (column.renderHeaderCell) {
+      return null;
+    }
     const sort = th.querySelector(":scope > .dg-sort");
     if (sort) {
       sort.classList.replace("dg-sort", "dg-column-menu-toggle");
       return sort;
+    }
+    const title = [...th.childNodes].filter((node) => !(node instanceof Element && [...node.classList].some((name) => name.startsWith("dg-"))));
+    if (title.some((node) => node instanceof Element && (node.matches(INTERACTIVE) || node.querySelector(INTERACTIVE)))) {
+      return null;
     }
     const doc = this.grid.ownerDocument;
     const button = doc.createElement("button");
@@ -5718,11 +5751,7 @@ class ContextMenu extends base_plugin_default {
     button.className = "dg-column-menu-toggle";
     const label = doc.createElement("span");
     label.className = "dg-sort-label";
-    for (const node of [...th.childNodes]) {
-      if (!(node instanceof Element && [...node.classList].some((name) => name.startsWith("dg-")))) {
-        label.appendChild(node);
-      }
-    }
+    label.append(...title);
     button.appendChild(label);
     th.prepend(button);
     return button;

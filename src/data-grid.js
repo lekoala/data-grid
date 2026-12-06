@@ -46,7 +46,7 @@ import {
     updateMultiSelectSummary,
 } from "./utils/multiSelectFilter.js";
 import { closePopover, supportsPopover } from "./utils/popover.js";
-import { anchorPopover, attachPopoverPositioning } from "./utils/positionPopover.js";
+import { anchorPopover, attachPopoverPositioning, releasePopovers } from "./utils/positionPopover.js";
 import randstr from "./utils/randstr.js";
 import { createSpanningRow } from "./utils/spanningRow.js";
 import { markGeneratedId } from "./utils/stableElementId.js";
@@ -2796,7 +2796,8 @@ class DataGrid extends BaseElement {
             const { [field]: _removed, ...filters } = this.#query.filters ?? {};
             this.setQuery({ filters });
         } else {
-            this.setQuery({ filters: {} });
+            // The same guarantees as the API: pending typing never restores a filter.
+            this.clearFilters();
         }
         return true;
     }
@@ -3077,8 +3078,9 @@ class DataGrid extends BaseElement {
             }
         }
 
-        // Removing the host closes an open panel without the close toggle that
-        // normally releases its controls.
+        // Removing the host closes its open panels without the close toggle
+        // that normally stops their positioning and releases their controls.
+        releasePopovers(this);
         if (this.#filterPanel) {
             this.#cancelTextInputs(this.#filterPanel);
             closePopover(this.#filterPanel);

@@ -1,6 +1,5 @@
 import BasePlugin from "../core/base-plugin.js";
 export type Labels = import("../data-grid.js").Labels;
-/** @typedef {import("../data-grid.js").Labels} Labels */
 /**
  * Column menus and the Columns control, two separate concerns:
  *

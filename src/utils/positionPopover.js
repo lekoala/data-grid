@@ -21,9 +21,12 @@ import { closePopover } from "./popover.js";
  *   it carries one, follows the panel.
  *
  * One delegated capture-phase `toggle` listener per grid covers panels
- * rebuilt by rerenders: the popover `toggle` event does not bubble. Anchors are
- * held per panel only until it closes, so a rerender never leaves the grid
- * holding detached buttons.
+ * rebuilt by rerenders: the popover `toggle` event does not bubble. A grid
+ * only handles its own panels and invokers, never those of a grid nested in
+ * it (a grid in a row detail has its own wiring). Anchors are held per panel
+ * only until it closes, so a rerender never leaves the grid holding detached
+ * buttons; removing the grid drops the events that would close its panels,
+ * so `releasePopovers()` stops what they still track.
  *
  * @typedef {HTMLElement|{x: Number, y: Number}} PopoverAnchor
  *
@@ -39,8 +42,11 @@ import { closePopover } from "./popover.js";
  * @property {Boolean} [matchWidth] Match the panel inline size to its trigger, like the former `anchor-size()`.
  */
 
-/** @type {WeakMap<Element, Map<String, PopoverPositioningOptions>>} */
-const CONFIGS = new WeakMap();
+/**
+ * Per grid: the managed selectors and the panels open right now.
+ * @type {WeakMap<Element, { configs: Map<String, PopoverPositioningOptions>, open: Set<HTMLElement> }>}
+ */
+const GRIDS = new WeakMap();
 
 /** The anchor of the next opening, per panel. @type {WeakMap<HTMLElement, PopoverOpening>} */
 const PENDING = new WeakMap();
@@ -87,20 +93,52 @@ function isOpen(panel) {
 }
 
 /**
+ * Whether `element` belongs to `grid` itself rather than to a grid nested in
+ * it: the nearest wired ancestor is `grid`.
+ * @param {Element} grid
+ * @param {Element} element
+ * @returns {Boolean}
+ */
+function owns(grid, element) {
+    for (let node = element.parentElement; node; node = node.parentElement) {
+        if (GRIDS.has(node)) {
+            return node === grid;
+        }
+    }
+    return false;
+}
+
+/**
+ * Stop tracking every panel of `grid` still open. Removing a grid closes its
+ * popovers without a `toggle` event, and the positioning engine skips a
+ * detached panel without calling back: call this when the grid disconnects.
+ * @param {Element} grid
+ */
+export function releasePopovers(grid) {
+    const state = GRIDS.get(grid);
+    for (const panel of state?.open ?? []) {
+        OPEN.get(panel)?.stop?.();
+        OPEN.delete(panel);
+        PENDING.delete(panel);
+    }
+    state?.open.clear();
+}
+
+/**
  * Ensure one delegated popover listener per grid and selector.
  * @param {Element} grid
  * @param {PopoverPositioningOptions} options
  */
 export function attachPopoverPositioning(grid, options) {
-    let configs = CONFIGS.get(grid);
-    if (!configs) {
-        const created = new Map();
-        configs = created;
-        CONFIGS.set(grid, created);
+    let state = GRIDS.get(grid);
+    if (!state) {
+        const created = { configs: new Map(), open: new Set() };
+        state = created;
+        GRIDS.set(grid, created);
         grid.addEventListener("click", (event) => {
             const trigger = event.target instanceof Element ? event.target.closest("[popovertarget]") : null;
             const panel = trigger && grid.ownerDocument.getElementById(trigger.getAttribute("popovertarget") ?? "");
-            if (panel) {
+            if (trigger && panel && owns(grid, trigger)) {
                 PENDING.set(panel, {
                     anchor: /** @type {HTMLElement} */ (trigger),
                     focus: /** @type {MouseEvent} */ (event).detail === 0,
@@ -111,10 +149,10 @@ export function attachPopoverPositioning(grid, options) {
             "toggle",
             (event) => {
                 const panel = event.target;
-                if (!(panel instanceof HTMLElement)) {
+                if (!(panel instanceof HTMLElement) || !owns(grid, panel)) {
                     return;
                 }
-                for (const [selector, config] of created) {
+                for (const [selector, config] of created.configs) {
                     if (panel.matches(selector)) {
                         onToggle(grid, panel, /** @type {Event & { newState?: String }} */ (event), config);
                         return;
@@ -124,7 +162,7 @@ export function attachPopoverPositioning(grid, options) {
             true,
         );
     }
-    configs.set(options.selector, options);
+    state.configs.set(options.selector, options);
 }
 
 /**
@@ -141,6 +179,7 @@ function onToggle(grid, panel, event, config) {
     PENDING.delete(panel);
     const previous = OPEN.get(panel);
     OPEN.delete(panel);
+    GRIDS.get(grid)?.open.delete(panel);
     previous?.stop?.();
     if (previous?.anchor instanceof HTMLElement) {
         release(panel, previous.anchor);
@@ -160,6 +199,7 @@ function open(grid, panel, config) {
     // an open panel can be moved: release the previous binding first.
     const previous = OPEN.get(panel);
     OPEN.delete(panel);
+    GRIDS.get(grid)?.open.delete(panel);
     previous?.stop?.();
     if (!panel.isConnected) {
         return;
@@ -200,6 +240,7 @@ function open(grid, panel, config) {
         });
     }
     OPEN.set(panel, { anchor, stop, grid, config });
+    GRIDS.get(grid)?.open.add(panel);
     if (opening.focus) {
         /** @type {HTMLElement|null} */ (panel.querySelector(FOCUSABLE))?.focus();
     }

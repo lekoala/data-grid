@@ -137,7 +137,10 @@ When the column has an action no other control offers (today filtering without
 a filter row, moving and fitting), the header's own button opens the menu
 instead, marked with a caret, and sorting moves into that menu: there is never
 a second button in the header, nothing revealed on hover, and the same header
-works on touch. Virtual columns (selection, actions) never get a menu.
+works on touch. Virtual columns (selection, actions) never get a menu. A header
+rendered by `renderHeaderCell`, or whose declarative title holds a link or a
+control, is never restructured: it keeps its content and its menu opens on
+right click only.
 
 Column visibility: a Columns icon button in the topbar (its label is the
 tooltip and its hidden text) opening a checkbox list of every base column, on

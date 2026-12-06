@@ -9,6 +9,9 @@ import randstr from "../utils/randstr.js";
 
 /** @typedef {import("../data-grid.js").Labels} Labels */
 
+/** Elements a header title may hold that a button must not wrap. */
+const INTERACTIVE = "a[href], button, input, select, textarea, [tabindex], [contenteditable]";
+
 /**
  * Column menus and the Columns control, two separate concerns:
  *
@@ -145,7 +148,10 @@ class ContextMenu extends BasePlugin {
             ) {
                 continue;
             }
-            const toggle = this.#headerButton(th);
+            const toggle = this.#headerButton(th, column);
+            if (!toggle) {
+                continue;
+            }
             toggle.setAttribute("popovertarget", menu.id);
             toggle.setAttribute("aria-expanded", "false");
             this.#labelToggle(toggle, column);
@@ -157,15 +163,32 @@ class ContextMenu extends BasePlugin {
      * The header's own button, made the menu button: the sort button when
      * the column sorts (it then sorts through the menu), else a button
      * wrapping the title. Chrome other plugins added to the cell (the resize
-     * handle) stays outside: it is not part of the title.
+     * handle) stays outside: it is not part of the title. A header the
+     * application renders (`renderHeaderCell`) or whose title holds its own
+     * control is never restructured: it gets no menu button, which would nest
+     * interactive elements, and keeps the right click.
      * @param {Element} th
-     * @returns {HTMLElement}
+     * @param {import("../data-grid.js").Column} column
+     * @returns {HTMLElement|null}
      */
-    #headerButton(th) {
+    #headerButton(th, column) {
+        if (column.renderHeaderCell) {
+            return null;
+        }
         const sort = /** @type {HTMLElement|null} */ (th.querySelector(":scope > .dg-sort"));
         if (sort) {
             sort.classList.replace("dg-sort", "dg-column-menu-toggle");
             return sort;
+        }
+        const title = [...th.childNodes].filter(
+            (node) => !(node instanceof Element && [...node.classList].some((name) => name.startsWith("dg-"))),
+        );
+        if (
+            title.some(
+                (node) => node instanceof Element && (node.matches(INTERACTIVE) || node.querySelector(INTERACTIVE)),
+            )
+        ) {
+            return null;
         }
         const doc = this.grid.ownerDocument;
         const button = doc.createElement("button");
@@ -173,11 +196,7 @@ class ContextMenu extends BasePlugin {
         button.className = "dg-column-menu-toggle";
         const label = doc.createElement("span");
         label.className = "dg-sort-label";
-        for (const node of [...th.childNodes]) {
-            if (!(node instanceof Element && [...node.classList].some((name) => name.startsWith("dg-")))) {
-                label.appendChild(node);
-            }
-        }
+        label.append(...title);
         button.appendChild(label);
         th.prepend(button);
         return button;

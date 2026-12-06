@@ -778,6 +778,51 @@ test.skipIf(IS_WINDOWS || !IS_CHROME_BACKEND)(
 );
 
 test.skipIf(IS_WINDOWS)(
+    "removing a grid with an open column menu stops following the menu",
+    async () => {
+        await using v = view();
+        await v.navigate(`${ensureServer()}/${FIXTURE}`);
+        await waitFor(v, "window.grid && window.grid.rows.length > 0");
+        const grid = "document.querySelector('#local-grid')";
+        const toggle = `${grid}.querySelector('th[field="age"] .dg-column-menu-toggle')`;
+
+        // The positioning engine follows a panel through a ResizeObserver:
+        // record what stays observed.
+        await v.evaluate(`(() => {
+            window.observedMenus = new Map();
+            const { observe, disconnect } = ResizeObserver.prototype;
+            ResizeObserver.prototype.observe = function (target, ...rest) {
+                window.observedMenus.set(this, [...(window.observedMenus.get(this) ?? []), target]);
+                return observe.call(this, target, ...rest);
+            };
+            ResizeObserver.prototype.disconnect = function () {
+                window.observedMenus.delete(this);
+                return disconnect.call(this);
+            };
+        })()`);
+        const followed = `(() => {
+            const menu = window.removedMenu ?? ${grid}?.querySelector('.dg-column-menu');
+            return [...window.observedMenus.values()].some((targets) => targets.includes(menu));
+        })()`;
+
+        await v.evaluate(`${grid}.setAttribute('reorder', '')`);
+        await waitFor(v, `${toggle} !== null`);
+        await v.evaluate(`${toggle}.focus()`);
+        await v.press("Space");
+        await waitFor(v, `${grid}.querySelector('.dg-column-menu').matches(':popover-open')`);
+        await waitFor(v, followed);
+
+        await v.evaluate(`(() => {
+            window.removedMenu = ${grid}.querySelector('.dg-column-menu');
+            ${grid}.remove();
+        })()`);
+        await v.evaluate("new Promise((resolve) => requestAnimationFrame(() => resolve()))");
+        expect(await read(v, followed)).toBe(false);
+    },
+    TIMEOUT,
+);
+
+test.skipIf(IS_WINDOWS)(
     "another popover keeps the focus it receives while the column menu closes",
     async () => {
         await using v = view();
