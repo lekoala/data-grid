@@ -96,7 +96,7 @@ The core creates the `<th>`/`<td>` and their structural attributes
 | `RowDetails`       | `rowDetails`                  | expandable application-rendered content below a row                        |
 | `ColumnResizer`    | `resizable`                   | drag-to-resize column handlers                                             |
 | `DraggableHeaders` | `reorder`                     | drag-and-drop column reordering                                            |
-| `ContextMenu`      | `menu`                        | column menus from a header button or right click; needs Popover            |
+| `ContextMenu`      | `menu`                        | column menus from the header or a right click; needs Popover               |
 | `EditableColumn`   | `editable` columns            | inline editing (see `docs/editing.md`)                                     |
 | `FixedHeight`      | `autoheight`                  | fills the table height on the last page                                    |
 | `AutosizeColumn`   | `autosize`                    | sizes widthless columns to the widest cell of the loaded page              |
@@ -132,11 +132,12 @@ in the current state, through the public grid API:
   keyboard and touch alternatives to the header drags;
 - hide the column (never the last one the user has not hidden).
 
-Direct action first: a data column header gets a menu button only when the
-column has an action no other control offers (today filtering without a filter
-row, moving and fitting). Sorting, filtering and hiding alone already have their
-header, filter row and Columns control. Virtual columns (selection, actions) never get one. In a table
-narrower than 30rem (a container query on `.dg-scroll`) the buttons are not shown.
+One interaction per header. A header that only sorts keeps sorting on click.
+When the column has an action no other control offers (today filtering without
+a filter row, moving and fitting), the header's own button opens the menu
+instead, marked with a caret, and sorting moves into that menu: there is never
+a second button in the header, nothing revealed on hover, and the same header
+works on touch. Virtual columns (selection, actions) never get a menu.
 
 Column visibility: a Columns icon button in the topbar (its label is the
 tooltip and its hidden text) opening a checkbox list of every base column, on
@@ -147,7 +148,7 @@ The popovers are native `popover="auto"` lists: the browser owns light
 dismissal and Escape; the shared popover wiring positions them, moves the focus
 in on a keyboard opening and returns it to their button. A shared menu follows
 the native toggle: another column's button closes it, a second activation opens
-it there. Browsers without Popover get no header button and no Columns button,
+it there. Browsers without Popover keep sorting headers and get no Columns button,
 and do not receive `preventDefault()` on right click, so they keep their
 ordinary browser context menu.
 

@@ -12,11 +12,12 @@ import randstr from "../utils/randstr.js";
 /**
  * Column menus and the Columns control, two separate concerns:
  *
- * - column actions: with Popover support, every data column header gets a
- *   menu button (and a right click opens the same menu at the pointer). It
- *   lists what that column can do now: sort (direct header sorting stays the
- *   primary interaction), filter it through the grid's Filters panel when
- *   there is no filter row, clear its active filter, move or fit it, hide it;
+ * - column actions: with Popover support, a right click on a data column
+ *   header opens its menu at the pointer. It lists what that column can do
+ *   now: sort, filter it through the grid's Filters panel when there is no
+ *   filter row, clear its active filter, move or fit it, hide it. A header
+ *   keeps one interaction: a sort-only header sorts on click; a header with
+ *   an action nothing else offers becomes the menu button, with a caret;
  * - column visibility: a Columns button in the topbar opening a checkbox
  *   list, on every pointer type.
  *
@@ -25,8 +26,8 @@ import randstr from "../utils/randstr.js";
  * native `popover="auto"` lists: the browser owns the top layer, light
  * dismissal and Escape; this plugin fills and positions them. They are action
  * lists, not ARIA menus (Tab / Enter / Space / Escape), like the collapsed row
- * actions. Without Popover there is no header button, no Columns button, and
- * the right click keeps the browser's own context menu.
+ * actions. Without Popover the headers keep sorting directly, there is no
+ * Columns button, and the right click keeps the browser's own context menu.
  */
 class ContextMenu extends BasePlugin {
     /**
@@ -130,12 +131,13 @@ class ContextMenu extends BasePlugin {
         if (!menu) {
             return;
         }
-        const grid = this.grid;
-        for (const th of grid.headerRow?.children ?? []) {
+        for (const th of this.grid.headerRow?.children ?? []) {
             const column = this.#columnOf(th);
-            // Direct action first: the header button only appears for a
-            // column that can do something its header, its filter or the
-            // Columns control cannot. The right click still opens the menu.
+            // One interaction per header. Sorting alone stays the direct
+            // header click; a column that can also do something its filter or
+            // the Columns control cannot gets its header turned into the menu
+            // button instead, sorting included. The right click opens the
+            // menu on every data column.
             if (
                 !column ||
                 !this.#exclusiveActions(column, th).length ||
@@ -143,15 +145,42 @@ class ContextMenu extends BasePlugin {
             ) {
                 continue;
             }
-            const toggle = grid.ownerDocument.createElement("button");
-            toggle.type = "button";
-            toggle.className = "dg-column-menu-toggle";
+            const toggle = this.#headerButton(th);
             toggle.setAttribute("popovertarget", menu.id);
             toggle.setAttribute("aria-expanded", "false");
             this.#labelToggle(toggle, column);
             th.classList.add("dg-has-menu");
-            th.appendChild(toggle);
         }
+    }
+
+    /**
+     * The header's own button, made the menu button: the sort button when
+     * the column sorts (it then sorts through the menu), else a button
+     * wrapping the title. Chrome other plugins added to the cell (the resize
+     * handle) stays outside: it is not part of the title.
+     * @param {Element} th
+     * @returns {HTMLElement}
+     */
+    #headerButton(th) {
+        const sort = /** @type {HTMLElement|null} */ (th.querySelector(":scope > .dg-sort"));
+        if (sort) {
+            sort.classList.replace("dg-sort", "dg-column-menu-toggle");
+            return sort;
+        }
+        const doc = this.grid.ownerDocument;
+        const button = doc.createElement("button");
+        button.type = "button";
+        button.className = "dg-column-menu-toggle";
+        const label = doc.createElement("span");
+        label.className = "dg-sort-label";
+        for (const node of [...th.childNodes]) {
+            if (!(node instanceof Element && [...node.classList].some((name) => name.startsWith("dg-")))) {
+                label.appendChild(node);
+            }
+        }
+        button.appendChild(label);
+        th.prepend(button);
+        return button;
     }
 
     /** Add, refresh or remove the topbar Columns button. */
@@ -229,15 +258,15 @@ class ContextMenu extends BasePlugin {
     }
 
     /**
+     * The title stays the button's name, so the column header keeps its own
+     * name too; the tooltip tells what the button opens.
      * @param {HTMLElement} toggle
      * @param {import("../data-grid.js").Column} column
      */
     #labelToggle(toggle, column) {
-        const label = this.grid.formatLabel(this.grid.labels.columnActions, {
+        toggle.title = this.grid.formatLabel(this.grid.labels.columnActions, {
             column: column.title || column.field || "",
         });
-        toggle.setAttribute("aria-label", label);
-        toggle.title = label;
     }
 
     /**

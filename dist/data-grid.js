@@ -5693,21 +5693,38 @@ class ContextMenu extends base_plugin_default {
     if (!menu) {
       return;
     }
-    const grid = this.grid;
-    for (const th of grid.headerRow?.children ?? []) {
+    for (const th of this.grid.headerRow?.children ?? []) {
       const column = this.#columnOf(th);
       if (!column || !this.#exclusiveActions(column, th).length || th.querySelector(":scope > .dg-column-menu-toggle")) {
         continue;
       }
-      const toggle = grid.ownerDocument.createElement("button");
-      toggle.type = "button";
-      toggle.className = "dg-column-menu-toggle";
+      const toggle = this.#headerButton(th);
       toggle.setAttribute("popovertarget", menu.id);
       toggle.setAttribute("aria-expanded", "false");
       this.#labelToggle(toggle, column);
       th.classList.add("dg-has-menu");
-      th.appendChild(toggle);
     }
+  }
+  #headerButton(th) {
+    const sort = th.querySelector(":scope > .dg-sort");
+    if (sort) {
+      sort.classList.replace("dg-sort", "dg-column-menu-toggle");
+      return sort;
+    }
+    const doc = this.grid.ownerDocument;
+    const button = doc.createElement("button");
+    button.type = "button";
+    button.className = "dg-column-menu-toggle";
+    const label = doc.createElement("span");
+    label.className = "dg-sort-label";
+    for (const node of [...th.childNodes]) {
+      if (!(node instanceof Element && [...node.classList].some((name) => name.startsWith("dg-")))) {
+        label.appendChild(node);
+      }
+    }
+    button.appendChild(label);
+    th.prepend(button);
+    return button;
   }
   #renderControl() {
     const grid = this.grid;
@@ -5766,11 +5783,9 @@ class ContextMenu extends base_plugin_default {
     }
   }
   #labelToggle(toggle, column) {
-    const label = this.grid.formatLabel(this.grid.labels.columnActions, {
+    toggle.title = this.grid.formatLabel(this.grid.labels.columnActions, {
       column: column.title || column.field || ""
     });
-    toggle.setAttribute("aria-label", label);
-    toggle.title = label;
   }
   #columnOf(th) {
     const id = th?.getAttribute("data-column-id");

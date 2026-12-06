@@ -4,11 +4,12 @@ export type Labels = import("../data-grid.js").Labels;
 /**
  * Column menus and the Columns control, two separate concerns:
  *
- * - column actions: with Popover support, every data column header gets a
- *   menu button (and a right click opens the same menu at the pointer). It
- *   lists what that column can do now: sort (direct header sorting stays the
- *   primary interaction), filter it through the grid's Filters panel when
- *   there is no filter row, clear its active filter, move or fit it, hide it;
+ * - column actions: with Popover support, a right click on a data column
+ *   header opens its menu at the pointer. It lists what that column can do
+ *   now: sort, filter it through the grid's Filters panel when there is no
+ *   filter row, clear its active filter, move or fit it, hide it. A header
+ *   keeps one interaction: a sort-only header sorts on click; a header with
+ *   an action nothing else offers becomes the menu button, with a caret;
  * - column visibility: a Columns button in the topbar opening a checkbox
  *   list, on every pointer type.
  *
@@ -17,8 +18,8 @@ export type Labels = import("../data-grid.js").Labels;
  * native `popover="auto"` lists: the browser owns the top layer, light
  * dismissal and Escape; this plugin fills and positions them. They are action
  * lists, not ARIA menus (Tab / Enter / Space / Escape), like the collapsed row
- * actions. Without Popover there is no header button, no Columns button, and
- * the right click keeps the browser's own context menu.
+ * actions. Without Popover the headers keep sorting directly, there is no
+ * Columns button, and the right click keeps the browser's own context menu.
  */
 declare class ContextMenu extends BasePlugin {
     #private;

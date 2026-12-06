@@ -1266,12 +1266,12 @@ data-grid.dg-pager-more .dg-footer .dg-pagination, data-grid.dg-pager-more .dg-f
   display: none;
 }
 
-data-grid th.dg-sortable {
+data-grid th.dg-sortable, data-grid th.dg-has-menu {
   cursor: pointer;
   padding: 0;
 }
 
-data-grid th.dg-sortable > .dg-sort, data-grid th.dg-sortable > .dg-sort:hover, data-grid th.dg-sortable > .dg-sort:active, data-grid th.dg-sortable > .dg-sort:focus {
+data-grid th.dg-sortable > .dg-sort, data-grid th.dg-has-menu > .dg-column-menu-toggle, data-grid th.dg-sortable > .dg-sort:hover, data-grid th.dg-has-menu > .dg-column-menu-toggle:hover, data-grid th.dg-sortable > .dg-sort:active, data-grid th.dg-has-menu > .dg-column-menu-toggle:active, data-grid th.dg-sortable > .dg-sort:focus, data-grid th.dg-has-menu > .dg-column-menu-toggle:focus {
   appearance: none;
   box-shadow: none;
   color: var(--dg-header-color);
@@ -1293,11 +1293,11 @@ data-grid th.dg-sortable > .dg-sort, data-grid th.dg-sortable > .dg-sort:hover, 
   margin: 0;
 }
 
-data-grid th[data-align="center"] > .dg-sort, data-grid th[data-align="center"] > .dg-sort:hover, data-grid th[data-align="center"] > .dg-sort:active, data-grid th[data-align="center"] > .dg-sort:focus {
+data-grid th[data-align="center"] > .dg-sort, data-grid th[data-align="center"] > .dg-column-menu-toggle, data-grid th[data-align="center"] > .dg-sort:hover, data-grid th[data-align="center"] > .dg-column-menu-toggle:hover, data-grid th[data-align="center"] > .dg-sort:active, data-grid th[data-align="center"] > .dg-column-menu-toggle:active, data-grid th[data-align="center"] > .dg-sort:focus, data-grid th[data-align="center"] > .dg-column-menu-toggle:focus {
   justify-content: center;
 }
 
-data-grid th[data-align="end"] > .dg-sort, data-grid th[data-align="end"] > .dg-sort:hover, data-grid th[data-align="end"] > .dg-sort:active, data-grid th[data-align="end"] > .dg-sort:focus {
+data-grid th[data-align="end"] > .dg-sort, data-grid th[data-align="end"] > .dg-column-menu-toggle, data-grid th[data-align="end"] > .dg-sort:hover, data-grid th[data-align="end"] > .dg-column-menu-toggle:hover, data-grid th[data-align="end"] > .dg-sort:active, data-grid th[data-align="end"] > .dg-column-menu-toggle:active, data-grid th[data-align="end"] > .dg-sort:focus, data-grid th[data-align="end"] > .dg-column-menu-toggle:focus {
   justify-content: flex-end;
 }
 
@@ -1308,6 +1308,11 @@ data-grid .dg-sort-label {
 }
 
 data-grid th.dg-sortable > .dg-sort:focus-visible {
+  outline: var(--dg-focus-width) solid var(--dg-focus-color);
+  outline-offset: calc(var(--dg-focus-width) * -1);
+}
+
+data-grid th.dg-has-menu > .dg-column-menu-toggle:focus-visible {
   outline: var(--dg-focus-width) solid var(--dg-focus-color);
   outline-offset: calc(var(--dg-focus-width) * -1);
 }
@@ -1554,21 +1559,6 @@ data-grid[dir="rtl"] .dg-details-title {
   padding-right: 0;
 }
 
-data-grid[dir="rtl"] th.dg-has-menu {
-  padding-left: calc(1.25rem + var(--dg-space-1));
-  padding-right: var(--dg-padding-x);
-}
-
-data-grid[dir="rtl"] th.dg-sortable.dg-has-menu {
-  padding-left: max(0px, calc(1.25rem + var(--dg-space-1)  - var(--dg-cell-padding-inline)));
-  padding-right: 0;
-}
-
-data-grid[dir="rtl"] th > .dg-column-menu-toggle, data-grid[dir="rtl"] th > .dg-column-menu-toggle:hover, data-grid[dir="rtl"] th > .dg-column-menu-toggle:active, data-grid[dir="rtl"] th > .dg-column-menu-toggle:focus {
-  left: var(--dg-space-1);
-  right: auto;
-}
-
 data-grid[dir="rtl"] .dg-column-menu button {
   text-align: right;
 }
@@ -1576,21 +1566,6 @@ data-grid[dir="rtl"] .dg-column-menu button {
 data-grid[dir="rtl"] .dg-column-menu button[aria-pressed="true"]:after {
   margin-left: 0;
   margin-right: auto;
-}
-
-@container dg-table (width <= 30rem) {
-  data-grid[dir="rtl"] th > .dg-column-menu-toggle, data-grid[dir="rtl"] th > .dg-column-menu-toggle:hover, data-grid[dir="rtl"] th > .dg-column-menu-toggle:active, data-grid[dir="rtl"] th > .dg-column-menu-toggle:focus {
-    left: 0;
-    right: auto;
-  }
-
-  data-grid[dir="rtl"] th.dg-has-menu {
-    padding-left: var(--dg-padding-x);
-  }
-
-  data-grid[dir="rtl"] th.dg-sortable.dg-has-menu {
-    padding-left: 0;
-  }
 }
 
 data-grid[dir="rtl"] .dg-filter-chip > .dg-filter-chip-remove {
@@ -1646,102 +1621,28 @@ data-grid .dg-menu input {
   margin: 0;
 }
 
-data-grid th.dg-has-menu {
-  padding-right: calc(1.25rem + var(--dg-space-1));
-}
-
-data-grid th.dg-sortable.dg-has-menu {
-  padding-right: max(0px, calc(1.25rem + var(--dg-space-1)  - var(--dg-cell-padding-inline)));
-}
-
-data-grid th > .dg-column-menu-toggle, data-grid th > .dg-column-menu-toggle:hover, data-grid th > .dg-column-menu-toggle:active, data-grid th > .dg-column-menu-toggle:focus {
-  appearance: none;
-  border-radius: var(--dg-space-1);
-  box-shadow: none;
+data-grid th > .dg-column-menu-toggle:after {
   color: var(--dg-muted-color);
-  cursor: pointer;
-  display: flex;
-  position: absolute;
-  top: 50%;
-  right: var(--dg-space-1);
-  min-height: 0;
-  opacity: 0;
-  background: none;
-  border: 0;
-  justify-content: center;
-  align-items:  center;
-  block-size: 1.5rem;
-  inline-size: 1.25rem;
-  margin: 0;
-  padding: 0;
-  transform: translateY(-50%);
-}
-
-data-grid th > .dg-column-menu-toggle:before {
   content: "";
-  display: block;
-  -webkit-mask: var(--dg-icon-actions) center / contain no-repeat;
-  mask: var(--dg-icon-actions) center / contain no-repeat;
-  background-color: currentColor;
-  block-size: 1rem;
-  inline-size: 1rem;
-  transform: rotate(90deg);
+  border-top: 4px solid;
+  border-left: 4px solid #0000;
+  border-right: 4px solid #0000;
+  flex: none;
+  block-size: 0;
+  inline-size: 0;
 }
 
-data-grid th:hover > .dg-column-menu-toggle, data-grid th > .dg-column-menu-toggle[aria-expanded="true"] {
-  opacity: 1;
+data-grid th:not([data-sort]) > .dg-column-menu-toggle > .dg-sort-indicator {
+  display: none;
 }
 
-data-grid th > .dg-column-menu-toggle:focus-visible {
-  opacity: 1;
-}
-
-data-grid th > .dg-column-menu-toggle:hover, data-grid th > .dg-column-menu-toggle[aria-expanded="true"] {
-  background-color: var(--dg-row-hover-bg);
+data-grid th > .dg-column-menu-toggle:hover:after, data-grid th > .dg-column-menu-toggle[aria-expanded="true"]:after {
   color: var(--dg-header-color);
 }
 
-data-grid th > .dg-column-menu-toggle:focus-visible {
-  outline: var(--dg-focus-width) solid var(--dg-focus-color);
-  outline-offset: calc(var(--dg-focus-width) * -1);
-}
-
-@media (hover: none) {
-  data-grid th > .dg-column-menu-toggle {
-    opacity: 1;
-  }
-}
-
-data-grid > .dg-frame > .dg-scroll {
-  container: dg-table / inline-size;
-}
-
-@container dg-table (width <= 30rem) {
-  data-grid th > .dg-column-menu-toggle, data-grid th > .dg-column-menu-toggle:hover, data-grid th > .dg-column-menu-toggle:active, data-grid th > .dg-column-menu-toggle:focus {
-    opacity: 0;
-    pointer-events: none;
-    right: 0;
-  }
-
-  data-grid th > .dg-column-menu-toggle:focus-visible {
-    background-color: var(--dg-header-bg);
-    opacity: 1;
-    pointer-events: auto;
-  }
-
-  data-grid th.dg-has-menu {
-    padding-right: var(--dg-padding-x);
-  }
-
-  data-grid th.dg-sortable.dg-has-menu {
-    padding-right: 0;
-  }
-}
-
 @media (forced-colors: active) {
-  data-grid th > .dg-column-menu-toggle {
+  data-grid th > .dg-column-menu-toggle:after {
     color: buttontext;
-    opacity: 1;
   }
 }
 

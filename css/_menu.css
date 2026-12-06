@@ -35,115 +35,33 @@ data-grid .dg-menu input {
   margin: 0;
 }
 
-/* Column menu button: a quiet glyph at the inline end of a data column
-   header, revealed on hover and keyboard focus (always shown on touch). The
-   cell reserves its room so revealing it never moves the title: the button
-   takes the place of the end padding instead of adding to it. */
-data-grid th.dg-has-menu {
-  padding-right: calc(1.25rem + var(--dg-space-1));
-}
-
-data-grid th.dg-sortable.dg-has-menu {
-  padding-right: max(0px, calc(1.25rem + var(--dg-space-1) - var(--dg-cell-padding-inline)));
-}
-
-data-grid th > .dg-column-menu-toggle,
-data-grid th > .dg-column-menu-toggle:hover,
-data-grid th > .dg-column-menu-toggle:active,
-data-grid th > .dg-column-menu-toggle:focus {
-  appearance: none;
-  background: transparent;
-  border: 0;
-  border-radius: var(--dg-space-1);
-  box-shadow: none;
+/* Column menu button: the header's own button (see _core.css), ending with a
+   dropdown caret. An unsorted column drops the neutral sort glyph: the caret already
+   says the header is interactive, a sorted one keeps its direction. */
+data-grid th > .dg-column-menu-toggle::after {
+  /* A filled triangle, not a chevron: a descending sort glyph is one. */
+  border-left: 4px solid transparent;
+  border-right: 4px solid transparent;
+  border-top: 4px solid currentColor;
   color: var(--dg-muted-color);
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin: 0;
-  min-height: 0;
-  padding: 0;
-  position: absolute;
-  top: 50%;
-  right: var(--dg-space-1);
-  inline-size: 1.25rem;
-  block-size: 1.5rem;
-  transform: translateY(-50%);
-  opacity: 0;
-}
-
-data-grid th > .dg-column-menu-toggle::before {
-  background-color: currentColor;
   content: "";
-  display: block;
-  inline-size: 1rem;
-  block-size: 1rem;
-  -webkit-mask: var(--dg-icon-actions) center / contain no-repeat;
-  mask: var(--dg-icon-actions) center / contain no-repeat;
-  transform: rotate(90deg);
+  flex: none;
+  inline-size: 0;
+  block-size: 0;
 }
 
-data-grid th:hover > .dg-column-menu-toggle,
-data-grid th > .dg-column-menu-toggle:focus-visible,
-data-grid th > .dg-column-menu-toggle[aria-expanded="true"] {
-  opacity: 1;
+data-grid th:not([data-sort]) > .dg-column-menu-toggle > .dg-sort-indicator {
+  display: none;
 }
 
-data-grid th > .dg-column-menu-toggle:hover,
-data-grid th > .dg-column-menu-toggle[aria-expanded="true"] {
-  background-color: var(--dg-row-hover-bg);
+data-grid th > .dg-column-menu-toggle:hover::after,
+data-grid th > .dg-column-menu-toggle[aria-expanded="true"]::after {
   color: var(--dg-header-color);
 }
 
-data-grid th > .dg-column-menu-toggle:focus-visible {
-  outline: var(--dg-focus-width) solid var(--dg-focus-color);
-  outline-offset: calc(var(--dg-focus-width) * -1);
-}
-
-@media (hover: none) {
-  data-grid th > .dg-column-menu-toggle {
-    opacity: 1;
-  }
-}
-
-/* A narrow table has no room for one more glyph per header: the buttons stay
-   out of sight and out of the pointer's way, but remain in the keyboard focus
-   order and reveal themselves on focus. The table viewport is a named
-   inline-size container; its width comes from the frame. */
-data-grid > .dg-frame > .dg-scroll {
-  container: dg-table / inline-size;
-}
-
-@container dg-table (max-width: 30rem) {
-  data-grid th > .dg-column-menu-toggle,
-  data-grid th > .dg-column-menu-toggle:hover,
-  data-grid th > .dg-column-menu-toggle:active,
-  data-grid th > .dg-column-menu-toggle:focus {
-    right: 0;
-    opacity: 0;
-    pointer-events: none;
-  }
-
-  data-grid th > .dg-column-menu-toggle:focus-visible {
-    background-color: var(--dg-header-bg);
-    opacity: 1;
-    pointer-events: auto;
-  }
-
-  data-grid th.dg-has-menu {
-    padding-right: var(--dg-padding-x);
-  }
-
-  data-grid th.dg-sortable.dg-has-menu {
-    padding-right: 0;
-  }
-}
-
 @media (forced-colors: active) {
-  data-grid th > .dg-column-menu-toggle {
+  data-grid th > .dg-column-menu-toggle::after {
     color: ButtonText;
-    opacity: 1;
   }
 }
 

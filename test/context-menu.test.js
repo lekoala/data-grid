@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import DataGrid from "../data-grid.js";
 import { ArrayDataSource } from "../src/data-source.js";
+import ColumnResizer from "../src/plugins/column-resizer.js";
 import ContextMenu from "../src/plugins/context-menu.js";
 import SelectableRows from "../src/plugins/selectable-rows.js";
 import { change } from "./helpers.js";
@@ -38,9 +39,9 @@ const rows = [
     { id: 2, first_name: "Grace", last_name: "Hopper" },
 ];
 
-async function makeGrid(options = {}) {
+async function makeGrid(options = {}, plugins = { ContextMenu, SelectableRows }) {
     DataGrid.unregisterPlugins();
-    DataGrid.registerPlugins({ ContextMenu, SelectableRows });
+    DataGrid.registerPlugins(plugins);
     const grid = new DataGrid({
         columns: [
             { field: "first_name", title: "First" },
@@ -98,32 +99,57 @@ test("without Popover the headers stay plain and the right click stays native", 
     }
 });
 
-test("a header button appears only for columns with an action nothing else offers", async () => {
+test("a header keeps one interaction: sorting, or the menu when the column offers more", async () => {
     const grid = await makeGrid({ selectable: true, sortable: true, filterable: true });
-    // Sort, filter and hide all have a direct control: no header button.
+    // Sort, filter and hide all have a direct control: the header sorts.
     expect(grid.querySelector(".dg-column-menu-toggle")).toBeNull();
+    expect(header(grid, "first_name").querySelectorAll("button")).toHaveLength(1);
+    expect(header(grid, "first_name").querySelector(".dg-sort")).not.toBeNull();
 
     grid.setAttribute("reorder", "");
     const toggles = [...grid.querySelectorAll(".dg-column-menu-toggle")];
     expect(toggles.map((button) => button.closest("th").getAttribute("field"))).toEqual(["first_name", "last_name"]);
-    expect(toggles[0].getAttribute("aria-label")).toBe("Actions for First");
+    // The sort button itself became the menu button: still one button, still
+    // named by the title, the tooltip saying what it opens.
+    expect(header(grid, "first_name").querySelectorAll("button")).toHaveLength(1);
+    expect(header(grid, "first_name").querySelector(".dg-sort")).toBeNull();
+    expect(toggles[0].textContent).toBe("First");
+    expect(toggles[0].hasAttribute("aria-label")).toBe(false);
+    expect(toggles[0].title).toBe("Actions for First");
     expect(toggles[0].getAttribute("popovertarget")).toBe(grid.querySelector(".dg-column-menu").id);
     // The native toggle action: activating another column's button closes
     // the shared menu first, a second activation opens it there.
     expect(toggles[0].hasAttribute("popovertargetaction")).toBe(false);
     expect(header(grid, "first_name").classList.contains("dg-has-menu")).toBe(true);
-    // The button opens the same menu as the right click.
+    // The button opens the same menu as the right click, and no longer sorts:
+    // sorting moved into the menu.
     toggle(grid, "first_name").dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
     expect(grid.getPlugin("ContextMenu").field).toBe("first_name");
+    expect(grid.query.sort ?? []).toEqual([]);
+    clickItem(grid, "sortDescending");
+    expect(header(grid, "first_name").getAttribute("aria-sort")).toBe("descending");
 
     grid.removeAttribute("reorder");
     expect(grid.querySelector(".dg-column-menu-toggle")).toBeNull();
+    expect(header(grid, "first_name").querySelector(".dg-sort")).not.toBeNull();
     grid.setAttribute("resizable", "");
     expect(grid.querySelectorAll(".dg-column-menu-toggle")).toHaveLength(2);
 
     grid.options.menu = false;
     grid.renderTable();
     expect(grid.querySelector(".dg-column-menu-toggle")).toBeNull();
+});
+
+test("a header that does not sort wraps its title in the menu button, its resize handle outside", async () => {
+    // The bundle's order: the resize handle is in the cell before the menu.
+    const grid = await makeGrid({ sortable: false, resizable: true }, { ColumnResizer, ContextMenu });
+    const th = header(grid, "first_name");
+    const button = th.querySelector(":scope > .dg-column-menu-toggle");
+    expect(button.textContent).toBe("First");
+    expect(th.querySelectorAll("button")).toHaveLength(1);
+    // Other plugins' chrome is not part of the title.
+    expect(th.querySelector(":scope > .dg-resizer")).not.toBeNull();
+    expect(button.querySelector(".dg-resizer")).toBeNull();
 });
 
 test("move and fit replace the header drags, from the menu", async () => {

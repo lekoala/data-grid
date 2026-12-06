@@ -274,8 +274,8 @@ With `"menu"`:
   tooltip), with a badge counting the active filters, opens a panel holding one labelled field per filterable column
   (a hidden column only when it is filtered);
 - with `menu`, each filterable column menu gets "Filter…", which opens the panel
-  for that column only. It is an action the header offers nothing else for, so it
-  brings the header menu button;
+  for that column only. It is an action the header offers nothing else for, so
+  the header opens the column menu;
 - the active filters show as chips on a row of their own under the topbar
   controls: "Status: Active", with option labels rather than raw values.
   Non-default structured operators keep their compact query prefix ("Status:
