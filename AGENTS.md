@@ -48,10 +48,17 @@ DataGrid drives RTL through `[dir="rtl"]` on the grid element
 - logical sizing (`inline-size`, `min-inline-size`, ...) and block-axis
   properties compile unchanged and stay preferred where they fit;
 - `scripts/build.js` fails if generated CSS contains `:lang(`, and
-  `check:baseline` rejects new inline-direction logicals in `css/`.
+  `check:baseline` rejects new inline-direction logicals in `css/`;
+- the same `target: "browser"` lowering expands each `:is()` into
+  `:-webkit-any()` / `:-moz-any()` copies of the whole rule: new rules use
+  explicit selector lists; existing `:is()` is tolerated, not linted.
 
 Revisit when Bun ships a CSS target option: migrating back to logical
-properties would then be optional, not automatic.
+properties would then be optional, not automatic. The background is a known,
+documented Bun limitation, not something to re-investigate here: see
+[CSS bundling](https://github.com/lekoala/actual-css/blob/master/docs/design-notes/css-bundling.md)
+(what `target: "browser"` lowers, what `target: "bun"` keeps, the parser fix
+on canary, and the conditions to revisit).
 
 ## Architecture rules
 
