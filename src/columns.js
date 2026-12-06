@@ -55,6 +55,17 @@ export function isColumnHidden(column) {
 }
 
 /**
+ * Whether a column is folded into the responsive row details: hidden for lack
+ * of room, not by the user. A column the user hid stays out of the details
+ * even when the responsive layout had folded it before.
+ * @param {Column} column
+ * @returns {Boolean}
+ */
+export function isColumnFolded(column) {
+    return Boolean(column.responsiveHidden && !column.hidden);
+}
+
+/**
  * Resolve explicit alignment before the formatter default.
  * @param {Column} column
  * @returns {String|null}
@@ -115,7 +126,7 @@ export function applyColumnDefinition(el, column) {
     }
     if (isColumnHidden(column)) {
         el.setAttribute("hidden", "");
-        if (column.responsiveHidden) {
+        if (isColumnFolded(column)) {
             el.classList.add("dg-responsive-hidden");
         }
     }

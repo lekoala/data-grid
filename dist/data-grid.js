@@ -1,4 +1,387 @@
 /*** Data Grid Web Component * https://github.com/lekoala/data-grid ***/
+// node_modules/@lekoala/floating/src/floating.js
+function crossAxisFor(side) {
+  return side === "top" || side === "bottom" ? "x" : "y";
+}
+var OPPOSITE = { top: "bottom", bottom: "top", left: "right", right: "left" };
+var PLACEMENTS = new Set(Object.keys(OPPOSITE).flatMap((side) => [side, `${side}-start`, `${side}-end`]));
+var COORDINATE_SPACES = new Set(["viewport", "document"]);
+function parsePlacement(placement) {
+  if (!PLACEMENTS.has(placement))
+    throw new TypeError(`Unknown placement: ${placement}`);
+  const [side, align = null] = placement.split("-");
+  return { side, align, crossAxis: crossAxisFor(side) };
+}
+function computeCoords(reference, floating, side, align, rtl, distance) {
+  const crossAxis = crossAxisFor(side);
+  const commonX = reference.x + reference.width / 2 - floating.width / 2;
+  const commonY = reference.y + reference.height / 2 - floating.height / 2;
+  const commonAlign = reference[crossAxis === "x" ? "width" : "height"] / 2 - floating[crossAxis === "x" ? "width" : "height"] / 2;
+  let coords;
+  switch (side) {
+    case "top":
+      coords = { x: commonX, y: reference.y - floating.height - distance };
+      break;
+    case "bottom":
+      coords = { x: commonX, y: reference.y + reference.height + distance };
+      break;
+    case "right":
+      coords = { x: reference.x + reference.width + distance, y: commonY };
+      break;
+    case "left":
+      coords = { x: reference.x - floating.width - distance, y: commonY };
+      break;
+    default:
+      coords = { x: reference.x, y: reference.y };
+  }
+  if (align === "start" || align === "end") {
+    const direction = (rtl && crossAxis === "x" ? -1 : 1) * (align === "end" ? 1 : -1);
+    coords[crossAxis] += commonAlign * direction;
+  }
+  return coords;
+}
+function overflowOn(position, size, start, end) {
+  return Math.max(start - position, 0) + Math.max(position + size - end, 0);
+}
+function isRTL(reference) {
+  const win = reference.ownerDocument?.defaultView;
+  if (win && reference instanceof win.Element) {
+    return win.getComputedStyle(reference).direction === "rtl";
+  }
+  return "dir" in reference && reference.dir === "rtl";
+}
+var STABLE_SCROLLBAR_MAX_WIDTH = 25;
+function getViewportBoundary(doc) {
+  const win = doc.defaultView;
+  if (!win)
+    return null;
+  const docEl = doc.documentElement;
+  const visualViewport = win.visualViewport;
+  const x = visualViewport?.offsetLeft || 0;
+  const y = visualViewport?.offsetTop || 0;
+  let width = visualViewport?.width || docEl.clientWidth || win.innerWidth;
+  const height = visualViewport?.height || docEl.clientHeight || win.innerHeight;
+  const reserved = doc.compatMode === "BackCompat" ? width - docEl.clientWidth : docEl.clientWidth - docEl.getBoundingClientRect().width;
+  if (reserved > 0 && reserved <= STABLE_SCROLLBAR_MAX_WIDTH) {
+    const gutter = win.getComputedStyle?.(docEl).scrollbarGutter;
+    if (gutter && gutter !== "auto")
+      width -= reserved;
+  }
+  return { x, y, width, height, right: x + width, bottom: y + height };
+}
+function getBoundary(reference, options) {
+  return options.scope ? options.scope.getBoundingClientRect() : getViewportBoundary(reference.ownerDocument);
+}
+function clampToBoundary(position, size, start, end, padding) {
+  const paddedMin = start + padding;
+  const paddedMax = end - size - padding;
+  const fitsPadded = paddedMax >= paddedMin;
+  const min = fitsPadded ? paddedMin : start;
+  const max = fitsPadded ? paddedMax : end - size;
+  return Math.max(min, Math.min(position, max));
+}
+function arrowPercent(referenceCenter, boxStart, size) {
+  if (!size)
+    return 50;
+  const percent = (referenceCenter - boxStart) / size * 100;
+  return Math.round(Math.min(100, Math.max(0, percent)) * 1000) / 1000;
+}
+function isOutsideBoundary(rects, boundary) {
+  for (let i = 0;i < rects.length; i++) {
+    const rect = rects[i];
+    if (rect.right >= boundary.x && rect.left <= boundary.right && rect.bottom >= boundary.y && rect.top <= boundary.bottom) {
+      return false;
+    }
+  }
+  return true;
+}
+function getAvailableHeight(referenceRect, side, boundary, distance, padding) {
+  if (side === "top") {
+    return Math.max(0, referenceRect.top - boundary.y - distance - padding);
+  }
+  if (side === "bottom") {
+    return Math.max(0, boundary.bottom - referenceRect.bottom - distance - padding);
+  }
+  return Math.max(0, boundary.height - padding * 2);
+}
+function isVisible(element) {
+  if (element.hidden)
+    return false;
+  if (typeof element.checkVisibility === "function")
+    return element.checkVisibility();
+  return element.getClientRects().length > 0;
+}
+function getFloatingSize(floating) {
+  const width = floating.offsetWidth;
+  const height = floating.offsetHeight;
+  if (width && height)
+    return { width, height };
+  const rect = floating.getBoundingClientRect();
+  return { width: width || rect.width, height: height || rect.height };
+}
+var trackers = new WeakMap;
+var TYPE_PRIORITY = { scroll: 0, resize: 1, "element-resize": 2 };
+function createTracker(doc) {
+  const win = doc.defaultView;
+  if (!win)
+    throw new TypeError("floating must belong to a document with a browsing context");
+  const subscriptions = new Set;
+  const pending = new Map;
+  const ResizeObserverCtor = win.ResizeObserver;
+  let tick = false;
+  let listening = false;
+  const visualViewport = win.visualViewport;
+  function queue(subscription, type) {
+    const current = pending.get(subscription);
+    if (current === undefined || TYPE_PRIORITY[type] > TYPE_PRIORITY[current]) {
+      pending.set(subscription, type);
+    }
+  }
+  function scheduleFlush() {
+    if (tick)
+      return;
+    tick = true;
+    win.requestAnimationFrame(() => {
+      const notifications = [...pending];
+      pending.clear();
+      tick = false;
+      for (const [subscription, type] of notifications) {
+        if (!subscriptions.has(subscription) || !subscription.floating.isConnected)
+          continue;
+        try {
+          subscription.callback({ type });
+        } catch (error) {
+          reportError(error);
+        }
+      }
+    });
+  }
+  function reportError(error) {
+    if (typeof win.reportError === "function")
+      win.reportError(error);
+    else
+      win.setTimeout(() => {
+        throw error;
+      });
+  }
+  function notifyAll(type) {
+    for (const subscription of subscriptions)
+      queue(subscription, type);
+    scheduleFlush();
+  }
+  function observeSizes(subscription) {
+    if (!ResizeObserverCtor)
+      return null;
+    const primed = new Set;
+    const observer = new ResizeObserverCtor((entries) => {
+      let changed = false;
+      for (const entry of entries) {
+        if (primed.has(entry.target))
+          changed = true;
+        else
+          primed.add(entry.target);
+      }
+      if (!changed)
+        return;
+      queue(subscription, "element-resize");
+      scheduleFlush();
+    });
+    const { reference, floating } = subscription;
+    if (reference)
+      observer.observe(reference);
+    if (floating !== reference)
+      observer.observe(floating);
+    return observer;
+  }
+  const onScroll = () => notifyAll("scroll");
+  const onResize = () => notifyAll("resize");
+  function startListening() {
+    if (listening)
+      return;
+    doc.addEventListener("scroll", onScroll, { passive: true, capture: true });
+    win.addEventListener("resize", onResize, { passive: true });
+    visualViewport?.addEventListener("scroll", onScroll, { passive: true });
+    visualViewport?.addEventListener("resize", onResize, { passive: true });
+    listening = true;
+  }
+  function stopListening() {
+    if (!listening)
+      return;
+    doc.removeEventListener("scroll", onScroll, { capture: true });
+    win.removeEventListener("resize", onResize);
+    visualViewport?.removeEventListener("scroll", onScroll);
+    visualViewport?.removeEventListener("resize", onResize);
+    listening = false;
+  }
+  return {
+    add(reference, floating, callback) {
+      const subscription = { reference, floating, callback };
+      subscriptions.add(subscription);
+      startListening();
+      const observer = observeSizes(subscription);
+      let stopped = false;
+      return () => {
+        if (stopped)
+          return;
+        stopped = true;
+        subscriptions.delete(subscription);
+        pending.delete(subscription);
+        observer?.disconnect();
+        if (subscriptions.size === 0)
+          stopListening();
+      };
+    }
+  };
+}
+function trackerFor(element) {
+  const doc = element.ownerDocument;
+  let tracker = trackers.get(doc);
+  if (!tracker) {
+    tracker = createTracker(doc);
+    trackers.set(doc, tracker);
+  }
+  return tracker;
+}
+function autoUpdate(reference, floating, callback) {
+  if (!floating?.ownerDocument) {
+    throw new TypeError("autoUpdate() expects a floating HTMLElement");
+  }
+  if (reference && reference.ownerDocument !== floating.ownerDocument) {
+    throw new TypeError("reference and floating must belong to the same document");
+  }
+  if (typeof callback !== "function")
+    throw new TypeError("callback must be a function");
+  return trackerFor(floating).add(reference, floating, callback);
+}
+function positionOnce(reference, floating, options) {
+  const placement = options.placement === undefined ? "bottom-start" : options.placement;
+  let { side, align, crossAxis } = parsePlacement(placement);
+  const coordinateSpace = options.coordinateSpace === undefined ? "viewport" : options.coordinateSpace;
+  if (!COORDINATE_SPACES.has(coordinateSpace)) {
+    throw new TypeError(`Unknown coordinateSpace: ${coordinateSpace}`);
+  }
+  if (!isVisible(floating))
+    return null;
+  const distance = options.distance || 0;
+  const flip = options.flip !== false;
+  const shift = options.shift !== false;
+  const shiftPadding = options.shiftPadding ?? 4;
+  const rtl = align ? isRTL(reference) : false;
+  const rects = reference.getClientRects();
+  if (!rects.length)
+    return null;
+  const rectFor = (s) => s === "bottom" ? rects[rects.length - 1] : rects[0];
+  const boundary = getBoundary(reference, options);
+  if (!boundary || isOutsideBoundary(rects, boundary))
+    return null;
+  const floatingRect = getFloatingSize(floating);
+  const limits = {
+    x: { size: floatingRect.width, start: boundary.x, end: boundary.right },
+    y: { size: floatingRect.height, start: boundary.y, end: boundary.bottom }
+  };
+  const place = (nextSide, nextAlign) => computeCoords(rectFor(nextSide), floatingRect, nextSide, nextAlign, rtl, distance);
+  const overflowAt = (position, axis) => {
+    const { size, start, end } = limits[axis];
+    return overflowOn(position, size, start + shiftPadding, end - shiftPadding);
+  };
+  const shiftedOverflowAt = (position, axis) => {
+    const { size, start, end } = limits[axis];
+    return overflowAt(shift ? clampToBoundary(position, size, start, end, shiftPadding) : position, axis);
+  };
+  let coords = place(side, align);
+  const overflowFor = (nextSide, at) => {
+    const cross = crossAxisFor(nextSide);
+    const main = cross === "x" ? "y" : "x";
+    const mainOverflow = overflowAt(at[main], main);
+    return { main: mainOverflow, total: mainOverflow + shiftedOverflowAt(at[cross], cross) };
+  };
+  if (flip) {
+    let best = overflowFor(side, coords);
+    const consider = (nextSide) => {
+      const next = place(nextSide, align);
+      const overflow = overflowFor(nextSide, next);
+      if (overflow.total < best.total) {
+        side = nextSide;
+        coords = next;
+        best = overflow;
+      }
+    };
+    if (best.main > 0)
+      consider(OPPOSITE[side]);
+    if (crossAxis === "y" && best.main > 0) {
+      consider("top");
+      consider("bottom");
+    }
+    crossAxis = crossAxisFor(side);
+  }
+  if (crossAxis === "x" && shift && align) {
+    const overflow = overflowAt(coords.x, "x");
+    if (overflow > 0) {
+      const nextAlign = align === "end" ? "start" : "end";
+      const candidate = place(side, nextAlign);
+      if (overflowAt(candidate.x, "x") < overflow) {
+        align = nextAlign;
+        coords = candidate;
+      }
+    }
+  }
+  if (shift) {
+    const { size, start, end } = limits[crossAxis];
+    coords[crossAxis] = clampToBoundary(coords[crossAxis], size, start, end, shiftPadding);
+  }
+  const resolvedRect = rectFor(side);
+  const arrowX = arrowPercent(resolvedRect.x + resolvedRect.width / 2, coords.x, floatingRect.width);
+  const arrowY = arrowPercent(resolvedRect.y + resolvedRect.height / 2, coords.y, floatingRect.height);
+  const availableHeight = `${getAvailableHeight(resolvedRect, side, boundary, distance, shiftPadding)}px`;
+  const { style } = floating;
+  const roomChanged = style.getPropertyValue("--available-height") !== availableHeight;
+  const win = coordinateSpace === "document" ? reference.ownerDocument.defaultView : null;
+  const originX = win ? win.scrollX : 0;
+  const originY = win ? win.scrollY : 0;
+  style.left = `${coords.x + originX}px`;
+  style.top = `${coords.y + originY}px`;
+  style.setProperty("--arrow-x", `${arrowX}%`);
+  style.setProperty("--arrow-y", `${arrowY}%`);
+  style.setProperty("--available-height", availableHeight);
+  const resolved = align ? `${side}-${align}` : side;
+  floating.dataset.placement = resolved;
+  return {
+    width: floatingRect.width,
+    height: floatingRect.height,
+    roomChanged,
+    placement: resolved
+  };
+}
+function reposition(reference, floating, options = {}) {
+  const measured = positionOnce(reference, floating, options);
+  if (!measured)
+    return false;
+  if (measured.roomChanged) {
+    const settled = getFloatingSize(floating);
+    if (settled.width !== measured.width || settled.height !== measured.height) {
+      positionOnce(reference, floating, {
+        ...options,
+        placement: measured.placement,
+        flip: false
+      });
+    }
+  }
+  return true;
+}
+function repositionAt(x, y, floating, options = {}) {
+  const doc = floating.ownerDocument;
+  const win = doc.defaultView;
+  const reference = {
+    ownerDocument: doc,
+    get dir() {
+      const docEl = doc.documentElement;
+      return win && docEl ? win.getComputedStyle(docEl).direction : "";
+    },
+    getClientRects: () => win ? [new win.DOMRect(x, y, 0, 0)] : []
+  };
+  return reposition(reference, floating, options);
+}
+
 // src/utils/formatValue.js
 var formatDefaults = {
   boolean: {
@@ -225,6 +608,9 @@ function sanitizeRowAttribute(attr) {
 function isColumnHidden(column) {
   return Boolean(column.hidden || column.responsiveHidden);
 }
+function isColumnFolded(column) {
+  return Boolean(column.responsiveHidden && !column.hidden);
+}
 function getColumnAlign(column) {
   return column.align ?? getFormatDefaults(column.format, column.formatOptions)?.align ?? null;
 }
@@ -253,7 +639,7 @@ function applyColumnDefinition(el, column) {
   }
   if (isColumnHidden(column)) {
     el.setAttribute("hidden", "");
-    if (column.responsiveHidden) {
+    if (isColumnFolded(column)) {
       el.classList.add("dg-responsive-hidden");
     }
   }
@@ -1125,7 +1511,7 @@ var DEFAULT_LABELS = {
   resultCount: "Total: {count}",
   loadMore: "Load more",
   loadedCount: "{count} of {total}",
-  loadedCountUnknown: "{count}",
+  loadedCountUnknown: "{count} loaded",
   selectedCount: "{count} selected",
   selectAll: "Select all rows",
   selectRow: "Select {row}",
@@ -1142,6 +1528,23 @@ var DEFAULT_LABELS = {
   showHiddenColumns: "Show additional columns for {row}",
   hideHiddenColumns: "Hide additional columns for {row}",
   resizeColumn: "Resize column",
+  columnActions: "Actions for {column}",
+  sortAscending: "Sort ascending",
+  sortDescending: "Sort descending",
+  clearSort: "Clear sorting",
+  clearFilter: "Clear filter",
+  hideColumn: "Hide column",
+  moveColumnLeft: "Move left",
+  moveColumnRight: "Move right",
+  fitColumn: "Fit to content",
+  columns: "Columns",
+  columnFolded: "{column} (in details)",
+  filters: "Filters",
+  filterColumn: "Filter…",
+  filterChip: "{column}: {value}",
+  activeFilters: "Active filters",
+  removeFilter: "Remove filter {filter}",
+  clearFilters: "Clear filters",
   search: "Search",
   noData: "No data",
   noResults: 'No results for "{query}"',
@@ -1398,11 +1801,60 @@ function applyCellTemplate(target, template, value) {
   target.replaceChildren(fragment);
 }
 
+// src/utils/getTextWidth.js
+var canvas;
+function getTextWidth(text, el = document.body, withPadding = false) {
+  const styles = window.getComputedStyle(el || document.createElement("div"));
+  const fontWeight = styles.getPropertyValue("font-weight") || "normal";
+  const fontSize = styles.getPropertyValue("font-size") || "1rem";
+  const fontFamily = styles.getPropertyValue("font-family") || "Arial";
+  let padding = 0;
+  if (withPadding) {
+    const paddingLeft = styles.getPropertyValue("padding-left") || "0";
+    const paddingRight = styles.getPropertyValue("padding-right") || "0";
+    padding = Number.parseInt(paddingLeft) + Number.parseInt(paddingRight);
+  }
+  if (!canvas) {
+    canvas = document.createElement("canvas");
+  }
+  const context = canvas.getContext("2d");
+  context.font = `${fontWeight} ${fontSize} ${fontFamily}`;
+  const metrics = context.measureText(text);
+  return Math.floor(metrics.width) + padding;
+}
+
 // src/utils/columnWidth.js
 var MIN_COLUMN_WIDTH = 40;
 function getColumnMinWidth(th) {
   const renderedMin = Number.parseFloat(th.dataset.minWidth ?? "");
   return Math.max(MIN_COLUMN_WIDTH, Number.isFinite(renderedMin) ? renderedMin : 0);
+}
+function measureColumnContent(grid, column, min, max) {
+  if (!column.field || !grid.rows.length) {
+    return;
+  }
+  const id = grid.getColumnId(column);
+  const cells = [
+    ...grid.tbody?.querySelectorAll(":scope > tr.dg-data-row:not([hidden]) > td[data-column-id]") ?? []
+  ].filter((cell) => cell.getAttribute("data-column-id") === id);
+  if (!cells.length) {
+    return;
+  }
+  let width = 0;
+  for (const td of cells) {
+    width = Math.max(width, getTextWidth(`${td.textContent}0000`, td, true));
+  }
+  return Math.max(min, Math.min(max, width));
+}
+function commitColumnWidth(grid, th, width) {
+  th.setAttribute("width", String(width));
+  const id = th.getAttribute("data-column-id");
+  const column = grid.options.columns.find((c) => grid.getColumnId(c) === id);
+  if (column) {
+    column.width = width;
+  }
+  grid.queueFrozenSync();
+  dispatch(grid, "columnResized", { id, col: th.getAttribute("field"), width: th.getAttribute("width") });
 }
 
 // src/utils/controlClasses.js
@@ -1491,411 +1943,6 @@ function off(target, types, listener, options) {
   for (const type of types) {
     target.removeEventListener(type, listener, options);
   }
-}
-
-// src/utils/getTextWidth.js
-var canvas;
-function getTextWidth(text, el = document.body, withPadding = false) {
-  const styles = window.getComputedStyle(el || document.createElement("div"));
-  const fontWeight = styles.getPropertyValue("font-weight") || "normal";
-  const fontSize = styles.getPropertyValue("font-size") || "1rem";
-  const fontFamily = styles.getPropertyValue("font-family") || "Arial";
-  let padding = 0;
-  if (withPadding) {
-    const paddingLeft = styles.getPropertyValue("padding-left") || "0";
-    const paddingRight = styles.getPropertyValue("padding-right") || "0";
-    padding = Number.parseInt(paddingLeft) + Number.parseInt(paddingRight);
-  }
-  if (!canvas) {
-    canvas = document.createElement("canvas");
-  }
-  const context = canvas.getContext("2d");
-  context.font = `${fontWeight} ${fontSize} ${fontFamily}`;
-  const metrics = context.measureText(text);
-  return Math.floor(metrics.width) + padding;
-}
-
-// node_modules/@lekoala/floating/src/floating.js
-function crossAxisFor(side) {
-  return side === "top" || side === "bottom" ? "x" : "y";
-}
-var OPPOSITE = { top: "bottom", bottom: "top", left: "right", right: "left" };
-var PLACEMENTS = new Set(Object.keys(OPPOSITE).flatMap((side) => [side, `${side}-start`, `${side}-end`]));
-var COORDINATE_SPACES = new Set(["viewport", "document"]);
-function parsePlacement(placement) {
-  if (!PLACEMENTS.has(placement))
-    throw new TypeError(`Unknown placement: ${placement}`);
-  const [side, align = null] = placement.split("-");
-  return { side, align, crossAxis: crossAxisFor(side) };
-}
-function computeCoords(reference, floating, side, align, rtl, distance) {
-  const crossAxis = crossAxisFor(side);
-  const commonX = reference.x + reference.width / 2 - floating.width / 2;
-  const commonY = reference.y + reference.height / 2 - floating.height / 2;
-  const commonAlign = reference[crossAxis === "x" ? "width" : "height"] / 2 - floating[crossAxis === "x" ? "width" : "height"] / 2;
-  let coords;
-  switch (side) {
-    case "top":
-      coords = { x: commonX, y: reference.y - floating.height - distance };
-      break;
-    case "bottom":
-      coords = { x: commonX, y: reference.y + reference.height + distance };
-      break;
-    case "right":
-      coords = { x: reference.x + reference.width + distance, y: commonY };
-      break;
-    case "left":
-      coords = { x: reference.x - floating.width - distance, y: commonY };
-      break;
-    default:
-      coords = { x: reference.x, y: reference.y };
-  }
-  if (align === "start" || align === "end") {
-    const direction = (rtl && crossAxis === "x" ? -1 : 1) * (align === "end" ? 1 : -1);
-    coords[crossAxis] += commonAlign * direction;
-  }
-  return coords;
-}
-function overflowOn(position, size, start, end) {
-  return Math.max(start - position, 0) + Math.max(position + size - end, 0);
-}
-function isRTL(reference) {
-  const win = reference.ownerDocument?.defaultView;
-  if (win && reference instanceof win.Element) {
-    return win.getComputedStyle(reference).direction === "rtl";
-  }
-  return "dir" in reference && reference.dir === "rtl";
-}
-var STABLE_SCROLLBAR_MAX_WIDTH = 25;
-function getViewportBoundary(doc) {
-  const win = doc.defaultView;
-  if (!win)
-    return null;
-  const docEl = doc.documentElement;
-  const visualViewport = win.visualViewport;
-  const x = visualViewport?.offsetLeft || 0;
-  const y = visualViewport?.offsetTop || 0;
-  let width = visualViewport?.width || docEl.clientWidth || win.innerWidth;
-  const height = visualViewport?.height || docEl.clientHeight || win.innerHeight;
-  const reserved = doc.compatMode === "BackCompat" ? width - docEl.clientWidth : docEl.clientWidth - docEl.getBoundingClientRect().width;
-  if (reserved > 0 && reserved <= STABLE_SCROLLBAR_MAX_WIDTH) {
-    const gutter = win.getComputedStyle?.(docEl).scrollbarGutter;
-    if (gutter && gutter !== "auto")
-      width -= reserved;
-  }
-  return { x, y, width, height, right: x + width, bottom: y + height };
-}
-function getBoundary(reference, options) {
-  return options.scope ? options.scope.getBoundingClientRect() : getViewportBoundary(reference.ownerDocument);
-}
-function clampToBoundary(position, size, start, end, padding) {
-  const paddedMin = start + padding;
-  const paddedMax = end - size - padding;
-  const fitsPadded = paddedMax >= paddedMin;
-  const min = fitsPadded ? paddedMin : start;
-  const max = fitsPadded ? paddedMax : end - size;
-  return Math.max(min, Math.min(position, max));
-}
-function arrowPercent(referenceCenter, boxStart, size) {
-  if (!size)
-    return 50;
-  const percent = (referenceCenter - boxStart) / size * 100;
-  return Math.round(Math.min(100, Math.max(0, percent)) * 1000) / 1000;
-}
-function isOutsideBoundary(rects, boundary) {
-  for (let i = 0;i < rects.length; i++) {
-    const rect = rects[i];
-    if (rect.right >= boundary.x && rect.left <= boundary.right && rect.bottom >= boundary.y && rect.top <= boundary.bottom) {
-      return false;
-    }
-  }
-  return true;
-}
-function getAvailableHeight(referenceRect, side, boundary, distance, padding) {
-  if (side === "top") {
-    return Math.max(0, referenceRect.top - boundary.y - distance - padding);
-  }
-  if (side === "bottom") {
-    return Math.max(0, boundary.bottom - referenceRect.bottom - distance - padding);
-  }
-  return Math.max(0, boundary.height - padding * 2);
-}
-function isVisible(element) {
-  if (element.hidden)
-    return false;
-  if (typeof element.checkVisibility === "function")
-    return element.checkVisibility();
-  return element.getClientRects().length > 0;
-}
-function getFloatingSize(floating) {
-  const width = floating.offsetWidth;
-  const height = floating.offsetHeight;
-  if (width && height)
-    return { width, height };
-  const rect = floating.getBoundingClientRect();
-  return { width: width || rect.width, height: height || rect.height };
-}
-var trackers = new WeakMap;
-var TYPE_PRIORITY = { scroll: 0, resize: 1, "element-resize": 2 };
-function createTracker(doc) {
-  const win = doc.defaultView;
-  if (!win)
-    throw new TypeError("floating must belong to a document with a browsing context");
-  const subscriptions = new Set;
-  const pending = new Map;
-  const ResizeObserverCtor = win.ResizeObserver;
-  let tick = false;
-  let listening = false;
-  const visualViewport = win.visualViewport;
-  function queue(subscription, type) {
-    const current = pending.get(subscription);
-    if (current === undefined || TYPE_PRIORITY[type] > TYPE_PRIORITY[current]) {
-      pending.set(subscription, type);
-    }
-  }
-  function scheduleFlush() {
-    if (tick)
-      return;
-    tick = true;
-    win.requestAnimationFrame(() => {
-      const notifications = [...pending];
-      pending.clear();
-      tick = false;
-      for (const [subscription, type] of notifications) {
-        if (!subscriptions.has(subscription) || !subscription.floating.isConnected)
-          continue;
-        try {
-          subscription.callback({ type });
-        } catch (error) {
-          reportError(error);
-        }
-      }
-    });
-  }
-  function reportError(error) {
-    if (typeof win.reportError === "function")
-      win.reportError(error);
-    else
-      win.setTimeout(() => {
-        throw error;
-      });
-  }
-  function notifyAll(type) {
-    for (const subscription of subscriptions)
-      queue(subscription, type);
-    scheduleFlush();
-  }
-  function observeSizes(subscription) {
-    if (!ResizeObserverCtor)
-      return null;
-    const primed = new Set;
-    const observer = new ResizeObserverCtor((entries) => {
-      let changed = false;
-      for (const entry of entries) {
-        if (primed.has(entry.target))
-          changed = true;
-        else
-          primed.add(entry.target);
-      }
-      if (!changed)
-        return;
-      queue(subscription, "element-resize");
-      scheduleFlush();
-    });
-    const { reference, floating } = subscription;
-    if (reference)
-      observer.observe(reference);
-    if (floating !== reference)
-      observer.observe(floating);
-    return observer;
-  }
-  const onScroll = () => notifyAll("scroll");
-  const onResize = () => notifyAll("resize");
-  function startListening() {
-    if (listening)
-      return;
-    doc.addEventListener("scroll", onScroll, { passive: true, capture: true });
-    win.addEventListener("resize", onResize, { passive: true });
-    visualViewport?.addEventListener("scroll", onScroll, { passive: true });
-    visualViewport?.addEventListener("resize", onResize, { passive: true });
-    listening = true;
-  }
-  function stopListening() {
-    if (!listening)
-      return;
-    doc.removeEventListener("scroll", onScroll, { capture: true });
-    win.removeEventListener("resize", onResize);
-    visualViewport?.removeEventListener("scroll", onScroll);
-    visualViewport?.removeEventListener("resize", onResize);
-    listening = false;
-  }
-  return {
-    add(reference, floating, callback) {
-      const subscription = { reference, floating, callback };
-      subscriptions.add(subscription);
-      startListening();
-      const observer = observeSizes(subscription);
-      let stopped = false;
-      return () => {
-        if (stopped)
-          return;
-        stopped = true;
-        subscriptions.delete(subscription);
-        pending.delete(subscription);
-        observer?.disconnect();
-        if (subscriptions.size === 0)
-          stopListening();
-      };
-    }
-  };
-}
-function trackerFor(element) {
-  const doc = element.ownerDocument;
-  let tracker = trackers.get(doc);
-  if (!tracker) {
-    tracker = createTracker(doc);
-    trackers.set(doc, tracker);
-  }
-  return tracker;
-}
-function autoUpdate(reference, floating, callback) {
-  if (!floating?.ownerDocument) {
-    throw new TypeError("autoUpdate() expects a floating HTMLElement");
-  }
-  if (reference && reference.ownerDocument !== floating.ownerDocument) {
-    throw new TypeError("reference and floating must belong to the same document");
-  }
-  if (typeof callback !== "function")
-    throw new TypeError("callback must be a function");
-  return trackerFor(floating).add(reference, floating, callback);
-}
-function positionOnce(reference, floating, options) {
-  const placement = options.placement === undefined ? "bottom-start" : options.placement;
-  let { side, align, crossAxis } = parsePlacement(placement);
-  const coordinateSpace = options.coordinateSpace === undefined ? "viewport" : options.coordinateSpace;
-  if (!COORDINATE_SPACES.has(coordinateSpace)) {
-    throw new TypeError(`Unknown coordinateSpace: ${coordinateSpace}`);
-  }
-  if (!isVisible(floating))
-    return null;
-  const distance = options.distance || 0;
-  const flip = options.flip !== false;
-  const shift = options.shift !== false;
-  const shiftPadding = options.shiftPadding ?? 4;
-  const rtl = align ? isRTL(reference) : false;
-  const rects = reference.getClientRects();
-  if (!rects.length)
-    return null;
-  const rectFor = (s) => s === "bottom" ? rects[rects.length - 1] : rects[0];
-  const boundary = getBoundary(reference, options);
-  if (!boundary || isOutsideBoundary(rects, boundary))
-    return null;
-  const floatingRect = getFloatingSize(floating);
-  const limits = {
-    x: { size: floatingRect.width, start: boundary.x, end: boundary.right },
-    y: { size: floatingRect.height, start: boundary.y, end: boundary.bottom }
-  };
-  const place = (nextSide, nextAlign) => computeCoords(rectFor(nextSide), floatingRect, nextSide, nextAlign, rtl, distance);
-  const overflowAt = (position, axis) => {
-    const { size, start, end } = limits[axis];
-    return overflowOn(position, size, start + shiftPadding, end - shiftPadding);
-  };
-  const shiftedOverflowAt = (position, axis) => {
-    const { size, start, end } = limits[axis];
-    return overflowAt(shift ? clampToBoundary(position, size, start, end, shiftPadding) : position, axis);
-  };
-  let coords = place(side, align);
-  const overflowFor = (nextSide, at) => {
-    const cross = crossAxisFor(nextSide);
-    const main = cross === "x" ? "y" : "x";
-    const mainOverflow = overflowAt(at[main], main);
-    return { main: mainOverflow, total: mainOverflow + shiftedOverflowAt(at[cross], cross) };
-  };
-  if (flip) {
-    let best = overflowFor(side, coords);
-    const consider = (nextSide) => {
-      const next = place(nextSide, align);
-      const overflow = overflowFor(nextSide, next);
-      if (overflow.total < best.total) {
-        side = nextSide;
-        coords = next;
-        best = overflow;
-      }
-    };
-    if (best.main > 0)
-      consider(OPPOSITE[side]);
-    if (crossAxis === "y" && best.main > 0) {
-      consider("top");
-      consider("bottom");
-    }
-    crossAxis = crossAxisFor(side);
-  }
-  if (crossAxis === "x" && shift && align) {
-    const overflow = overflowAt(coords.x, "x");
-    if (overflow > 0) {
-      const nextAlign = align === "end" ? "start" : "end";
-      const candidate = place(side, nextAlign);
-      if (overflowAt(candidate.x, "x") < overflow) {
-        align = nextAlign;
-        coords = candidate;
-      }
-    }
-  }
-  if (shift) {
-    const { size, start, end } = limits[crossAxis];
-    coords[crossAxis] = clampToBoundary(coords[crossAxis], size, start, end, shiftPadding);
-  }
-  const resolvedRect = rectFor(side);
-  const arrowX = arrowPercent(resolvedRect.x + resolvedRect.width / 2, coords.x, floatingRect.width);
-  const arrowY = arrowPercent(resolvedRect.y + resolvedRect.height / 2, coords.y, floatingRect.height);
-  const availableHeight = `${getAvailableHeight(resolvedRect, side, boundary, distance, shiftPadding)}px`;
-  const { style } = floating;
-  const roomChanged = style.getPropertyValue("--available-height") !== availableHeight;
-  const win = coordinateSpace === "document" ? reference.ownerDocument.defaultView : null;
-  const originX = win ? win.scrollX : 0;
-  const originY = win ? win.scrollY : 0;
-  style.left = `${coords.x + originX}px`;
-  style.top = `${coords.y + originY}px`;
-  style.setProperty("--arrow-x", `${arrowX}%`);
-  style.setProperty("--arrow-y", `${arrowY}%`);
-  style.setProperty("--available-height", availableHeight);
-  const resolved = align ? `${side}-${align}` : side;
-  floating.dataset.placement = resolved;
-  return {
-    width: floatingRect.width,
-    height: floatingRect.height,
-    roomChanged,
-    placement: resolved
-  };
-}
-function reposition(reference, floating, options = {}) {
-  const measured = positionOnce(reference, floating, options);
-  if (!measured)
-    return false;
-  if (measured.roomChanged) {
-    const settled = getFloatingSize(floating);
-    if (settled.width !== measured.width || settled.height !== measured.height) {
-      positionOnce(reference, floating, {
-        ...options,
-        placement: measured.placement,
-        flip: false
-      });
-    }
-  }
-  return true;
-}
-function repositionAt(x, y, floating, options = {}) {
-  const doc = floating.ownerDocument;
-  const win = doc.defaultView;
-  const reference = {
-    ownerDocument: doc,
-    get dir() {
-      const docEl = doc.documentElement;
-      return win && docEl ? win.getComputedStyle(docEl).direction : "";
-    },
-    getClientRects: () => win ? [new win.DOMRect(x, y, 0, 0)] : []
-  };
-  return reposition(reference, floating, options);
 }
 
 // src/utils/positionPopover.js
@@ -2065,6 +2112,11 @@ function clearMultiSelect(root) {
 function supportsPopover() {
   return "popover" in HTMLElement.prototype;
 }
+function closePopover(surface) {
+  try {
+    surface?.hidePopover();
+  } catch {}
+}
 
 // src/utils/spanningRow.js
 function createSpanningRow(grid, { id, className } = {}) {
@@ -2112,6 +2164,36 @@ function transformValue(value, transform, ctx) {
 var defaultControlClasses = { button: "", action: "", input: "", select: "", check: "", radio: "" };
 var plugins = {};
 var textInputState = new WeakMap;
+function filterControlText(mode, percent, state) {
+  if (mode === "text") {
+    return formatTextFilterQuery(state);
+  }
+  if (mode === "number") {
+    const number = Number(state.value);
+    const value = percent && Number.isFinite(number) ? number * 100 : state.value;
+    return formatTextFilterQuery({ operator: state.operator, value });
+  }
+  if (mode === "date") {
+    return formatDateFilterQuery(state);
+  }
+  return percent ? String(Number(state.value) * 100) : String(state.value ?? "");
+}
+function prefixedFilterOperator(operator, text) {
+  switch (operator) {
+    case "neq":
+      return `!=${text}`;
+    case "lt":
+      return `<${text}`;
+    case "lte":
+      return `<=${text}`;
+    case "gt":
+      return `>${text}`;
+    case "gte":
+      return `>=${text}`;
+    default:
+      return `${operator} ${text}`;
+  }
+}
 var labels = { ...DEFAULT_LABELS };
 var LABEL_PLACEHOLDER_PATTERN = /\{(\w+)\}/g;
 var CORE_EVENTS = [
@@ -2186,6 +2268,7 @@ var DEFAULT_OPTIONS = {
   rowDetailsStartOpen: false,
   detailsDisplay: "inline",
   filterDelay: 300,
+  filterDisplay: "row",
   searchable: false,
   searchPlaceholder: null,
   searchDelay: 300,
@@ -2204,6 +2287,10 @@ var OPTION_ATTRIBUTES = {
   sortable: { type: "boolean" },
   filterable: { type: "boolean" },
   "filter-delay": { option: "filterDelay", type: "integer" },
+  "filter-display": {
+    option: "filterDisplay",
+    parse: (value) => parseEnumAttribute(value, ["row", "menu"], "row")
+  },
   searchable: { type: "boolean" },
   "search-placeholder": { option: "searchPlaceholder", type: "string" },
   "search-delay": { option: "searchDelay", type: "integer" },
@@ -2313,6 +2400,11 @@ class DataGrid extends base_element_default {
   #instanceLabels;
   #optionDefaults;
   #filterSelector;
+  #filterPanel;
+  #filterAnchor;
+  #stopFilterPanel;
+  #focusFilterPanel;
+  #chipsSignature;
   #excludedRowElementSelector;
   #plugins;
   #initialQuery;
@@ -2342,6 +2434,11 @@ class DataGrid extends base_element_default {
     }
     this.#optionDefaults = createDefaultOptions();
     this.#filterSelector = "[id^=dg-filter]";
+    this.#filterPanel = null;
+    this.#filterAnchor = null;
+    this.#stopFilterPanel = null;
+    this.#focusFilterPanel = false;
+    this.#chipsSignature = "";
     this.#excludedRowElementSelector = "a,button,input,select,textarea,[contenteditable]:not([contenteditable='false']),[data-row-click-ignore]";
     this.#plugins = this.#initPlugins();
     this.#initialQuery = normalizeQuery(this.options.initialQuery);
@@ -2568,6 +2665,8 @@ class DataGrid extends base_element_default {
     } else {
       this.#updateStatus(this.rows.length ? this.formatLabel(this.labels.resultCount, { count: this.total ?? 0 }) : this.noData);
     }
+    this.#chipsSignature = "";
+    this.#renderFilterChrome();
     this.runPlugins("updateLabels");
   }
   #moreStatusText() {
@@ -2815,10 +2914,48 @@ class DataGrid extends base_element_default {
     return next;
   }
   #assignQuery(query) {
-    const previous = JSON.stringify(this.#query);
+    const previous = this.#query;
     this.#query = this.#normalizeRuntimeQuery(query);
-    if (JSON.stringify(this.#query) !== previous) {
+    if (JSON.stringify(this.#query) !== JSON.stringify(previous)) {
+      this.#syncSortHeaders();
+      this.#syncFilterControls(previous?.filters ?? {});
+      this.#renderFilterChrome();
       dispatch(this, "querychange", { query: this.query });
+    }
+  }
+  #syncSortHeaders() {
+    for (const th of this.headerRow?.children ?? []) {
+      const direction = this.getColumnSortDirection(th.getAttribute("field") ?? "");
+      if (direction) {
+        th.setAttribute("aria-sort", direction === "asc" ? "ascending" : "descending");
+        th.setAttribute("data-sort", direction);
+      } else {
+        th.removeAttribute("aria-sort");
+        th.removeAttribute("data-sort");
+      }
+    }
+  }
+  #syncFilterControls(previous) {
+    const filters = this.#query.filters ?? {};
+    const inputs = this.querySelectorAll(this.#filterSelector);
+    for (const input of inputs) {
+      const name = input.dataset.name;
+      if (!name || input.closest("data-grid") !== this) {
+        continue;
+      }
+      const next = JSON.stringify(filters[name]);
+      if (next === JSON.stringify(previous[name]) || next === JSON.stringify(this.#readFilterControl(input))) {
+        continue;
+      }
+      textInputState.get(input)?.apply.cancel();
+      const state = filters[name];
+      if (state) {
+        this.#writeFilterControl(input, state);
+      } else if (input.dataset.filterMode === "multi") {
+        clearMultiSelect(input);
+      } else {
+        input.value = "";
+      }
     }
   }
   #resetProgressiveState() {
@@ -3081,9 +3218,11 @@ class DataGrid extends base_element_default {
       case "sortable":
       case "filterable":
       case "filter-delay":
+      case "filter-display":
       case "reorder":
       case "autosize":
       case "resizable":
+      case "menu":
       case "autohide-pager":
         this.renderTable();
         break;
@@ -3159,8 +3298,10 @@ class DataGrid extends base_element_default {
     return this.refresh();
   }
   showPageSizeChanged() {
-    this.selectPerPage?.toggleAttribute("hidden", !this.options.showPageSize);
-    this.selectPerPage?.closest(".dg-select-field")?.toggleAttribute("hidden", !this.options.showPageSize);
+    const hidden = !this.options.showPageSize;
+    this.selectPerPage?.toggleAttribute("hidden", hidden);
+    this.selectPerPage?.closest(".dg-select-field")?.toggleAttribute("hidden", hidden);
+    this.selectPerPage?.closest(".dg-page-nav")?.toggleAttribute("hidden", hidden);
     this.updateMetaLabel();
   }
   responsiveChanged() {
@@ -3203,7 +3344,7 @@ class DataGrid extends base_element_default {
   }
   ensureTopbar() {
     const frame = this.querySelector(":scope > .dg-frame");
-    let topbar = this.querySelector(":scope > .dg-frame > .dg-topbar") ?? this.querySelector(":scope > .dg-topbar");
+    let topbar = this.querySelector(":scope > .dg-topbar");
     if (!topbar) {
       topbar = document.createElement("div");
       topbar.className = "dg-topbar";
@@ -3212,15 +3353,13 @@ class DataGrid extends base_element_default {
       const end = document.createElement("div");
       end.className = "dg-topbar-end";
       topbar.append(start, end);
-      if (frame) {
-        frame.insertBefore(topbar, frame.firstChild);
-      } else {
-        this.insertBefore(topbar, this.firstChild);
-      }
-      return topbar;
     }
-    if (frame && frame.firstElementChild !== topbar) {
-      frame.insertBefore(topbar, frame.firstChild);
+    if (frame) {
+      if (frame.previousElementSibling !== topbar) {
+        frame.before(topbar);
+      }
+    } else if (!topbar.parentNode) {
+      this.prepend(topbar);
     }
     let start = topbar.querySelector(":scope > .dg-topbar-start");
     let end = topbar.querySelector(":scope > .dg-topbar-end");
@@ -3238,8 +3377,9 @@ class DataGrid extends base_element_default {
     const startIndex = siblings.indexOf(start);
     const before = [];
     const after = [];
+    const chips = topbar.querySelector(":scope > .dg-filter-chips");
     for (const [index, node] of siblings.entries()) {
-      if (node === start || node === end) {
+      if (node === start || node === end || node === chips) {
         continue;
       }
       if (node.nodeType === Node.TEXT_NODE && (node.textContent ?? "").trim() === "" || node.nodeType === Node.COMMENT_NODE) {
@@ -3256,8 +3396,8 @@ class DataGrid extends base_element_default {
     if (topbar.firstElementChild !== start) {
       topbar.insertBefore(start, topbar.firstChild);
     }
-    if (topbar.lastElementChild !== end) {
-      topbar.appendChild(end);
+    if (topbar.lastElementChild !== (chips ?? end)) {
+      topbar.append(end, ...chips ? [chips] : []);
     }
     return topbar;
   }
@@ -3296,8 +3436,332 @@ class DataGrid extends base_element_default {
       apply: debounce(() => this.commitSearch(), this.options.searchDelay)
     });
     const end = this.ensureTopbar().querySelector(":scope > .dg-topbar-end");
-    end.appendChild(field);
+    end.insertBefore(field, end.querySelector(":scope > .dg-filters-toggle"));
     this.searchInput = input;
+  }
+  hasFilterPanel() {
+    if (!this.options.filterable || this.options.filterDisplay !== "menu" || !supportsPopover()) {
+      return false;
+    }
+    return !this.convertColumns(this.options.columns).some((column) => column.field && column.renderFilterCell && this.isColumnFilterable(column));
+  }
+  showFilters(field = null, anchor = null) {
+    if (!this.hasFilterPanel() || !this.isConnected) {
+      return false;
+    }
+    const panel = this.#ensureFilterPanel();
+    closePopover(panel);
+    this.#filterAnchor = anchor;
+    this.#focusFilterPanel = true;
+    this.#fillFilterPanel(field);
+    panel.showPopover();
+    return true;
+  }
+  #renderFilterChrome() {
+    if (!this.thead || !this.isConnected) {
+      return;
+    }
+    const toggle = this.querySelector(":scope > .dg-topbar .dg-filters-toggle");
+    if (this.hasFilterPanel()) {
+      this.#renderFiltersToggle(toggle);
+    } else {
+      toggle?.remove();
+      closePopover(this.#filterPanel);
+    }
+    this.#renderFilterChips();
+  }
+  #renderFiltersToggle(toggle) {
+    let button = toggle;
+    if (!button) {
+      button = document.createElement("button");
+      button.type = "button";
+      button.className = "dg-filters-toggle";
+      button.setAttribute("aria-expanded", "false");
+      styleControl(this, button, "action");
+      const end = this.ensureTopbar().querySelector(":scope > .dg-topbar-end");
+      const search = end.querySelector(":scope > .dg-search-field");
+      if (search) {
+        search.after(button);
+      } else {
+        end.prepend(button);
+      }
+    }
+    button.setAttribute("popovertarget", this.#ensureFilterPanel().id);
+    const count = Object.keys(this.#query.filters ?? {}).length;
+    button.title = this.labels.filters;
+    const icon = document.createElement("span");
+    icon.className = "dg-control-icon";
+    icon.setAttribute("aria-hidden", "true");
+    const label = document.createElement("span");
+    label.className = "dg-visually-hidden";
+    label.textContent = this.labels.filters;
+    const content = [icon, label];
+    if (count) {
+      const badge = document.createElement("span");
+      badge.className = "dg-filters-count";
+      badge.textContent = String(count);
+      content.push(" ", badge);
+    }
+    button.replaceChildren(...content);
+  }
+  #renderFilterChips() {
+    const existing = this.querySelector(":scope > .dg-topbar .dg-filter-chips");
+    const editable = this.hasFilterPanel();
+    const items = this.#filterChipItems(editable);
+    const signature = JSON.stringify([editable, items]);
+    if (signature === this.#chipsSignature && (existing || !items.length)) {
+      return;
+    }
+    this.#chipsSignature = signature;
+    const group = existing ?? document.createElement("div");
+    const active = document.activeElement;
+    const buttons = [...group.querySelectorAll("button")];
+    const focused = buttons.indexOf(active);
+    const focusInGroup = active instanceof Element && group.contains(active);
+    if (!items.length) {
+      group.remove();
+      if (focusInGroup) {
+        (this.querySelector(":scope > .dg-topbar .dg-filters-toggle") ?? this.searchInput)?.focus();
+      }
+      return;
+    }
+    group.className = "dg-filter-chips";
+    group.setAttribute("role", "group");
+    group.setAttribute("aria-label", this.labels.activeFilters);
+    const previous = new Map;
+    for (const child of [...group.children]) {
+      if (!(child instanceof HTMLElement) || !child.classList.contains("dg-filter-chip")) {
+        continue;
+      }
+      const field = child.dataset.field;
+      if (field) {
+        previous.set(field, child);
+      } else {
+        child.remove();
+      }
+    }
+    const ordered = [];
+    for (const { field, text } of items) {
+      let chip = previous.get(field);
+      previous.delete(field);
+      const labelTag = editable ? "button" : "span";
+      if (chip?.querySelector(".dg-filter-chip-label")?.tagName.toLowerCase() !== labelTag) {
+        chip?.remove();
+        chip = undefined;
+      }
+      if (!chip) {
+        chip = document.createElement("span");
+        chip.className = "dg-filter-chip";
+        chip.dataset.field = field;
+        const label = document.createElement(labelTag);
+        label.className = "dg-filter-chip-label";
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.className = "dg-filter-chip-remove";
+        chip.append(label, remove);
+      }
+      const label = chip.querySelector(".dg-filter-chip-label");
+      if (label instanceof HTMLButtonElement) {
+        label.type = "button";
+        label.dataset.name = field;
+        label.setAttribute("aria-haspopup", "dialog");
+      }
+      label.textContent = text;
+      const remove = chip.querySelector(".dg-filter-chip-remove");
+      remove.dataset.name = field;
+      const name = this.formatLabel(this.labels.removeFilter, { filter: text });
+      remove.setAttribute("aria-label", name);
+      remove.title = name;
+      ordered.push(chip);
+    }
+    for (let index = 0;index < ordered.length; index++) {
+      const chip = ordered[index];
+      if (group.children[index] !== chip) {
+        group.insertBefore(chip, group.children[index] ?? null);
+      }
+    }
+    for (const chip of previous.values()) {
+      chip.remove();
+    }
+    let clear = group.querySelector(":scope > .dg-filters-clear");
+    if (items.length > 1) {
+      if (!clear) {
+        clear = document.createElement("button");
+        clear.type = "button";
+        clear.className = "dg-filters-clear";
+      }
+      clear.textContent = this.labels.clearFilters;
+      group.appendChild(clear);
+    } else {
+      clear?.remove();
+    }
+    if (!existing) {
+      this.ensureTopbar().appendChild(group);
+    }
+    if (focusInGroup && active instanceof HTMLElement && document.activeElement !== active) {
+      if (group.contains(active)) {
+        active.focus();
+      } else {
+        const next = [...group.querySelectorAll("button")];
+        next[Math.min(Math.max(focused, 0), next.length - 1)]?.focus();
+      }
+    }
+  }
+  #filterChipItems(all) {
+    if (!this.options.filterable) {
+      return [];
+    }
+    const items = [];
+    for (const [field, state] of Object.entries(this.#query.filters ?? {})) {
+      const column = this.getCol(field);
+      if (!all && column && this.isColumnFilterable(column) && !isColumnHidden(column)) {
+        continue;
+      }
+      const text = this.formatLabel(this.labels.filterChip, {
+        column: column?.title || field,
+        value: this.#filterValueText(column, state)
+      });
+      items.push({ field, text });
+    }
+    return items;
+  }
+  #filterValueText(column, state) {
+    if (state.operator === "empty" || state.operator === "notEmpty") {
+      return state.operator;
+    }
+    if (state.operator === "between" && Array.isArray(state.value)) {
+      return state.value.join("–");
+    }
+    const type = column ? getColumnFilterType(column) : "text";
+    if (type === "boolean" || type === "select") {
+      let text = "";
+      if (type === "boolean") {
+        text = String(state.value) === "true" ? this.labels.booleanTrue : this.labels.booleanFalse;
+      } else {
+        const options = column ? this.getFilterOptions(column) : [];
+        const values = Array.isArray(state.value) ? state.value : [state.value];
+        text = values.map((value) => `${options.find((option) => `${option.value}` === `${value}`)?.text ?? value}`).join(", ");
+      }
+      if (state.operator === "eq" || state.operator === "in") {
+        return text;
+      }
+      return prefixedFilterOperator(state.operator, text);
+    }
+    return filterControlText(type, Boolean(column && isPercentColumn(column)), state);
+  }
+  #ensureFilterPanel() {
+    if (this.#filterPanel) {
+      if (this.#filterPanel.parentNode !== this) {
+        this.appendChild(this.#filterPanel);
+      }
+      return this.#filterPanel;
+    }
+    const panel = document.createElement("div");
+    panel.id = randstr("dg-panel-");
+    panel.className = "dg-filter-panel";
+    panel.popover = "auto";
+    panel.setAttribute("role", "dialog");
+    panel.addEventListener("beforetoggle", (event) => this.#filterPanelToggling(event));
+    panel.addEventListener("toggle", (event) => this.#filterPanelToggled(event));
+    this.appendChild(panel);
+    this.#filterPanel = panel;
+    return panel;
+  }
+  #fillFilterPanel(field) {
+    const panel = this.#ensureFilterPanel();
+    this.#releaseFilterPanel();
+    panel.setAttribute("aria-label", this.labels.filters);
+    const filters = this.#query.filters ?? {};
+    const columns = this.buildColumns().filter((column) => column.field && !column.attr && !column.renderFilterCell && this.isColumnFilterable(column) && (field ? column.field === field : !column.hidden || filters[column.field] !== undefined));
+    for (const column of columns) {
+      const row = document.createElement("div");
+      row.className = "dg-filter-panel-field";
+      const label = document.createElement("label");
+      label.id = randstr("dg-label-");
+      label.textContent = column.title || column.field || "";
+      const control = this.createFilterElement(column, label);
+      if (!(control instanceof HTMLDivElement)) {
+        label.htmlFor = control.id;
+        styleControl(this, control, control instanceof HTMLSelectElement ? "select" : "input");
+      }
+      row.append(label, this.#prepareFilterControl(control, column));
+      panel.appendChild(row);
+    }
+    this.#registerFilterInputs(panel);
+  }
+  #releaseFilterPanel() {
+    const panel = this.#filterPanel;
+    if (!panel) {
+      return;
+    }
+    for (const input of panel.querySelectorAll("input")) {
+      textInputState.get(input)?.apply.flush();
+    }
+    this.#cancelTextInputs(panel);
+    panel.replaceChildren();
+  }
+  #filterPanelToggling(event) {
+    if (event.newState === "closed") {
+      this.#releaseFilterPanel();
+    }
+  }
+  #filterPanelToggled(event) {
+    const panel = this.#filterPanel;
+    if (!panel) {
+      return;
+    }
+    const button = this.querySelector(":scope > .dg-topbar .dg-filters-toggle");
+    const anchor = this.#filterAnchor?.isConnected ? this.#filterAnchor : button;
+    if (event.newState !== "open") {
+      this.#stopFilterPanel?.();
+      this.#stopFilterPanel = null;
+      button?.setAttribute("aria-expanded", "false");
+      const active = document.activeElement;
+      if (anchor?.isConnected && (!active || active === document.body || panel.contains(active))) {
+        anchor.focus();
+      }
+      return;
+    }
+    if (anchor === button) {
+      button?.setAttribute("aria-expanded", "true");
+    }
+    if (anchor) {
+      const placement = anchor.closest(".dg-filter-chips") ? "bottom-start" : "bottom-end";
+      const update = () => {
+        if (!anchor.isConnected) {
+          closePopover(panel);
+          return false;
+        }
+        return reposition(anchor, panel, { placement, distance: 2 });
+      };
+      if (update()) {
+        this.#stopFilterPanel = autoUpdate(anchor, panel, update);
+      }
+    }
+    if (this.#focusFilterPanel) {
+      this.#focusFilterPanel = false;
+      panel.querySelector("input, select, button")?.focus();
+    }
+  }
+  #handleFilterChromeClick(event, target) {
+    const button = target.closest(".dg-filters-toggle, .dg-filter-chip-label, .dg-filter-chip-remove, .dg-filters-clear");
+    if (!(button instanceof HTMLButtonElement) || !this.ownsControl(button)) {
+      return false;
+    }
+    const field = button.dataset.name ?? "";
+    if (button.classList.contains("dg-filters-toggle")) {
+      this.#filterAnchor = null;
+      this.#focusFilterPanel = event.detail === 0;
+      this.#fillFilterPanel(null);
+    } else if (button.classList.contains("dg-filter-chip-label")) {
+      this.showFilters(field, button);
+    } else if (button.classList.contains("dg-filter-chip-remove")) {
+      const { [field]: _removed, ...filters } = this.#query.filters ?? {};
+      this.setQuery({ filters });
+    } else {
+      this.setQuery({ filters: {} });
+    }
+    return true;
   }
   commitSearch() {
     const input = this.searchInput;
@@ -3394,7 +3858,7 @@ class DataGrid extends base_element_default {
     } else {
       scroll.className = "dg-scroll";
     }
-    if (this.querySelector(":scope > .dg-topbar, :scope > .dg-frame > .dg-topbar")) {
+    if (this.querySelector(":scope > .dg-topbar")) {
       this.ensureTopbar();
     }
     const footer = frame.querySelector(":scope > .dg-footer");
@@ -3486,6 +3950,16 @@ class DataGrid extends base_element_default {
         state.composing = false;
       }
     }
+    this.#stopFilterPanel?.();
+    this.#stopFilterPanel = null;
+    if (this.#filterPanel) {
+      this.#cancelTextInputs(this.#filterPanel);
+      closePopover(this.#filterPanel);
+      this.#filterPanel.replaceChildren();
+    }
+    this.#filterAnchor = null;
+    this.#focusFilterPanel = false;
+    this.querySelector(":scope > .dg-topbar .dg-filters-toggle")?.setAttribute("aria-expanded", "false");
     off(this, CORE_EVENTS, this);
     if (this.#frozenFrame !== null) {
       cancelAnimationFrame(this.#frozenFrame);
@@ -3571,6 +4045,9 @@ class DataGrid extends base_element_default {
     if (more && this.ownsControl(more)) {
       return this.loadMore();
     }
+    if (this.#handleFilterChromeClick(event, target)) {
+      return;
+    }
     const sortButton = target.closest(".dg-sort");
     if (sortButton && this.ownsControl(sortButton)) {
       const th = sortButton.closest("th.dg-sortable");
@@ -3631,12 +4108,12 @@ class DataGrid extends base_element_default {
     }
     const filter = target.closest(this.#filterSelector);
     if (filter && this.ownsControl(filter) && /select/i.test(filter.tagName)) {
-      return this.filterData();
+      return this.#commitFilterControl(filter);
     }
     const multi = target.closest(".dg-multiselect");
     if (multi && this.ownsControl(multi)) {
       updateMultiSelectSummary(multi);
-      return this.filterData();
+      return this.#commitFilterControl(multi);
     }
   }
   #handleInput(target) {
@@ -3680,10 +4157,10 @@ class DataGrid extends base_element_default {
         return this.commitSearch();
       }
       const filter = target.closest(this.#filterSelector);
-      if (this.ownsControl(filter) && state && input.value) {
+      if (this.ownsControl(filter) && state && input.value && !filter?.closest(".dg-filter-panel")) {
         input.value = "";
         state.apply.cancel();
-        return this.filterData();
+        return this.#commitFilterControl(filter);
       }
     }
   }
@@ -3799,11 +4276,12 @@ class DataGrid extends base_element_default {
           continue;
         }
         cell.toggleAttribute("hidden", hidden);
-        cell.classList.toggle("dg-responsive-hidden", Boolean(column.responsiveHidden));
+        cell.classList.toggle("dg-responsive-hidden", isColumnFolded(column));
       }
     }
     this.#syncSpanningCells();
     this.#syncAggregateVisibility();
+    this.#renderFilterChips();
     this.renderFooter();
     this.queueFrozenSync();
   }
@@ -4179,17 +4657,6 @@ class DataGrid extends base_element_default {
         direction: next === "ascending" ? "asc" : "desc"
       }
     ];
-    const headers = this.querySelectorAll("thead tr.dg-head-columns th");
-    for (const th of headers) {
-      const match = sort.find((s) => s.field === th.getAttribute("field"));
-      if (match) {
-        th.setAttribute("aria-sort", match.direction === "asc" ? "ascending" : "descending");
-        th.setAttribute("data-sort", match.direction);
-      } else {
-        th.removeAttribute("aria-sort");
-        th.removeAttribute("data-sort");
-      }
-    }
     return this.setQuery({ sort });
   }
   #sort(columnName, direction) {
@@ -4237,7 +4704,8 @@ class DataGrid extends base_element_default {
   }
   filterData() {
     this.log("filter data");
-    const filters = {};
+    const current = this.#query.filters ?? {};
+    const read = {};
     const inputs = this.querySelectorAll(this.#filterSelector);
     for (const input of inputs) {
       const name = input.dataset.name;
@@ -4245,9 +4713,29 @@ class DataGrid extends base_element_default {
         continue;
       }
       const filter = this.#readFilterControl(input);
+      if (!Object.hasOwn(read, name) || JSON.stringify(filter) !== JSON.stringify(current[name])) {
+        read[name] = filter;
+      }
+    }
+    const filters = {};
+    for (const [name, filter] of Object.entries(read)) {
       if (filter) {
         filters[name] = filter;
       }
+    }
+    return this.setQuery({ filters });
+  }
+  #commitFilterControl(input) {
+    const name = input.dataset.name;
+    if (!name || !input.classList.contains("dg-filter-control")) {
+      return this.filterData();
+    }
+    const filter = this.#readFilterControl(input);
+    const filters = { ...this.#query.filters ?? {} };
+    if (filter) {
+      filters[name] = filter;
+    } else {
+      delete filters[name];
     }
     return this.setQuery({ filters });
   }
@@ -4291,6 +4779,7 @@ class DataGrid extends base_element_default {
     this.renderHeader();
     this.renderFooter();
     this.#renderAggregates();
+    this.#renderFilterChrome();
     this.runPlugins("afterRender", "table");
     this.queueFrozenSync();
     this.#syncScrollTabStop();
@@ -4503,7 +4992,7 @@ class DataGrid extends base_element_default {
     let idx = 0;
     const tr = document.createElement("tr");
     tr.setAttribute("class", "dg-head-filters");
-    if (!this.options.filterable) {
+    if (!this.options.filterable || this.hasFilterPanel()) {
       tr.setAttribute("hidden", "");
     }
     const headerThs = Array.from(thead?.querySelectorAll("tr.dg-head-columns th") ?? []);
@@ -4552,57 +5041,33 @@ class DataGrid extends base_element_default {
       const input = el;
       textInputState.set(input, {
         composing: false,
-        apply: debounce(() => this.filterData(), this.options.filterDelay)
+        apply: debounce(() => this.#commitFilterControl(input), this.options.filterDelay)
       });
     }
   }
   renderDefaultFilterCell(th, column, relatedTh) {
-    const filter = this.createFilterElement(column, relatedTh);
-    const field = column.field;
-    if (field) {
-      const filterState = this.#query.filters?.[field];
-      if (filterState) {
-        this.#writeFilterControl(filter, filterState);
-      }
+    th.appendChild(this.#prepareFilterControl(this.createFilterElement(column, relatedTh), column));
+  }
+  #prepareFilterControl(filter, column) {
+    const filterState = column.field ? this.#query.filters?.[column.field] : undefined;
+    if (filterState) {
+      this.#writeFilterControl(filter, filterState);
     }
-    if (filter instanceof HTMLSelectElement) {
-      const field = document.createElement("span");
-      field.className = "dg-select-field";
-      field.appendChild(filter);
-      th.appendChild(field);
-    } else if (filter instanceof HTMLInputElement) {
-      const field = document.createElement("span");
-      field.className = "dg-text-field";
-      field.appendChild(filter);
-      th.appendChild(field);
-    } else {
-      th.appendChild(filter);
+    if (filter instanceof HTMLDivElement) {
+      return filter;
     }
+    const field = document.createElement("span");
+    field.className = filter instanceof HTMLSelectElement ? "dg-select-field" : "dg-text-field";
+    field.appendChild(filter);
+    return field;
   }
   #writeFilterControl(filter, filterState) {
-    const mode = filter.dataset.filterMode;
+    const mode = filter.dataset.filterMode ?? "";
     if (mode === "multi") {
       setMultiSelectValues(filter, Array.isArray(filterState.value) ? filterState.value : []);
       return;
     }
-    if (mode === "text") {
-      filter.value = formatTextFilterQuery(filterState);
-      return;
-    }
-    if (mode === "number") {
-      const numericValue = Number(filterState.value);
-      const value = filter.dataset.percent === "true" && Number.isFinite(numericValue) ? numericValue * 100 : filterState.value;
-      filter.value = formatTextFilterQuery({
-        operator: filterState.operator,
-        value
-      });
-      return;
-    }
-    if (mode === "date") {
-      filter.value = formatDateFilterQuery(filterState);
-      return;
-    }
-    filter.value = filter.dataset.percent === "true" ? String(Number(filterState.value) * 100) : String(filterState.value ?? "");
+    filter.value = filterControlText(mode, filter.dataset.percent === "true", filterState);
   }
   createFilterElement(column, relatedTh) {
     const type = getColumnFilterType(column);
@@ -4937,6 +5402,7 @@ class DataGrid extends base_element_default {
     }
     this.inputPage.max = `${this.pages}`;
     this.inputPage.value = `${this.#query.page}`;
+    this.inputPage.style.setProperty("--dg-page-digits", `${String(this.pages).length}`);
     this.inputPage.disabled = this.pages < 2;
     this.updatePageStatus();
     return this;
@@ -5112,18 +5578,7 @@ class ColumnResizer extends base_plugin_default {
         grid.queueFrozenSync();
         return;
       }
-      const column = grid.options.columns.find((c) => grid.getColumnId(c) === col.getAttribute("data-column-id"));
-      if (column) {
-        const width = Number(col.getAttribute("width"));
-        if (Number.isFinite(width)) {
-          column.width = width;
-        }
-      }
-      dispatch(grid, "columnResized", {
-        id: col.getAttribute("data-column-id"),
-        col: col.getAttribute("field"),
-        width: col.getAttribute("width")
-      });
+      commitColumnWidth(grid, col, Number(col.getAttribute("width")));
     };
     resizer.addEventListener("pointermove", pointerMoveHandler, { signal });
     resizer.addEventListener("pointerup", pointerEndHandler(true), { signal, once: true });
@@ -5132,106 +5587,576 @@ class ColumnResizer extends base_plugin_default {
 }
 var column_resizer_default = ColumnResizer;
 
+// src/utils/moveColumn.js
+function moveColumn(grid, columnId, targetId) {
+  if (!columnId || !targetId || columnId === targetId || columnId.startsWith("$") || targetId.startsWith("$")) {
+    return false;
+  }
+  const cols = grid.options.columns;
+  const from = cols.findIndex((c) => grid.getColumnId(c) === columnId);
+  const to = cols.findIndex((c) => grid.getColumnId(c) === targetId);
+  if (from === -1 || to === -1) {
+    return false;
+  }
+  cols.splice(to, 0, ...cols.splice(from, 1));
+  grid.renderTable();
+  grid.renderBody();
+  dispatch(grid, "columnReordered", { col: columnId, from, to });
+  return true;
+}
+
 // src/plugins/context-menu.js
 class ContextMenu extends base_plugin_default {
   constructor(grid) {
     super(grid);
     this.menu = null;
+    this.columnsMenu = null;
+    this.control = null;
+    this.field = null;
+    this.anchor = null;
+    this.keyboardOpen = false;
+    this.positioning = new Map;
+    this.menuFocusInside = false;
   }
   connected() {
-    if (typeof HTMLElement.prototype.showPopover === "function") {
+    if (supportsPopover()) {
       this.grid.addEventListener("contextmenu", this);
+      this.grid.addEventListener("click", this);
     }
+    this.grid.addEventListener("columnVisibility", this);
   }
   disconnected() {
     this.grid.removeEventListener("contextmenu", this);
+    this.grid.removeEventListener("click", this);
+    this.grid.removeEventListener("columnVisibility", this);
+    this.control?.remove();
+    this.control = null;
+    for (const stop of this.positioning.values()) {
+      stop();
+    }
+    this.positioning.clear();
     this.menu?.remove();
+    this.columnsMenu?.remove();
     this.menu = null;
+    this.columnsMenu = null;
+    this.field = null;
+    this.anchor = null;
+  }
+  get enabled() {
+    return Boolean(this.grid.options.menu) && supportsPopover();
+  }
+  #ensureMenus() {
+    if (this.menu || !this.grid.isConnected || !supportsPopover()) {
+      return this.menu;
+    }
+    const doc = this.grid.ownerDocument;
+    const menu = doc.createElement("ul");
+    menu.id = randstr("dg-column-menu-");
+    menu.className = "dg-menu dg-column-menu";
+    menu.popover = "auto";
+    const columnsMenu = doc.createElement("ul");
+    columnsMenu.id = randstr("dg-columns-menu-");
+    columnsMenu.className = "dg-menu dg-columns-menu";
+    columnsMenu.popover = "auto";
+    for (const surface of [menu, columnsMenu]) {
+      surface.addEventListener("beforetoggle", this);
+      surface.addEventListener("toggle", this);
+      surface.addEventListener("change", this);
+      this.grid.appendChild(surface);
+    }
+    this.menu = menu;
+    this.columnsMenu = columnsMenu;
+    return menu;
   }
   afterRender(context) {
-    if (context !== "table" || !this.menu) {
+    if (context !== "table") {
       return;
     }
-    this.createMenu();
-  }
-  onchange(event) {
-    const target = event.target;
-    if (!(target instanceof Element) || !this.grid.ownsControl(target)) {
+    if (this.anchor instanceof HTMLElement && !this.anchor.isConnected) {
+      closePopover(this.menu);
+    }
+    this.#renderControl();
+    if (!this.enabled) {
+      closePopover(this.menu);
+      closePopover(this.columnsMenu);
       return;
     }
-    const t = target.closest(".dg-menu input[data-name]");
-    if (!t) {
-      return;
-    }
-    const grid = this.grid;
-    const field = t.dataset.name;
-    if (!field) {
-      return;
-    }
-    if (t.checked) {
-      grid.showColumn(field);
-    } else {
-      if (grid.visibleColumns().length <= 1) {
-        t.checked = true;
-        return;
-      }
-      grid.hideColumn(field);
-    }
-  }
-  oncontextmenu(event) {
-    if (!this.grid.options.menu) {
-      return;
-    }
-    const target = event.target;
-    if (!(target instanceof Element) || !this.grid.ownsControl(target)) {
-      return;
-    }
-    const header = target.closest("thead th");
-    if (!header) {
-      return;
-    }
-    if (!this.menu) {
-      const menu = this.grid.ownerDocument.createElement("ul");
-      menu.className = "dg-menu dg-context-menu";
-      menu.popover = "auto";
-      menu.addEventListener("change", this);
-      this.grid.appendChild(menu);
-      this.menu = menu;
-      this.createMenu();
-    }
-    const menu = this.menu;
-    event.preventDefault();
-    menu.showPopover();
-    repositionAt(event.clientX, event.clientY, menu, {
-      placement: "bottom-start",
-      distance: 0,
-      shift: true,
-      shiftPadding: 0
-    });
-  }
-  createMenu() {
-    const grid = this.grid;
-    const menu = this.menu;
+    const menu = this.#ensureMenus();
     if (!menu) {
       return;
     }
-    menu.replaceChildren();
-    for (const col of grid.options.columns) {
-      if (col.attr) {
+    const grid = this.grid;
+    for (const th of grid.headerRow?.children ?? []) {
+      const column = this.#columnOf(th);
+      if (!column || !this.#exclusiveActions(column, th).length || th.querySelector(":scope > .dg-column-menu-toggle")) {
         continue;
       }
-      const li = document.createElement("li");
-      const label = document.createElement("label");
-      const checkbox = document.createElement("input");
-      checkbox.setAttribute("type", "checkbox");
-      checkbox.setAttribute("data-name", col.field ?? "");
-      styleControl(grid, checkbox, "check");
-      if (!col.hidden) {
-        checkbox.checked = true;
+      const toggle = grid.ownerDocument.createElement("button");
+      toggle.type = "button";
+      toggle.className = "dg-column-menu-toggle";
+      toggle.setAttribute("popovertarget", menu.id);
+      toggle.setAttribute("popovertargetaction", "show");
+      toggle.setAttribute("aria-expanded", "false");
+      this.#labelToggle(toggle, column);
+      th.classList.add("dg-has-menu");
+      th.appendChild(toggle);
+    }
+  }
+  #renderControl() {
+    const grid = this.grid;
+    if (!grid.options.menu || !grid.isConnected) {
+      this.control?.remove();
+      this.control = null;
+      return;
+    }
+    if (!this.control?.isConnected) {
+      const doc = grid.ownerDocument;
+      const control = doc.createElement("span");
+      control.className = "dg-columns-control";
+      const columnsMenu = this.#ensureMenus() && this.columnsMenu;
+      control.classList.toggle("dg-no-popover", !columnsMenu);
+      const button = doc.createElement("button");
+      button.type = "button";
+      button.className = "dg-columns-toggle";
+      if (columnsMenu) {
+        button.setAttribute("popovertarget", columnsMenu.id);
+        button.setAttribute("aria-expanded", "false");
+      } else {
+        button.setAttribute("aria-hidden", "true");
+        button.tabIndex = -1;
       }
-      const text = document.createTextNode(col.title ?? "");
-      label.appendChild(checkbox);
-      label.appendChild(text);
+      styleControl(grid, button, "action");
+      control.appendChild(button);
+      const select = doc.createElement("select");
+      select.multiple = true;
+      select.className = "dg-columns-select";
+      select.addEventListener("change", this);
+      select.addEventListener("focus", this);
+      select.addEventListener("pointerdown", this);
+      styleControl(grid, select, "select");
+      control.appendChild(select);
+      const end = grid.ensureTopbar().querySelector(":scope > .dg-topbar-end");
+      end?.appendChild(control);
+      this.control = control;
+    }
+    this.#labelControl();
+    this.#renderSelect();
+  }
+  #labelControl() {
+    const label = this.grid.labels.columns;
+    const button = this.control?.querySelector(".dg-columns-toggle");
+    if (button) {
+      const doc = this.grid.ownerDocument;
+      const icon = doc.createElement("span");
+      icon.className = "dg-control-icon";
+      icon.setAttribute("aria-hidden", "true");
+      const text = doc.createElement("span");
+      text.className = "dg-visually-hidden";
+      text.textContent = label;
+      button.replaceChildren(icon, text);
+      button.title = label;
+    }
+    this.control?.querySelector("select")?.setAttribute("aria-label", label);
+    this.columnsMenu?.setAttribute("aria-label", label);
+  }
+  #choices() {
+    const grid = this.grid;
+    return grid.options.columns.filter((column) => !column.attr && column.field).map((column) => {
+      const title = column.title || column.field || "";
+      return {
+        field: column.field ?? "",
+        label: isColumnFolded(column) ? grid.formatLabel(grid.labels.columnFolded, { column: title }) : title,
+        visible: !column.hidden
+      };
+    });
+  }
+  #renderSelect() {
+    const select = this.control?.querySelector("select");
+    if (!select) {
+      return;
+    }
+    const options = this.#choices().map(({ field, label, visible }) => {
+      const option = this.grid.ownerDocument.createElement("option");
+      option.value = field;
+      option.textContent = label;
+      option.selected = visible;
+      return option;
+    });
+    select.replaceChildren(...options);
+  }
+  #applySelect(select) {
+    const grid = this.grid;
+    const wanted = new Set([...select.selectedOptions].map((option) => option.value));
+    if (!wanted.size && select.options[0]) {
+      wanted.add(select.options[0].value);
+    }
+    for (const { field, visible } of this.#choices()) {
+      if (wanted.has(field) && !visible) {
+        grid.showColumn(field);
+      } else if (!wanted.has(field) && visible) {
+        grid.hideColumn(field);
+      }
+    }
+    this.#renderSelect();
+  }
+  oncolumnVisibility() {
+    this.#renderSelect();
+    for (const { field, visible } of this.#choices()) {
+      for (const input of this.columnsMenu?.querySelectorAll("input[data-name]") ?? []) {
+        if (input.dataset.name === field) {
+          input.checked = visible;
+        }
+      }
+    }
+  }
+  onfocus(event) {
+    if (event.target instanceof HTMLSelectElement) {
+      this.#renderSelect();
+    }
+  }
+  onpointerdown(event) {
+    this.onfocus(event);
+  }
+  updateLabels() {
+    this.#labelControl();
+    for (const toggle of this.grid.querySelectorAll(".dg-column-menu-toggle")) {
+      const column = this.#columnOf(toggle.closest("th"));
+      if (column && this.grid.ownsControl(toggle)) {
+        this.#labelToggle(toggle, column);
+      }
+    }
+  }
+  #labelToggle(toggle, column) {
+    const label = this.grid.formatLabel(this.grid.labels.columnActions, {
+      column: column.title || column.field || ""
+    });
+    toggle.setAttribute("aria-label", label);
+    toggle.title = label;
+  }
+  #columnOf(th) {
+    const id = th?.getAttribute("data-column-id");
+    const column = id ? this.grid.getColumnById(id) : null;
+    return column && !column.virtual && column.field ? column : null;
+  }
+  onclick(event) {
+    const target = event.target;
+    if (!(target instanceof Element) || !this.grid.ownsControl(target)) {
+      return;
+    }
+    const toggle = target.closest(".dg-column-menu-toggle");
+    if (toggle) {
+      const column = this.#columnOf(toggle.closest("th"));
+      if (column) {
+        const button = toggle;
+        if (this.anchor === button && this.#isOpen(this.menu)) {
+          event.preventDefault();
+          closePopover(this.menu);
+          return;
+        }
+        this.#openColumnMenu(button, column.field ?? "", event.detail === 0, true);
+      }
+      return;
+    }
+    if (target.closest(".dg-columns-toggle")) {
+      this.keyboardOpen = event.detail === 0;
+      this.renderColumnsMenu();
+      return;
+    }
+    const item = target.closest(".dg-column-menu button[data-action]");
+    if (item && !item.disabled) {
+      this.#run(item.dataset.action ?? "");
+    }
+  }
+  oncontextmenu(event) {
+    const target = event.target;
+    if (!this.enabled || !(target instanceof Element) || !this.grid.ownsControl(target)) {
+      return;
+    }
+    const column = this.#columnOf(target.closest("thead tr.dg-head-columns th"));
+    const menu = this.#ensureMenus();
+    if (!column || !menu) {
+      return;
+    }
+    event.preventDefault();
+    this.#openColumnMenu({ x: event.clientX, y: event.clientY }, column.field ?? "", false);
+  }
+  #isOpen(surface) {
+    try {
+      return Boolean(surface?.matches(":popover-open"));
+    } catch {
+      return false;
+    }
+  }
+  #openColumnMenu(anchor, field, keyboardOpen, nativeOpen = false) {
+    const menu = this.#ensureMenus();
+    if (!menu) {
+      return;
+    }
+    const previous = this.anchor instanceof HTMLElement && this.anchor !== anchor ? this.anchor : null;
+    previous?.setAttribute("aria-expanded", "false");
+    this.anchor = anchor;
+    this.keyboardOpen = keyboardOpen;
+    this.#renderMenu(field);
+    if (this.#isOpen(menu)) {
+      this.#positionSurface(menu);
+      if (keyboardOpen) {
+        this.keyboardOpen = false;
+        menu.querySelector("button:not(:disabled)")?.focus();
+      }
+    } else if (!nativeOpen) {
+      menu.showPopover();
+    }
+  }
+  #renderMenu(field) {
+    const grid = this.grid;
+    const menu = this.menu;
+    const column = grid.getCol(field);
+    if (!menu || !column) {
+      return;
+    }
+    this.field = field;
+    const labels = grid.labels;
+    const items = [];
+    const add = (action, { pressed, disabled, separated } = {}) => {
+      const li = grid.ownerDocument.createElement("li");
+      const button = grid.ownerDocument.createElement("button");
+      button.type = "button";
+      button.dataset.action = action;
+      button.textContent = labels[action];
+      if (pressed !== undefined) {
+        button.setAttribute("aria-pressed", String(pressed));
+      }
+      button.disabled = Boolean(disabled);
+      if (separated && items.length) {
+        li.className = "dg-menu-separated";
+      }
+      li.appendChild(button);
+      items.push(li);
+      return button;
+    };
+    if (grid.isColumnSortable(column)) {
+      const direction = grid.getColumnSortDirection(field);
+      add("sortAscending", { pressed: direction === "asc" });
+      add("sortDescending", { pressed: direction === "desc" });
+      if (direction) {
+        add("clearSort");
+      }
+    }
+    if (grid.isColumnFilterable(column) && grid.query.filters?.[field] !== undefined) {
+      add("clearFilter", { separated: true });
+    }
+    const th = this.#headerOf(column);
+    let separated = true;
+    for (const action of th ? this.#exclusiveActions(column, th) : []) {
+      add(action, {
+        separated,
+        disabled: action.startsWith("moveColumn") && !this.#moveTarget(column, action)
+      });
+      separated = false;
+    }
+    add("hideColumn", { separated: true, disabled: this.#shownCount() <= 1 });
+    menu.replaceChildren(...items);
+  }
+  #run(action) {
+    const grid = this.grid;
+    const field = this.field;
+    if (!field) {
+      return;
+    }
+    const anchor = this.anchor instanceof HTMLElement ? this.anchor : null;
+    closePopover(this.menu);
+    if (action === "sortAscending") {
+      grid.sortAsc(field);
+    } else if (action === "sortDescending") {
+      grid.sortDesc(field);
+    } else if (action === "clearSort") {
+      grid.sortNone(field);
+    } else if (action === "clearFilter") {
+      const { [field]: _removed, ...filters } = grid.query.filters ?? {};
+      grid.setQuery({ filters });
+    } else if (action === "filterColumn") {
+      const column = grid.getCol(field);
+      if (grid.showFilters(field, anchor ?? (column ? this.#headerOf(column) : null))) {
+        return;
+      }
+    } else if (action === "moveColumnLeft" || action === "moveColumnRight") {
+      const column = grid.getCol(field);
+      const target = column ? this.#moveTarget(column, action) : null;
+      const refocus = anchor === grid.ownerDocument.activeElement;
+      if (column && target && moveColumn(grid, grid.getColumnId(column), target)) {
+        if (refocus) {
+          this.#headerOf(column)?.querySelector(":scope > .dg-column-menu-toggle")?.focus();
+        }
+        return;
+      }
+    } else if (action === "fitColumn") {
+      const column = grid.getCol(field);
+      const th = column ? this.#headerOf(column) : null;
+      if (column && th) {
+        const width = measureColumnContent(grid, column, getColumnMinWidth(th), grid.scrollEl.clientWidth);
+        if (width !== undefined) {
+          commitColumnWidth(grid, th, Math.round(width));
+        }
+      }
+    } else if (action === "hideColumn" && this.#shownCount() > 1) {
+      const th = anchor?.closest("th");
+      grid.hideColumn(field);
+      if (th && anchor === grid.ownerDocument.activeElement) {
+        this.#nearestToggle(th)?.focus();
+      }
+      return;
+    }
+    anchor?.focus();
+  }
+  #exclusiveActions(column, th) {
+    const options = this.grid.options;
+    const actions = [];
+    if (this.grid.hasFilterPanel() && this.grid.isColumnFilterable(column) && !column.renderFilterCell) {
+      actions.push("filterColumn");
+    }
+    if (options.reorder && !column.virtual) {
+      actions.push("moveColumnLeft", "moveColumnRight");
+    }
+    if (options.resizable && !th.classList.contains("dg-not-resizable")) {
+      actions.push("fitColumn");
+    }
+    return actions;
+  }
+  #headerOf(column) {
+    const id = this.grid.getColumnId(column);
+    for (const th of this.grid.headerRow?.children ?? []) {
+      if (th.getAttribute("data-column-id") === id) {
+        return th;
+      }
+    }
+    return null;
+  }
+  #moveTarget(column, action) {
+    const headers = [...this.grid.headerRow?.children ?? []].filter((th) => !th.hasAttribute("hidden") && this.#columnOf(th));
+    const index = headers.findIndex((th) => th.getAttribute("data-column-id") === this.grid.getColumnId(column));
+    if (index === -1) {
+      return null;
+    }
+    const rtl = this.grid.getAttribute("dir") === "rtl";
+    const step = action === "moveColumnLeft" !== rtl ? -1 : 1;
+    return headers[index + step]?.getAttribute("data-column-id") ?? null;
+  }
+  #shownCount() {
+    return this.#choices().filter((choice) => choice.visible).length;
+  }
+  #nearestToggle(th) {
+    const toggleOf = (cell) => cell && !cell.hasAttribute("hidden") ? cell.querySelector(":scope > .dg-column-menu-toggle") : null;
+    for (const step of ["nextElementSibling", "previousElementSibling"]) {
+      let cell = th[step];
+      while (cell) {
+        const toggle = toggleOf(cell);
+        if (toggle) {
+          return toggle;
+        }
+        cell = cell[step];
+      }
+    }
+    return null;
+  }
+  #positionSurface(surface) {
+    this.positioning.get(surface)?.();
+    this.positioning.delete(surface);
+    const columns = surface === this.columnsMenu;
+    const invoker = columns ? this.control?.querySelector(".dg-columns-toggle") : this.anchor;
+    if (invoker instanceof HTMLElement) {
+      invoker.setAttribute("aria-expanded", "true");
+      const update = () => {
+        if (!invoker.isConnected) {
+          closePopover(surface);
+          return false;
+        }
+        return reposition(invoker, surface, { placement: "bottom-end", distance: 2 });
+      };
+      if (update()) {
+        this.positioning.set(surface, autoUpdate(invoker, surface, update));
+      }
+    } else if (invoker && !(invoker instanceof Element)) {
+      repositionAt(invoker.x, invoker.y, surface, {
+        placement: "bottom-start",
+        distance: 0,
+        shift: true,
+        shiftPadding: 0
+      });
+    }
+  }
+  onbeforetoggle(event) {
+    const menu = this.menu;
+    if (menu && event.target === menu) {
+      this.menuFocusInside = event.newState === "closed" && menu.contains(this.grid.ownerDocument.activeElement);
+    }
+  }
+  ontoggle(event) {
+    const surface = event.target;
+    const columns = surface === this.columnsMenu;
+    const invoker = columns ? this.control?.querySelector(".dg-columns-toggle") : this.anchor;
+    if (event.newState !== "open") {
+      this.positioning.get(surface)?.();
+      this.positioning.delete(surface);
+      if (invoker instanceof HTMLElement) {
+        const toggle = invoker;
+        toggle.setAttribute("aria-expanded", "false");
+        const active = this.grid.ownerDocument.activeElement;
+        const restoredInvoker = active instanceof HTMLElement && active.classList.contains("dg-column-menu-toggle") && active.getAttribute("popovertarget") === surface.id;
+        const lost = active === null || active === this.grid.ownerDocument.body || surface.contains(active) || surface === this.menu && this.menuFocusInside && restoredInvoker;
+        if (toggle.isConnected && lost) {
+          toggle.focus();
+        }
+      }
+      if (surface === this.menu) {
+        this.menuFocusInside = false;
+      }
+      return;
+    }
+    this.#positionSurface(surface);
+    if (this.keyboardOpen) {
+      this.keyboardOpen = false;
+      surface.querySelector("button:not(:disabled), input")?.focus();
+    }
+  }
+  onchange(event) {
+    const target = event.target;
+    if (target instanceof HTMLSelectElement && target === this.control?.querySelector("select")) {
+      this.#applySelect(target);
+      return;
+    }
+    if (!(target instanceof HTMLInputElement) || !this.grid.ownsControl(target)) {
+      return;
+    }
+    const field = target.dataset.name;
+    if (!field || !target.closest(".dg-columns-menu")) {
+      return;
+    }
+    const grid = this.grid;
+    if (target.checked) {
+      grid.showColumn(field);
+    } else if (this.#shownCount() <= 1) {
+      target.checked = true;
+    } else {
+      grid.hideColumn(field);
+    }
+  }
+  renderColumnsMenu() {
+    const grid = this.grid;
+    const menu = this.columnsMenu;
+    if (!menu) {
+      return;
+    }
+    menu.setAttribute("aria-label", grid.labels.columns);
+    menu.replaceChildren();
+    for (const { field, label: text, visible } of this.#choices()) {
+      const li = grid.ownerDocument.createElement("li");
+      const label = grid.ownerDocument.createElement("label");
+      const checkbox = grid.ownerDocument.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.dataset.name = field;
+      styleControl(grid, checkbox, "check");
+      checkbox.checked = visible;
+      label.append(checkbox, text);
       li.appendChild(label);
       menu.appendChild(li);
     }
@@ -5301,30 +6226,10 @@ class DraggableHeaders extends base_plugin_default {
       return;
     }
     const draggedId = dt.getData("text/plain");
-    const targetId = target.getAttribute("data-column-id");
-    if (!targetId || draggedId === targetId) {
+    const targetId = target.getAttribute("data-column-id") ?? "";
+    if (!moveColumn(this.grid, draggedId, targetId)) {
       this.grid.log("reordered col stayed the same");
-      return;
     }
-    if (draggedId.startsWith("$") || targetId.startsWith("$")) {
-      return;
-    }
-    this.grid.log(`reordered col from ${draggedId} to ${targetId}`);
-    const cols = this.grid.options.columns;
-    const from = cols.findIndex((c) => this.grid.getColumnId(c) === draggedId);
-    const to = cols.findIndex((c) => this.grid.getColumnId(c) === targetId);
-    if (from === -1 || to === -1) {
-      return;
-    }
-    const moved = cols.splice(from, 1)[0];
-    cols.splice(to, 0, moved);
-    this.grid.renderTable();
-    this.grid.renderBody();
-    dispatch(this.grid, "columnReordered", {
-      col: draggedId,
-      from,
-      to
-    });
   }
 }
 var draggable_headers_default = DraggableHeaders;
@@ -5930,7 +6835,7 @@ class AutosizeColumn extends base_plugin_default {
         continue;
       }
       const colAvailableWidth = Math.min(availableWidth - totalWidth, colMaxWidth);
-      const w = this.computeSize(th, column, Number.parseInt(th.dataset.minWidth ?? ""), colAvailableWidth);
+      const w = this.computeSize(th, column, getColumnMinWidth(th), colAvailableWidth);
       totalWidth += Number(w) || 0;
     }
   }
@@ -5942,28 +6847,9 @@ class AutosizeColumn extends base_plugin_default {
         return Number(width);
       }
     }
-    if (!column.field || !grid.rows.length) {
+    const width = measureColumnContent(grid, column, min, max);
+    if (width === undefined) {
       return;
-    }
-    const id = grid.getColumnId(column);
-    const cells = [
-      ...grid.tbody?.querySelectorAll(":scope > tr.dg-data-row:not([hidden]) > td[data-column-id]") ?? []
-    ].filter((cell) => cell.getAttribute("data-column-id") === id);
-    if (!cells?.length) {
-      return;
-    }
-    let width = 0;
-    for (const td of cells) {
-      const w = getTextWidth(`${td.textContent}0000`, td, true);
-      if (w > width) {
-        width = w;
-      }
-    }
-    if (width > max) {
-      width = max;
-    }
-    if (width < min) {
-      width = min;
     }
     th.setAttribute("width", String(width));
     return width;
@@ -6009,9 +6895,19 @@ class ResponsiveGrid extends base_plugin_default {
   }
   connected() {
     this.#observe();
+    this.grid.addEventListener("columnVisibility", this);
   }
   disconnected() {
     this.#stopObserving();
+    this.grid.removeEventListener("columnVisibility", this);
+  }
+  oncolumnVisibility() {
+    if (!this.grid.options.responsive || !this.grid.table) {
+      return;
+    }
+    this.#rebuildDetailsSafely();
+    this.#lastProcessedWidth = null;
+    this.#scheduleResize?.();
   }
   responsiveChanged(enabled) {
     this.#lastProcessedWidth = null;
@@ -6092,7 +6988,7 @@ class ResponsiveGrid extends base_plugin_default {
     return Math.round(contentBoxSize?.inlineSize ?? entry.contentRect?.width ?? 0);
   }
   #hasHiddenColumns() {
-    return this.grid.options.columns.some((column) => column.responsiveHidden);
+    return this.grid.options.columns.some(isColumnFolded);
   }
   #createDataCell({ row, rowIndex = 0 }) {
     const cell = createDisclosureButton(`${RESPONSIVE_CLASS}-toggle-control`);
@@ -6124,7 +7020,6 @@ class ResponsiveGrid extends base_plugin_default {
     if (changed) {
       this.#rebuildDetailsSafely();
     }
-    this.#syncFooter();
     table.style.visibility = "visible";
   }
   #resizeWidth(width) {
@@ -6173,7 +7068,7 @@ class ResponsiveGrid extends base_plugin_default {
     }).reduce((result, th) => {
       return result + preferredWidth(th);
     }, 0);
-    const requiredWidth = (visibleItems, withToggle = items.some(({ column }) => column?.responsiveHidden)) => {
+    const requiredWidth = (visibleItems, withToggle = items.some(({ column }) => column && isColumnFolded(column))) => {
       let total = fixedWidth;
       if (withToggle && grid.options.responsiveToggle && !this.#sharesDisclosure()) {
         total += RESPONSIVE_TOGGLE_WIDTH;
@@ -6227,23 +7122,6 @@ class ResponsiveGrid extends base_plugin_default {
       }
     }
     return changed;
-  }
-  #syncFooter() {
-    const footer = this.grid.footerEl;
-    if (!footer?.clientWidth) {
-      return;
-    }
-    const items = footer.querySelectorAll(":scope > div:not(.dg-footer-controls), :scope > .dg-footer-controls > *");
-    const widths = [...items].map((item) => item.offsetWidth).filter(Boolean);
-    const { paddingLeft, paddingRight, columnGap } = getComputedStyle(footer);
-    const innerWidth = footer.clientWidth - Number.parseFloat(paddingLeft) - Number.parseFloat(paddingRight);
-    const gaps = Math.max(0, widths.length - 1) * (Number.parseFloat(columnGap) || 0);
-    const remainingWidth = innerWidth - widths.reduce((total, width) => total + width, gaps);
-    if (remainingWidth < 0) {
-      footer.classList.add("dg-footer-compact");
-    } else if (remainingWidth > 250) {
-      footer.classList.remove("dg-footer-compact");
-    }
   }
   #rebuildDetailsSafely() {
     this.#blockObserver();
@@ -6356,7 +7234,7 @@ class ResponsiveGrid extends base_plugin_default {
     this.#setToggleIcon(tr, false);
   }
   #restoreChildRow(tr, childRow) {
-    for (const col of childRow.querySelectorAll(`.${RESPONSIVE_CLASS}-hidden`)) {
+    for (const col of childRow.querySelectorAll(`:scope > td > table.${RESPONSIVE_CLASS}-table > tr > td[data-column-id]`)) {
       tr.appendChild(col);
       col.setAttribute("hidden", "");
     }

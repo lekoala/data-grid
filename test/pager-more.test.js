@@ -584,18 +584,18 @@ test("unknown total shows the bare count and follows hasMore", async () => {
     const inst = await makeReadyGrid({ pager: "more", initialQuery: { pageSize: 20 }, dataSource: ds });
 
     expect(inst.total).toBeNull();
-    expect(metaText(inst)).toBe("20");
+    expect(metaText(inst)).toBe("20 loaded");
     expect(inst.querySelector(".dg-status").textContent).not.toContain("null");
     expect(moreButton(inst).hidden).toBe(false);
 
     await inst.loadMore();
     expect(inst.rows).toHaveLength(40);
-    expect(metaText(inst)).toBe("40");
+    expect(metaText(inst)).toBe("40 loaded");
 
     await inst.loadMore();
     await inst.loadMore();
     expect(inst.rows).toHaveLength(65);
-    expect(metaText(inst)).toBe("65");
+    expect(metaText(inst)).toBe("65 loaded");
     expect(moreButton(inst).hidden).toBe(true);
     document.body.removeChild(inst);
 });
@@ -649,7 +649,7 @@ test("an explicit unknown total clears the retained count for more", async () =>
     const inst = await makeReadyGrid({ pager: "more", initialQuery: { pageSize: 20 }, dataSource: ds });
     await inst.loadMore();
     expect(inst.total).toBeNull();
-    expect(metaText(inst)).toBe("40");
+    expect(metaText(inst)).toBe("40 loaded");
     expect(moreButton(inst).hidden).toBe(false);
     document.body.removeChild(inst);
 });
@@ -765,7 +765,7 @@ test("autohidePager keeps the status line while more may follow", async () => {
     });
 
     expect(inst.footerEl.hasAttribute("hidden")).toBe(false);
-    expect(metaText(inst)).toBe("20");
+    expect(metaText(inst)).toBe("20 loaded");
     document.body.removeChild(inst);
 });
 

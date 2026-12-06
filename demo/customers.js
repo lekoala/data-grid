@@ -275,7 +275,7 @@ export function mountCustomers(root) {
     }
 
     function syncWorkspaceControls() {
-        const topbar = grid.querySelector(":scope > .dg-frame > .dg-topbar");
+        const topbar = grid.querySelector(":scope > .dg-topbar");
         const end = topbar?.querySelector(":scope > .dg-topbar-end");
         if (!end) return;
         const field = end.querySelector(".dg-search-field");

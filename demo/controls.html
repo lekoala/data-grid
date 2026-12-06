@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="en" class="no-js" data-bs-theme="light" data-theme="light">
+  <head>
+    <script type="importmap">
+      { "imports": { "@lekoala/floating": "/node_modules/@lekoala/floating/src/floating.js" } }
+    </script>
+
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Data Grid — Controls lab</title>
+
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>▦</text></svg>" />
+    <script>
+      // Theme frameworks load before the core stylesheet, theme mappings after
+      // it, exactly like the dedicated theme demos. Chosen through the URL so
+      // every grid starts in its final skin.
+      (() => {
+        const params = new URLSearchParams(location.search);
+        const theme = params.get("theme") ?? "native";
+        const frameworks = {
+          bootstrap: "https://cdn.jsdelivr.net/npm/bootstrap@5/dist/css/bootstrap.min.css",
+          actual: "https://cdn.jsdelivr.net/gh/lekoala/actual-css@master/dist/actual.full.min.css",
+        };
+        const links = [frameworks[theme], "../dist/data-grid.css", frameworks[theme] && `../themes/${theme}.css`];
+        for (const href of links.filter(Boolean)) {
+          document.write(`<link rel="stylesheet" href="${href}" />`);
+        }
+        if (params.get("dark") === "1") {
+          document.documentElement.dataset.bsTheme = "dark";
+          document.documentElement.dataset.theme = "dark";
+        }
+      })();
+    </script>
+    <link rel="stylesheet" href="demo.css" />
+    <style>
+      .lab-settings {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.75rem 1.25rem;
+        align-items: center;
+        margin-bottom: 1.5rem;
+      }
+
+      .lab-settings label {
+        display: inline-flex;
+        gap: 0.4rem;
+        align-items: center;
+      }
+
+      .lab-capabilities {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem 1rem;
+        margin-bottom: 1rem;
+      }
+
+      .lab-capabilities label {
+        display: inline-flex;
+        gap: 0.35rem;
+        align-items: center;
+      }
+
+      .lab-scenario {
+        margin-bottom: 2rem;
+      }
+
+      .lab-scenario > h3 {
+        margin-bottom: 0.25rem;
+      }
+
+      .lab-scenario > p {
+        margin-top: 0;
+      }
+
+      .lab-widths {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 1.5rem;
+        align-items: flex-start;
+      }
+
+      /* A cell is a fixed component width; the scroller keeps a 1200px cell
+         from widening the page. */
+      .lab-cell {
+        max-inline-size: 100%;
+        overflow-x: auto;
+        padding-block-end: 0.25rem;
+      }
+
+      .lab-cell > .lab-width {
+        color: #526174;
+        font-size: 0.75rem;
+        margin-bottom: 0.35rem;
+      }
+
+      .lab-cell > .lab-box {
+        box-sizing: border-box;
+      }
+
+      .lab-fixed data-grid {
+        block-size: 260px;
+      }
+
+      .lab-title {
+        font-weight: 600;
+        white-space: nowrap;
+      }
+    </style>
+
+    <script type="module">
+      import { ArrayDataSource, DataGrid } from "../data-grid.js";
+
+      const params = new URLSearchParams(location.search);
+      const WIDTHS = [320, 600, 1200];
+      const STATUSES = ["Active", "Pending", "Blocked"];
+      const COUNTRIES = ["Belgium", "France", "Germany", "Spain"];
+      const NAMES = [
+        "John Doe",
+        "Jane Doe",
+        "Kevin Vandy",
+        "Joshua Rolluffs",
+        "Ada Lovelace",
+        "Grace Hopper",
+        "Alan Turing",
+        "Margaret Hamilton",
+        "Linus Torvalds",
+        "Barbara Liskov",
+        "Ken Thompson",
+        "Edsger Dijkstra",
+      ];
+      const ROWS = NAMES.map((name, i) => ({
+        id: i + 1,
+        name,
+        status: STATUSES[i % STATUSES.length],
+        country: COUNTRIES[i % COUNTRIES.length],
+        amount: 1200 + ((i * 7919) % 9000),
+        email: `${name.split(" ")[0].toLowerCase()}@example.com`,
+        joined: `2026-${String((i % 12) + 1).padStart(2, "0")}-${String((i * 7) % 28 + 1).padStart(2, "0")}`,
+      }));
+      const COLUMNS = [
+        { field: "name", title: "Name" },
+        { field: "status", title: "Status" },
+        { field: "country", title: "Country" },
+        { field: "amount", title: "Amount", align: "end" },
+      ];
+      /** Typed filters: a select, a multiple select, a number. */
+      const FILTER_COLUMNS = [
+        { field: "name", title: "Name" },
+        { field: "status", title: "Status", filterType: "select" },
+        { field: "country", title: "Country", filterType: "select", filterMultiple: true },
+        { field: "amount", title: "Amount", align: "end", filterType: "number" },
+      ];
+      /** Wider schema with responsive priorities: higher numbers fold first. */
+      const MOBILE_COLUMNS = [
+        { field: "name", title: "Name", responsive: 0 },
+        { field: "status", title: "Status", responsive: 1 },
+        { field: "amount", title: "Amount", align: "end", responsive: 2 },
+        { field: "country", title: "Country", responsive: 3 },
+        { field: "email", title: "Email", responsive: 4 },
+        { field: "joined", title: "Joined", format: "date", responsive: 5 },
+      ];
+      const BULK = [
+        { name: "archive", label: "Archive" },
+        { name: "export", label: "Export" },
+      ];
+
+      /** Declarative topbar content: a visible title and one application command. */
+      function customTopbar() {
+        const topbar = document.createElement("div");
+        topbar.className = "dg-topbar";
+        const title = document.createElement("span");
+        title.className = "lab-title";
+        title.textContent = "Customers";
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = "New";
+        topbar.append(title, button);
+        return topbar;
+      }
+
+      /**
+       * Capability sets. Presentation follows from them: nothing here asks
+       * for a toolbar.
+       */
+      const SCENARIOS = [
+        { id: "passive", title: "Table passive", note: "No capability: no toolbar.", options: {} },
+        { id: "search", title: "Search only", note: "A lone search keeps its permanent field.", options: { searchable: true } },
+        { id: "sort", title: "Sort only", note: "Sorting lives in the headers: no toolbar.", options: { sortable: true } },
+        {
+          id: "search-filters",
+          title: "Search + filters",
+          note: "Filters stay in the filter row; the toolbar holds the search only.",
+          options: { searchable: true, filterable: true, sortable: true },
+        },
+        {
+          id: "column-menus",
+          title: "Column menus",
+          note:
+            "menu with reorder and resize: the header button (revealed on hover, always on touch) carries what no other control offers, moving and fitting without a drag, plus the column's sort, filter and hide. Below 30rem of table the buttons go.",
+          options: { searchable: true, sortable: true, filterable: true, menu: true, reorder: true, resizable: true, initialQuery: { pageSize: 5, sort: [{ field: "name", direction: "asc" }], filters: { status: "Active" } } },
+        },
+        {
+          id: "menu-passive",
+          title: "Column menus, nothing exclusive",
+          note:
+            "menu with sort and filters only: every column action has a direct control (header, filter row, Columns), so no header button. A right click still opens the menu.",
+          options: { menu: true, sortable: true, filterable: true },
+        },
+        {
+          id: "filter-menu",
+          title: "Filters as menu + chips",
+          note:
+            "filterDisplay: \"menu\": no filter row. A Filters button opens every filter, each column menu opens its own, and the active filters show as chips (click one to edit it, × to remove it). Same controls, same query.",
+          options: {
+            columns: FILTER_COLUMNS,
+            searchable: true,
+            sortable: true,
+            filterable: true,
+            filterDisplay: "menu",
+            menu: true,
+            initialQuery: { pageSize: 5, filters: { status: "Active", country: { operator: "in", value: ["Belgium", "France"] } } },
+          },
+        },
+        {
+          id: "mobile",
+          title: "Mobile",
+          note:
+            "Phone widths, six columns with responsive priorities, column menus, selection and filters as menu + chips. Open it with touch emulation (DevTools device mode).",
+          options: {
+            columns: MOBILE_COLUMNS,
+            responsive: true,
+            searchable: true,
+            sortable: true,
+            filterable: true,
+            filterDisplay: "menu",
+            menu: true,
+            selectable: true,
+            bulkActions: BULK,
+          },
+          widths: [360, 390],
+        },
+        {
+          id: "full",
+          title: "Full controls",
+          note: "Custom content, inline bulk actions and search share one bar. Narrow: the search takes its own row.",
+          options: {
+            searchable: true,
+            filterable: true,
+            sortable: true,
+            resizable: true,
+            menu: true,
+            selectable: true,
+            bulkActions: BULK,
+            bulkActionsDisplay: "inline",
+          },
+          topbar: true,
+        },
+        {
+          id: "custom",
+          title: "Custom topbar",
+          note: "A declarative title and command next to the search.",
+          options: { searchable: true, sortable: true },
+          topbar: true,
+        },
+        {
+          id: "bulk-inline",
+          title: "Inline bulk actions",
+          note: "bulkActionsDisplay: \"inline\" keeps a permanent bar in the topbar start.",
+          options: { searchable: true, selectable: true, bulkActions: BULK, bulkActionsDisplay: "inline" },
+        },
+        {
+          id: "bulk-floating",
+          title: "Floating bulk actions",
+          note: "The default floating bar adds no toolbar chrome; select rows to see it.",
+          options: { searchable: true, selectable: true, bulkActions: BULK },
+        },
+        {
+          id: "no-page-size",
+          title: "No page size choice",
+          note: "showPageSize: false: the footer shows the range as plain text and keeps the page navigation.",
+          options: { searchable: true, sortable: true, showPageSize: false },
+        },
+        {
+          id: "many-pages",
+          title: "Many pages",
+          note: "1200 rows, 240 pages: the jump field grows with the digits of the last page.",
+          options: { searchable: true, sortable: true },
+          total: "many",
+        },
+        {
+          id: "more-known",
+          title: "Load more, known total",
+          note: "pager: \"more\" with a total: the footer counts loaded rows against the total.",
+          options: { searchable: true, sortable: true, pager: "more" },
+        },
+        {
+          id: "more-unknown",
+          title: "Load more, unknown total",
+          note: "pager: \"more\" with rows + hasMore only (no COUNT(*)): no total, no page count, no last page.",
+          options: { searchable: true, sortable: true, pager: "more" },
+          total: "unknown",
+        },
+        {
+          id: "pages-unknown",
+          title: "Pages, total omitted",
+          note:
+            "Outside the contract: pager: \"pages\" requires a total. Without one the grid falls back to the loaded rows, so the footer claims a single page. Use pager: \"more\" for countless backends.",
+          options: { searchable: true, sortable: true },
+          total: "unknown-no-signal",
+        },
+        {
+          id: "fixed",
+          title: "Fixed height",
+          note: "A 260px host: the toolbar stays put, the viewport scrolls, the footer stays visible.",
+          options: { searchable: true, sortable: true, initialQuery: { pageSize: 12 } },
+          className: "lab-fixed",
+        },
+      ];
+
+      function applyAppearance(grid) {
+        const density = params.get("density");
+        if (density) grid.setAttribute("density", density);
+        if (params.get("dir") === "rtl") grid.setAttribute("dir", "rtl");
+      }
+
+      /**
+       * A local source whose backend skips COUNT(*): rows only, plus the
+       * hasMore continuation signal when `withHasMore` is set. `total` then
+       * arrives as null, never as a fabricated count.
+       */
+      function countlessSource(withHasMore) {
+        const base = new ArrayDataSource(ROWS);
+        return {
+          async load(query) {
+            const { rows, hasMore } = await base.load(query);
+            return withHasMore ? { rows, hasMore } : { rows };
+          },
+        };
+      }
+
+      const SOURCES = {
+        known: () => new ArrayDataSource(ROWS),
+        many: () =>
+          new ArrayDataSource(
+            Array.from({ length: 1200 }, (_, i) => ({ ...ROWS[i % ROWS.length], id: i + 1, amount: 1000 + ((i * 7919) % 9000) })),
+          ),
+        unknown: () => countlessSource(true),
+        "unknown-no-signal": () => countlessSource(false),
+      };
+
+      function createGrid(options, withTopbar, total = "known") {
+        const grid = new DataGrid({
+          columns: COLUMNS,
+          initialQuery: { pageSize: 5 },
+          searchDelay: 150,
+          ...options,
+          dataSource: SOURCES[total](),
+        });
+        if (withTopbar) grid.appendChild(customTopbar());
+        applyAppearance(grid);
+        return grid;
+      }
+
+      // Matrix: every scenario at every component width.
+      const only = params.get("scenario");
+      const matrix = document.getElementById("matrix");
+      for (const scenario of SCENARIOS) {
+        if (only && only !== scenario.id) continue;
+        const section = document.createElement("section");
+        section.className = "lab-scenario";
+        section.id = `scenario-${scenario.id}`;
+        if (scenario.className) section.classList.add(scenario.className);
+        const heading = document.createElement("h3");
+        heading.textContent = scenario.title;
+        const note = document.createElement("p");
+        note.textContent = scenario.note;
+        const widths = document.createElement("div");
+        widths.className = "lab-widths";
+        for (const width of scenario.widths ?? WIDTHS) {
+          const cell = document.createElement("div");
+          cell.className = "lab-cell";
+          const label = document.createElement("div");
+          label.className = "lab-width";
+          label.textContent = `${width}px`;
+          const box = document.createElement("div");
+          box.className = "lab-box";
+          box.style.inlineSize = `${width}px`;
+          const grid = createGrid(scenario.options, scenario.topbar, scenario.total);
+          grid.setAttribute("aria-label", `${scenario.title} at ${width}px`);
+          box.append(grid);
+          cell.append(label, box);
+          widths.append(cell);
+        }
+        section.append(heading, note, widths);
+        matrix.append(section);
+      }
+
+      // Playground: toggle capabilities and resize the container freely.
+      const playground = document.getElementById("playground");
+      const form = document.getElementById("capabilities");
+      function buildPlayground() {
+        const data = new FormData(form);
+        const on = (name) => data.has(name);
+        const bulk = on("bulk") ? { selectable: true, bulkActions: BULK, bulkActionsDisplay: data.get("bulkDisplay") } : {};
+        const grid = createGrid(
+          {
+            searchable: on("search"),
+            sortable: on("sort"),
+            filterable: on("filter"),
+            filterDisplay: data.get("filterDisplay"),
+            resizable: on("resize"),
+            reorder: on("reorder"),
+            menu: on("menu"),
+            ...(on("responsive") ? { responsive: true, columns: MOBILE_COLUMNS } : {}),
+            showPageSize: on("pageSize"),
+            pager: data.get("pager"),
+            ...bulk,
+          },
+          on("topbar"),
+          data.get("total"),
+        );
+        grid.setAttribute("aria-label", "Playground");
+        playground.replaceChildren(grid);
+      }
+      form.addEventListener("change", buildPlayground);
+      buildPlayground();
+
+      const frame = document.getElementById("playground-frame");
+      const width = document.getElementById("playground-width");
+      new ResizeObserver(() => {
+        width.textContent = `${Math.round(playground.getBoundingClientRect().width)}px`;
+      }).observe(frame);
+
+      // Appearance settings round-trip through the URL.
+      const settings = document.getElementById("settings");
+      for (const field of settings.elements) {
+        if (!(field instanceof HTMLSelectElement || field instanceof HTMLInputElement)) continue;
+        const value = params.get(field.name);
+        if (field.type === "checkbox") field.checked = value === "1";
+        else if (value) field.value = value;
+      }
+      settings.addEventListener("change", () => {
+        const next = new URLSearchParams();
+        for (const [key, value] of new FormData(settings)) {
+          if (value && value !== "native" && value !== "ltr" && value !== "normal") next.set(key, String(value));
+        }
+        if (only) next.set("scenario", only);
+        location.search = next.toString();
+      });
+    </script>
+  </head>
+
+  <body>
+    <header>
+      <h1>Data Grid</h1>
+      <p><em>Standalone data grid web component</em></p>
+    </header>
+    <main>
+      <div data-demo-nav></div>
+      <script type="module">
+        import { renderDemoNav } from "./nav.js";
+        renderDemoNav();
+      </script>
+
+      <h2>Controls lab</h2>
+      <p>
+        A permanent laboratory for the grid controls: the chrome is derived from the capabilities that are actually
+        enabled, and adapts to the component width, not the viewport. A grid with more capabilities does not
+        necessarily get more chrome.
+      </p>
+
+      <form class="lab-settings" id="settings">
+        <label>
+          Theme
+          <select class="demo-select" name="theme">
+            <option value="native">Native</option>
+            <option value="actual">Actual CSS</option>
+            <option value="bootstrap">Bootstrap</option>
+          </select>
+        </label>
+        <label>
+          Density
+          <select class="demo-select" name="density">
+            <option value="normal">Normal</option>
+            <option value="compact">Compact</option>
+            <option value="comfortable">Comfortable</option>
+          </select>
+        </label>
+        <label>
+          Direction
+          <select class="demo-select" name="dir">
+            <option value="ltr">LTR</option>
+            <option value="rtl">RTL</option>
+          </select>
+        </label>
+        <label><input type="checkbox" name="dark" value="1" /> Dark (themes)</label>
+      </form>
+
+      <div class="demo-grid">
+        <div class="demo-toolbar">
+          <div>
+            <p class="demo-kicker">Playground</p>
+            <h2>Capabilities → chrome</h2>
+          </div>
+          <span class="demo-meta">width: <code id="playground-width">—</code></span>
+        </div>
+        <form class="lab-capabilities" id="capabilities">
+          <label><input type="checkbox" name="search" checked /> Search</label>
+          <label><input type="checkbox" name="sort" checked /> Sort</label>
+          <label><input type="checkbox" name="filter" /> Filters</label>
+          <label>
+            <select class="demo-select" name="filterDisplay" aria-label="Filter display">
+              <option value="row">row</option>
+              <option value="menu">menu</option>
+            </select>
+          </label>
+          <label><input type="checkbox" name="resize" /> Resize</label>
+          <label><input type="checkbox" name="reorder" /> Reorder</label>
+          <label><input type="checkbox" name="menu" /> Column menus</label>
+          <label><input type="checkbox" name="responsive" /> Responsive (6 columns)</label>
+          <label><input type="checkbox" name="pageSize" checked /> Page size</label>
+          <label>
+            Pager
+            <select class="demo-select" name="pager">
+              <option value="pages">pages</option>
+              <option value="more">more</option>
+            </select>
+          </label>
+          <label>
+            Total
+            <select class="demo-select" name="total">
+              <option value="known">known</option>
+              <option value="many">known, 240 pages</option>
+              <option value="unknown">unknown (hasMore)</option>
+              <option value="unknown-no-signal">unknown (no signal)</option>
+            </select>
+          </label>
+          <label><input type="checkbox" name="bulk" /> Bulk actions</label>
+          <label>
+            <select class="demo-select" name="bulkDisplay" aria-label="Bulk actions display">
+              <option value="inline">inline</option>
+              <option value="floating">floating</option>
+            </select>
+          </label>
+          <label><input type="checkbox" name="topbar" /> Custom topbar content</label>
+        </form>
+        <div class="resize-me is-narrow" id="playground-frame">
+          <div id="playground"></div>
+        </div>
+        <p class="demo-note">
+          Resize the container: the search starts at 8rem next to the other controls and moves onto its own row
+          when it no longer fits. Below about 22rem, the footer drops the first / last page buttons.
+        </p>
+      </div>
+
+      <h2>Scenario matrix</h2>
+      <p>
+        Every scenario at three component widths. Add <code>?scenario=full</code> to isolate one row.
+      </p>
+      <div id="matrix"></div>
+    </main>
+    <footer>
+      <hr />
+      Data Grid Web Component
+    </footer>
+  </body>
+</html>

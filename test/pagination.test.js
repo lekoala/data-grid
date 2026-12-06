@@ -44,11 +44,13 @@ test("the page-size select and its caret wrapper toggle together", async () => {
     const field = select.closest(".dg-select-field");
     expect(select.hidden).toBe(true);
     expect(field.hidden).toBe(true);
+    expect(field.closest(".dg-page-nav").hidden).toBe(true);
     expect(inst.querySelector(".dg-meta").textContent).toBe("1–10 of 30");
 
     inst.setAttribute("show-page-size", "");
     expect(select.hidden).toBe(false);
     expect(field.hidden).toBe(false);
+    expect(field.closest(".dg-page-nav").hidden).toBe(false);
     expect(inst.querySelector(".dg-meta").textContent).toBe("");
     removeGrid(inst);
 });
@@ -223,5 +225,22 @@ test("the footer shows the results window on the page size control and a plain p
     // row1, row10..row19
     expect(range.textContent).toBe("1–10 of 11");
     expect(pagination.getAttribute("aria-label")).toBe("Page 1 of 2");
+    removeGrid(inst);
+});
+
+test("the page input is sized to the digits of the last page and follows the page count", async () => {
+    const inst = await makeReadyGrid();
+    const digits = () => inst.inputPage.style.getPropertyValue("--dg-page-digits");
+    // 30 rows, 10 per page: 3 pages.
+    expect(digits()).toBe("1");
+
+    await inst.setQuery({ pageSize: 2 });
+    // 15 pages.
+    expect(digits()).toBe("2");
+
+    await inst.setQuery({ search: "row1" });
+    // row1, row10..row19: 11 rows, 6 pages.
+    expect(inst.pages).toBe(6);
+    expect(digits()).toBe("1");
     removeGrid(inst);
 });

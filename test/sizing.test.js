@@ -188,6 +188,32 @@ test("autosize handles inferred columns after an initially empty result", async 
     removeGrid(inst);
 });
 
+test("autosize uses the minimum width fallback when a custom header renders no sizing basis", async () => {
+    const inst = await makeReadyGrid(
+        {
+            autosize: true,
+            columns: [
+                {
+                    field: "name",
+                    renderHeaderCell(th) {
+                        th.textContent = "Custom";
+                    },
+                },
+            ],
+        },
+        [{ name: "Alice" }],
+    );
+    Object.defineProperty(inst.scrollEl, "clientWidth", { configurable: true, value: 400 });
+    const th = inst.querySelector('thead th[data-column-id="name"]');
+    th.removeAttribute("width");
+    inst.getPlugin("AutosizeColumn").afterRender("table");
+    const width = th.getAttribute("width");
+    expect(width).not.toBeNull();
+    expect(Number.isFinite(Number(width))).toBe(true);
+    expect(width).not.toBe("NaN");
+    removeGrid(inst);
+});
+
 test("autosize accepts column identifiers with CSS metacharacters", async () => {
     const id = 'name"[odd]\\field';
     const inst = await makeReadyGrid({ autosize: true, columns: [{ id, field: "name" }] }, [{ name: "Alice" }]);

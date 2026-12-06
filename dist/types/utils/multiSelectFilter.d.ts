@@ -13,10 +13,10 @@ export declare function updateMultiSelectSummary(root: HTMLElement): void;
  * @param {import("../data-grid.js").default} grid
  * @param {import("../data-grid.js").Column} column
  * @param {Array<import("../data-source.js").FilterOption>} options
- * @param {HTMLTableCellElement} relatedTh
+ * @param {HTMLElement} relatedTh The element naming the control (column header or panel label)
  * @returns {HTMLDivElement}
  */
-export declare function createMultiSelect(grid: import("../data-grid.js").default, column: import("../data-grid.js").Column, options: Array<import("../data-source.js").FilterOption>, relatedTh: HTMLTableCellElement): HTMLDivElement;
+export declare function createMultiSelect(grid: import("../data-grid.js").default, column: import("../data-grid.js").Column, options: Array<import("../data-source.js").FilterOption>, relatedTh: HTMLElement): HTMLDivElement;
 /**
  * Checked values, in DOM order.
  * @param {HTMLElement} root

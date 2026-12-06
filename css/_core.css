@@ -76,6 +76,8 @@ data-grid {
   --dg-icon-disclosure: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='m9 6 6 6-6 6' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   --dg-icon-details: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='12' cy='12' r='3' fill='none' stroke='black' stroke-width='1.5'/%3E%3C/svg%3E");
   --dg-icon-filter-text: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 2h8v1H9v10h3v1H4v-1h3V3H4z'/%3E%3C/svg%3E");
+  --dg-icon-filter: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M4 5h16l-6 7.5V18l-4 2v-7.5z' fill='none' stroke='black' stroke-width='1.5' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --dg-icon-columns: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect x='3.75' y='4.75' width='16.5' height='14.5' rx='2' fill='none' stroke='black' stroke-width='1.5'/%3E%3Cpath d='M9.25 5v14M14.75 5v14' fill='none' stroke='black' stroke-width='1.5'/%3E%3C/svg%3E");
   --dg-icon-close: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 6l12 12M18 6 6 18' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E");
   --dg-icon-selection: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect x='3.75' y='3.75' width='16.5' height='16.5' rx='3.5' fill='none' stroke='black' stroke-width='1.5'/%3E%3Cpath d='m8 12.25 2.75 2.75L16 9.5' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 
@@ -86,8 +88,9 @@ data-grid {
   color: var(--dg-color);
   font: inherit;
   line-height: inherit;
-  /* Vertical layout: .dg-frame owns the outer border and radius with
-     [topbar][scroll viewport][footer] as its direct children. */
+  /* Vertical layout: an optional detached [topbar], then .dg-frame, the
+     table card owning the outer border and radius with [scroll viewport]
+     [footer] as its direct children. */
   display: flex;
   flex-direction: column;
   min-height: 6rem;
@@ -345,19 +348,19 @@ data-grid .dg-selectable {
   text-align: center;
 }
 
-/* Toolbar chrome: first child of the frame, above the scroll viewport and
-   symmetric with the footer below it. A single shared border and radius come
-   from .dg-frame; the topbar only draws the separator. Zones wrap naturally
-   so a narrow grid stacks actions above a full-width search without any
-   viewport media query. */
-data-grid > .dg-frame > .dg-topbar {
+/* Toolbar chrome: detached from the table card, right before .dg-frame. It
+   has no surface, border or inline padding of its own, so the table stays the
+   dominant element and the controls align with the card edges. Zones wrap
+   naturally, so the bar follows the grid width without any media query. */
+data-grid > .dg-topbar {
   display: flex;
+  flex: none;
   flex-wrap: wrap;
   gap: 0.5rem;
   align-items: center;
   justify-content: space-between;
-  padding: var(--dg-space-2) var(--dg-padding-x);
-  border-bottom: var(--dg-border-width) solid var(--dg-border-color);
+  min-inline-size: 0;
+  margin-bottom: var(--dg-space-3);
 }
 
 data-grid .dg-topbar-start,
@@ -376,15 +379,28 @@ data-grid .dg-topbar-end:empty {
   display: none;
 }
 
+/* A topbar whose controls all went away (search turned off, last chip
+   removed) leaves no gap above the table. */
+data-grid > .dg-topbar:has(> .dg-topbar-start:empty):has(> .dg-topbar-end:empty):not(:has(> .dg-filter-chips)) {
+  display: none;
+}
+
 data-grid .dg-topbar-end {
   margin-left: auto;
   flex: 1 1 auto;
   justify-content: flex-end;
 }
 
+/* The search keeps a usable field: it starts at 8rem next to the other
+   controls and grows into the free room, up to 24rem. 8rem keeps search,
+   Filters and Columns on one row in a 320px grid. When even 8rem does not
+   fit, the end zone wraps onto its own row and the field takes it whole. */
 data-grid .dg-search-field {
   display: inline-flex;
-  flex: 1 1 18rem;
+  flex: 1 1 8rem;
+  /* Also the field's intrinsic size, so the end zone measures 8rem rather
+     than the native input width when the topbar decides to wrap. */
+  inline-size: 8rem;
   max-inline-size: 24rem;
   position: relative;
 }
@@ -438,16 +454,21 @@ data-grid .dg-selection-count {
    takes no room in the host layout and, with no negative margin, sticky
    containment keeps the whole bar inside the grid. BulkActions measures the
    rest offset (docked on the footer, or below the frame). The layer itself never
-   intercepts pointer events. */
+   intercepts pointer events. The first row holds the topbar and collapses to
+   nothing without one. */
 data-grid.dg-bulk-floating {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+data-grid.dg-bulk-floating > .dg-topbar {
+  grid-area: 1 / 1;
 }
 
 data-grid.dg-bulk-floating > .dg-frame,
 data-grid.dg-bulk-floating > .dg-bulk-layer {
-  grid-area: 1 / 1;
+  grid-area: 2 / 1;
 }
 
 data-grid > .dg-bulk-layer {
@@ -730,6 +751,13 @@ data-grid .dg-select-field {
   display: inline-flex;
   max-inline-size: 100%;
   position: relative;
+}
+
+/* The display above would otherwise beat the generic [hidden] rule (same
+   specificity, later): showPageSize: false hides the page size field. */
+data-grid .dg-select-field[hidden],
+data-grid .dg-footer .dg-page-nav[hidden] {
+  display: none;
 }
 
 /* Shared caret geometry for disclosure controls; each component positions its
@@ -1142,9 +1170,25 @@ data-grid .dg-footer .dg-page-nav {
   gap: var(--dg-space-2);
 }
 
+/* The page input is a jump field sized to the last page number: a square like
+   the pager buttons for single-digit counts, one character wider per extra
+   digit (--dg-page-digits, set by the grid). Native spinners are dropped:
+   they shift the number off-center and duplicate previous / next; the arrow
+   keys still step the value. */
 data-grid .dg-footer .dg-input-page.dg-skin {
+  -moz-appearance: textfield;
+  appearance: textfield;
+  box-sizing: border-box;
+  font-variant-numeric: tabular-nums;
+  inline-size: max(2em, calc(var(--dg-page-digits, 1) * 1ch + 1.25em));
+  padding: 0 0.25em;
   text-align: center;
-  width: 4.5rem;
+}
+
+data-grid .dg-footer .dg-input-page.dg-skin::-webkit-inner-spin-button,
+data-grid .dg-footer .dg-input-page.dg-skin::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
 }
 
 /* The page-size select and page input share the pager button rhythm: a 2em
@@ -1259,18 +1303,18 @@ data-grid .dg-footer .dg-meta {
   white-space: nowrap;
 }
 
-/* Compact: the position stays, first and last go. */
-data-grid .dg-footer.dg-footer-compact {
-  column-gap: var(--dg-space-1);
+/* Compact: in a narrow footer the position stays, first and last go. The
+   footer is a named inline-size container, so this follows the grid width on
+   every grid, independently of the viewport and of any plugin. Its width
+   comes from the frame: the containment never changes the grid's own size. */
+data-grid .dg-footer {
+  container: dg-footer / inline-size;
 }
 
-data-grid .dg-footer.dg-footer-compact .dg-input-page.dg-skin {
-  width: 3em;
-  padding: 0 0.25em;
-}
-
-data-grid .dg-footer.dg-footer-compact .dg-pagination > button:is(.dg-btn-first, .dg-btn-last) {
-  display: none;
+@container dg-footer (max-width: 22rem) {
+  data-grid .dg-footer .dg-pagination > button:is(.dg-btn-first, .dg-btn-last) {
+    display: none;
+  }
 }
 
 /* Progressive pager ("more"): the page navigation hides, the explicit Load
@@ -1326,6 +1370,14 @@ data-grid th[data-align="end"] > .dg-sort:hover,
 data-grid th[data-align="end"] > .dg-sort:active,
 data-grid th[data-align="end"] > .dg-sort:focus {
   justify-content: flex-end;
+}
+
+/* A header narrower than its title truncates the title, not the glyph: an
+   end-aligned column would otherwise overflow from its start edge. */
+data-grid .dg-sort-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* Keyboard focus belongs to the sort button that has it, not to the whole

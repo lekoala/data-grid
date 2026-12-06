@@ -28,7 +28,7 @@ const SETUP = `(async () => {
 })()`;
 
 test.skipIf(IS_WINDOWS)(
-    "a declarative topbar is normalized inside the frame",
+    "a declarative topbar is normalized right before the frame",
     async () => {
         await using v = view();
         await v.navigate(`${ensureServer()}/test/browser/fixtures/grid.html`);
@@ -36,9 +36,12 @@ test.skipIf(IS_WINDOWS)(
         await v.evaluate(SETUP);
         await waitFor(v, "window.tgrid.querySelector('.dg-search')");
 
-        expect(await read(v, "window.tgrid.querySelector(':scope > .dg-frame > .dg-topbar') !== null")).toBe(true);
+        expect(await read(v, "window.tgrid.querySelector(':scope > .dg-topbar') !== null")).toBe(true);
         expect(
-            await read(v, "window.tgrid.querySelector('.dg-frame').firstElementChild.classList.contains('dg-topbar')"),
+            await read(
+                v,
+                "window.tgrid.querySelector(':scope > .dg-frame').previousElementSibling.classList.contains('dg-topbar')",
+            ),
         ).toBe(true);
         expect(
             await read(v, "window.tgrid.querySelector('#topbar-summary').closest('.dg-topbar-start') !== null"),
@@ -141,6 +144,67 @@ test.skipIf(IS_WINDOWS)(
         expect(await read(v, "document.activeElement === window.tbtn")).toBe(true);
         await v.evaluate(`(() => window.tbtn.click())()`);
         expect(await read(v, "window.__topbarClicks")).toBe(2);
+    },
+    TIMEOUT,
+);
+
+const NARROW_SETUP = `(async () => {
+    const { default: DataGrid, ArrayDataSource } = await import("/dist/data-grid.js");
+    const make = (labels) => {
+        const box = document.createElement("div");
+        box.style.width = "320px";
+        const grid = new DataGrid({
+            columns: [{ field: "name", title: "Name" }],
+            dataSource: new ArrayDataSource([{ name: "Acme" }, { name: "Globex" }]),
+            searchable: true,
+            searchDelay: 0,
+        });
+        if (labels.length) {
+            const topbar = document.createElement("div");
+            topbar.className = "dg-topbar";
+            for (const label of labels) {
+                const button = document.createElement("button");
+                button.type = "button";
+                button.textContent = label;
+                topbar.append(button);
+            }
+            grid.appendChild(topbar);
+        }
+        box.append(grid);
+        document.body.append(box);
+        return grid;
+    };
+    window.lone = make([]);
+    window.short = make(["New"]);
+    window.wide = make(["Create customer", "Import", "Export"]);
+    window.field = (grid) => grid.querySelector(".dg-search-field").getBoundingClientRect();
+    window.sameRow = (grid) => {
+        const button = grid.querySelector(".dg-topbar-start > button").getBoundingClientRect();
+        const field = window.field(grid);
+        return field.top < button.bottom && field.bottom > button.top;
+    };
+})()`;
+
+test.skipIf(IS_WINDOWS)(
+    "a narrow topbar keeps a usable search field, on the same row when it fits and on its own row otherwise",
+    async () => {
+        await using v = view();
+        await v.navigate(`${ensureServer()}/test/browser/fixtures/grid.html`);
+        await waitFor(v, "window.grid && window.grid.rows.length > 0");
+        await v.evaluate(NARROW_SETUP);
+        await waitFor(v, "[window.lone, window.short, window.wide].every((g) => g.querySelector('.dg-search'))");
+
+        // A lone search spans the narrow bar.
+        expect(await read(v, "Math.round(window.field(window.lone).width)")).toBe(320);
+        // A short command leaves room: the field stays on its row, at least 10rem wide.
+        expect(await read(v, "window.sameRow(window.short)")).toBe(true);
+        expect(await read(v, "window.field(window.short).width >= 150")).toBe(true);
+        // Wide commands leave no room: the field takes its own row whole.
+        expect(await read(v, "window.sameRow(window.wide)")).toBe(false);
+        expect(await read(v, "Math.round(window.field(window.wide).width)")).toBe(320);
+        for (const grid of ["lone", "short", "wide"]) {
+            expect(await read(v, `window.${grid}.scrollWidth <= window.${grid}.clientWidth`)).toBe(true);
+        }
     },
     TIMEOUT,
 );

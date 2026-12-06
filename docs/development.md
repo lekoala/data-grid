@@ -91,10 +91,11 @@ supported browser gets one shared native popover positioned relative to the
 invoking row; an unsupported browser renders all actions inline. There is no
 open/close fallback.
 
-The `ContextMenu` plugin uses the same positioning engine without following an
-anchor: it preserves the pointer coordinates and keeps the menu inside the
-viewport. A browser with Popover can therefore still use the custom column
-menu; browsers without Popover keep the ordinary browser context menu.
+The `ContextMenu` plugin has the same single requirement. With Popover, each
+data column header gets a menu button whose native popover is aligned to it by
+the same positioning engine; a header right click opens that menu at the pointer
+coordinates instead. Browsers without Popover get no header button and keep the
+ordinary browser context menu.
 
 ## Release
 

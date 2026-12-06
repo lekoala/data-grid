@@ -563,7 +563,7 @@ test.skipIf(IS_WINDOWS)(
 );
 
 test.skipIf(IS_WINDOWS || !IS_CHROME_BACKEND)(
-    "context menu is a native popover positioned at the pointer",
+    "a header right click opens the column menu as a native popover at the pointer",
     async () => {
         await using v = view();
         await v.navigate(`${ensureServer()}/${FIXTURE}`);
@@ -578,6 +578,15 @@ test.skipIf(IS_WINDOWS || !IS_CHROME_BACKEND)(
         if (chromeVersion && chromeVersion < 153) {
             return;
         }
+
+        // Open it once from a header button first: a right click elsewhere
+        // replaces that positioning instead of drifting back to the old header.
+        const grid = "document.querySelector('#local-grid')";
+        await v.evaluate(`${grid}.setAttribute('reorder', '')`);
+        const firstToggle = `${grid}.querySelector('th[field="age"] .dg-column-menu-toggle')`;
+        await waitFor(v, `${firstToggle} !== null`);
+        await v.evaluate(`${firstToggle}.click()`);
+        await waitFor(v, "document.querySelector('#local-grid .dg-column-menu').matches(':popover-open')");
 
         await v.evaluate(`(() => {
             window.contextMenuEvent = null;
@@ -614,14 +623,18 @@ test.skipIf(IS_WINDOWS || !IS_CHROME_BACKEND)(
             buttons: 0,
             clickCount: 1,
         });
-        await waitFor(v, "document.querySelector('#local-grid .dg-context-menu').matches(':popover-open')");
+        await waitFor(
+            v,
+            `document.querySelector('#local-grid .dg-column-menu').matches(':popover-open')
+            && document.querySelector('#local-grid .dg-column-menu').dataset.placement`,
+        );
 
         const state = await read(
             v,
             `({
                 event: window.contextMenuEvent,
                 // DOMRect does not cross the WebView bridge as numbers: serialize it.
-                menu: document.querySelector('#local-grid .dg-context-menu').getBoundingClientRect().toJSON(),
+                menu: document.querySelector('#local-grid .dg-column-menu').getBoundingClientRect().toJSON(),
                 viewport: {
                     width: visualViewport?.width ?? document.documentElement.clientWidth,
                     height: visualViewport?.height ?? document.documentElement.clientHeight,
@@ -648,6 +661,283 @@ test.skipIf(IS_WINDOWS || !IS_CHROME_BACKEND)(
         expect(Math.min(Math.abs(menu.top - event.clientY), Math.abs(menu.bottom - event.clientY))).toBeLessThanOrEqual(
             1,
         );
+    },
+    TIMEOUT,
+);
+
+test.skipIf(IS_WINDOWS || !IS_CHROME_BACKEND)(
+    "the column menu and the Columns list open from the keyboard and return the focus",
+    async () => {
+        await using v = view();
+        await v.navigate(`${ensureServer()}/${FIXTURE}`);
+        await waitFor(v, "window.grid && window.grid.rows.length > 0");
+        const grid = "document.querySelector('#local-grid')";
+        const menu = `${grid}.querySelector('.dg-column-menu')`;
+        const columns = `${grid}.querySelector('.dg-columns-menu')`;
+        const toggle = `${grid}.querySelector('th[field="age"] .dg-column-menu-toggle')`;
+        const active = "(document.activeElement?.dataset.action ?? document.activeElement?.className)";
+
+        // Moving replaces the header drag: it is what earns a header button.
+        await v.evaluate(`${grid}.setAttribute('reorder', '')`);
+        await waitFor(v, `${toggle} !== null`);
+        await v.evaluate(`${toggle}.focus()`);
+        await v.press("Space");
+        await waitFor(v, `${menu}.matches(':popover-open')`);
+        await waitFor(v, `${active} === 'sortAscending'`);
+        await v.press("Escape");
+        await waitFor(v, `!${menu}.matches(':popover-open')`);
+        await waitFor(v, `document.activeElement === ${toggle}`);
+
+        // Visibility lives in the topbar Columns control.
+        await v.evaluate(`${grid}.querySelector('.dg-columns-toggle').focus()`);
+        await v.press("Space");
+        await waitFor(v, `${columns}.matches(':popover-open')`);
+        expect(await read(v, `${columns}.querySelectorAll('input').length`)).toBe(4);
+        await waitFor(v, `document.activeElement === ${columns}.querySelector('input')`);
+        await v.press("Escape");
+        await waitFor(v, `!${columns}.matches(':popover-open')`);
+        await waitFor(v, `document.activeElement === ${grid}.querySelector('.dg-columns-toggle')`);
+
+        await v.evaluate(`${toggle}.focus()`);
+        // An item runs the grid API: the header follows the query.
+        await v.press("Space");
+        await waitFor(v, `${menu}.matches(':popover-open')`);
+        await v.evaluate(`${menu}.querySelector('[data-action="sortDescending"]').focus()`);
+        await v.press("Space");
+        await waitFor(v, `${grid}.querySelector('th[field="age"]').getAttribute('aria-sort') === 'descending'`);
+        expect(await read(v, `${menu}.matches(':popover-open')`)).toBe(false);
+        expect(await read(v, `JSON.stringify(${grid}.query.sort)`)).toBe('[{"field":"age","direction":"desc"}]');
+
+        // Moving from the keyboard keeps the focus on the moved column.
+        const fields = `[...${grid}.headerRow.children].map((th) => th.getAttribute('field')).filter(Boolean).join()`;
+        expect(await read(v, fields)).toBe("id,name,age,company");
+        await v.evaluate(`${toggle}.focus()`);
+        await v.press("Space");
+        await waitFor(v, `${menu}.matches(':popover-open')`);
+        await v.evaluate(`${menu}.querySelector('[data-action="moveColumnRight"]').focus()`);
+        await v.press("Space");
+        await waitFor(v, `${fields} === 'id,name,company,age'`);
+        await waitFor(v, `document.activeElement === ${toggle}`);
+    },
+    TIMEOUT,
+);
+
+test.skipIf(IS_WINDOWS || !IS_CHROME_BACKEND)(
+    "switching column menu invokers keeps the menu open and follows the new column",
+    async () => {
+        await using v = view();
+        await v.navigate(`${ensureServer()}/${FIXTURE}`);
+        await waitFor(v, "window.grid && window.grid.rows.length > 0");
+        const grid = "document.querySelector('#local-grid')";
+        const menu = `${grid}.querySelector('.dg-column-menu')`;
+        const ageToggle = `${grid}.querySelector('th[field="age"] .dg-column-menu-toggle')`;
+        const companyToggle = `${grid}.querySelector('th[field="company"] .dg-column-menu-toggle')`;
+
+        await v.evaluate(`${grid}.setAttribute('reorder', '')`);
+        await waitFor(v, `${ageToggle} !== null && ${companyToggle} !== null`);
+        await v.evaluate(`${ageToggle}.focus()`);
+        await v.press("Space");
+        await waitFor(v, `${menu}.matches(':popover-open')`);
+        await v.evaluate(`${companyToggle}.click()`);
+        await waitFor(
+            v,
+            `${menu}.matches(':popover-open') && window.grid.getPlugin('ContextMenu').field === 'company'`,
+        );
+        // The already open menu stays open and is rebuilt for the new column;
+        // keyboard activation moves the focus back into its first action.
+        await waitFor(v, `(document.activeElement?.dataset.action ?? '') === 'sortAscending'`);
+        expect(await read(v, `${ageToggle}.getAttribute('aria-expanded')`)).toBe("false");
+        expect(await read(v, `${companyToggle}.getAttribute('aria-expanded')`)).toBe("true");
+
+        await v.press("Escape");
+        await waitFor(v, `!${menu}.matches(':popover-open')`);
+        await waitFor(v, `document.activeElement === ${companyToggle}`);
+        await v.press("Space");
+        await waitFor(v, `${menu}.matches(':popover-open')`);
+        // Activating the same header button again still toggles it closed,
+        // including through keyboard activation.
+        await v.evaluate(`${companyToggle}.focus()`);
+        await v.press("Space");
+        await waitFor(v, `!${menu}.matches(':popover-open')`);
+    },
+    TIMEOUT,
+);
+
+test.skipIf(IS_WINDOWS)(
+    "another popover keeps the focus it receives while the column menu closes",
+    async () => {
+        await using v = view();
+        await v.navigate(`${ensureServer()}/${FIXTURE}`);
+        await waitFor(v, "window.grid && window.grid.rows.length > 0");
+        const grid = "document.querySelector('#local-grid')";
+        const menu = `${grid}.querySelector('.dg-column-menu')`;
+        const ageToggle = `${grid}.querySelector('th[field="age"] .dg-column-menu-toggle')`;
+
+        await v.evaluate(`${grid}.setAttribute('reorder', '')`);
+        await waitFor(v, `${ageToggle} !== null`);
+        await v.evaluate(`${ageToggle}.focus()`);
+        await v.press("Space");
+        await waitFor(v, `(document.activeElement?.dataset.action ?? '') === 'sortAscending'`);
+
+        // Showing the host popover hides the menu synchronously, while its
+        // toggle event is queued. The input focus lands before that event.
+        await v.evaluate(`(() => {
+            const other = document.createElement('div');
+            other.id = 'host-popover';
+            other.popover = 'auto';
+            const input = document.createElement('input');
+            input.id = 'host-popover-input';
+            other.appendChild(input);
+            document.body.appendChild(other);
+            other.showPopover();
+            input.focus();
+        })()`);
+        await v.evaluate("new Promise((resolve) => setTimeout(resolve, 100))");
+        expect(await read(v, `!${menu}.matches(':popover-open')`)).toBe(true);
+        expect(await read(v, "document.activeElement?.id")).toBe("host-popover-input");
+        await v.evaluate("document.querySelector('#host-popover')?.hidePopover()");
+    },
+    TIMEOUT,
+);
+
+test.skipIf(IS_WINDOWS)(
+    "removing a grid closes and releases an open Filters panel without flushing typing",
+    async () => {
+        await using v = view();
+        await v.navigate(`${ensureServer()}/${FIXTURE}`);
+        await v.evaluate(`(async () => {
+            const { default: DataGrid, ArrayDataSource } = await import('/dist/data-grid.js');
+            window.filterRemovalGrid = new DataGrid({
+                columns: [{ field: 'name' }],
+                dataSource: new ArrayDataSource([{ id: 1, name: 'Ada' }]),
+                filterable: true,
+                filterDisplay: 'menu',
+                filterDelay: 30,
+            });
+            document.body.appendChild(window.filterRemovalGrid);
+        })()`);
+        await waitFor(v, "window.filterRemovalGrid?.isConnected && window.filterRemovalGrid.rows.length > 0");
+        const grid = "window.filterRemovalGrid";
+        const panel = `${grid}.querySelector('.dg-filter-panel')`;
+
+        await v.evaluate(`${grid}.showFilters('name')`);
+        await waitFor(v, `${panel}.matches(':popover-open')`);
+        await v.evaluate(`(() => {
+            const control = ${panel}.querySelector('[data-name="name"]');
+            control.value = 'Ada';
+            control.dispatchEvent(new Event('input', { bubbles: true }));
+            ${grid}.remove();
+        })()`);
+        await v.evaluate("new Promise((resolve) => setTimeout(resolve, 100))");
+        expect(await read(v, `${panel}.matches(':popover-open')`)).toBe(false);
+        expect(await read(v, `${panel}.childElementCount`)).toBe(0);
+        expect(await read(v, `${grid}.query.filters?.name ?? null`)).toBeNull();
+
+        await v.evaluate(`document.body.appendChild(${grid})`);
+        await waitFor(v, `${grid}.isConnected`);
+        await v.evaluate(`${grid}.showFilters('name')`);
+        await waitFor(v, `${panel}.matches(':popover-open') && ${panel}.querySelector('[data-name="name"]') !== null`);
+    },
+    TIMEOUT,
+);
+
+test.skipIf(IS_WINDOWS)(
+    "editing a filter opened from its chip keeps the panel open and focused",
+    async () => {
+        await using v = view();
+        await v.navigate(`${ensureServer()}/${FIXTURE}`);
+        await v.evaluate(`(async () => {
+            const { default: DataGrid, ArrayDataSource } = await import('/dist/data-grid.js');
+            window.chipFilterGrid = new DataGrid({
+                id: 'chip-filter-grid',
+                columns: [{ field: 'name' }],
+                dataSource: new ArrayDataSource([{ id: 1, name: 'Ada' }, { id: 2, name: 'Grace' }]),
+                filterable: true,
+                filterDisplay: 'menu',
+                filterDelay: 30,
+                initialQuery: { filters: { name: 'A' } },
+            });
+            document.body.appendChild(window.chipFilterGrid);
+        })()`);
+        await waitFor(v, "window.chipFilterGrid?.isConnected && window.chipFilterGrid.rows.length > 0");
+        const grid = "window.chipFilterGrid";
+        const panel = `${grid}.querySelector('.dg-filter-panel')`;
+        const control = `${panel}.querySelector('[data-name="name"]')`;
+
+        await v.evaluate(`${grid}.querySelector('.dg-filter-chip-label').click()`);
+        await waitFor(v, `${panel}.matches(':popover-open') && ${control} !== null`);
+        await v.evaluate(`(() => { ${control}.focus(); ${control}.setSelectionRange(1, 1); })()`);
+        await v.type("d");
+        await v.evaluate("new Promise((resolve) => setTimeout(resolve, 120))");
+        expect(await read(v, `${panel}.matches(':popover-open')`)).toBe(true);
+        expect(await read(v, `document.activeElement === ${control}`)).toBe(true);
+
+        await v.type("a");
+        await waitFor(v, `${grid}.query.filters?.name?.value === 'Ada'`);
+        expect(await read(v, `${panel}.matches(':popover-open')`)).toBe(true);
+        expect(await read(v, `document.activeElement === ${control}`)).toBe(true);
+    },
+    TIMEOUT,
+);
+
+test.skipIf(IS_WINDOWS)(
+    "refreshing a focused chip preserves its focus",
+    async () => {
+        await using v = view();
+        await v.navigate(`${ensureServer()}/${FIXTURE}`);
+        await v.evaluate(`(async () => {
+            const { default: DataGrid, ArrayDataSource } = await import('/dist/data-grid.js');
+            window.focusedChipGrid = new DataGrid({
+                columns: [{ field: 'name' }],
+                dataSource: new ArrayDataSource([{ id: 1, name: 'Ada' }]),
+                filterable: true,
+                filterDisplay: 'menu',
+                initialQuery: { filters: { name: 'A' } },
+            });
+            document.body.appendChild(window.focusedChipGrid);
+        })()`);
+        await waitFor(v, "window.focusedChipGrid?.isConnected && window.focusedChipGrid.rows.length > 0");
+        const grid = "window.focusedChipGrid";
+        const chip = `${grid}.querySelector('.dg-filter-chip-label')`;
+
+        await v.evaluate(`${chip}.focus()`);
+        expect(await read(v, `document.activeElement === ${chip}`)).toBe(true);
+        await v.evaluate(`${grid}.setQuery({ filters: { name: 'Ad' } })`);
+        await waitFor(v, `${grid}.query.filters?.name?.value === 'Ad'`);
+        await waitFor(v, `document.activeElement === ${chip}`);
+    },
+    TIMEOUT,
+);
+
+test.skipIf(IS_WINDOWS || !IS_CHROME_BACKEND)(
+    "the coarse Columns fallback keeps a button-sized target without Popover",
+    async () => {
+        await using v = view();
+        await v.navigate(`${ensureServer()}/${FIXTURE}`);
+        await v.cdp("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
+        await v.evaluate(`(async () => {
+            delete HTMLElement.prototype.popover;
+            const { default: DataGrid, ArrayDataSource } = await import('/dist/data-grid.js');
+            window.coarseFallbackGrid = new DataGrid({
+                columns: [{ field: 'name' }],
+                dataSource: new ArrayDataSource([{ id: 1, name: 'Ada' }]),
+                menu: true,
+            });
+            document.body.appendChild(window.coarseFallbackGrid);
+        })()`);
+        await waitFor(
+            v,
+            `window.coarseFallbackGrid?.isConnected
+            && window.coarseFallbackGrid.querySelector('.dg-columns-control.dg-no-popover') !== null`,
+        );
+        expect(await read(v, "matchMedia('(pointer: coarse)').matches")).toBe(true);
+        const rect = await read(
+            v,
+            `JSON.stringify(window.coarseFallbackGrid.querySelector('.dg-columns-control').getBoundingClientRect())`,
+        );
+        const box = JSON.parse(rect);
+        expect(box.width).toBeGreaterThan(20);
+        expect(box.height).toBeGreaterThan(20);
     },
     TIMEOUT,
 );

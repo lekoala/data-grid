@@ -532,6 +532,46 @@ test("an explicit responsiveToggle: false keeps the responsive section out of th
     document.body.removeChild(inst);
 });
 
+test("collapsing details leaves cells owned by a nested grid inside it", async () => {
+    DataGrid.unregisterPlugins();
+    DataGrid.registerPlugins({ ResponsiveGrid });
+    const nested = new DataGrid({
+        columns: [{ field: "x" }],
+        dataSource: new ArrayDataSource([{ x: "nested" }]),
+    });
+    const inst = new DataGrid({
+        responsive: true,
+        responsiveStartOpen: true,
+        columns: [
+            { field: "a", width: 100 },
+            { field: "b", width: 100, renderCell: () => nested },
+            { field: "c", width: 100 },
+        ],
+        dataSource: new ArrayDataSource(ROWS),
+    });
+    document.body.appendChild(inst);
+    await new Promise((resolve) => {
+        inst.addEventListener("connected", resolve, { once: true });
+        setTimeout(resolve, 2000);
+    });
+
+    await new Promise((resolve) => {
+        nested.addEventListener("connected", resolve, { once: true });
+        setTimeout(resolve, 2000);
+    });
+    expect(nested.querySelectorAll('tbody td[data-column-id="x"]')).toHaveLength(1);
+
+    forceResize(inst, 150);
+    expect(inst.querySelector("tr.dg-responsive-child-row td[data-column-id='b']")).not.toBeNull();
+    forceResize(inst, 1000);
+
+    expect(nested.querySelectorAll('tbody td[data-column-id="x"]')).toHaveLength(1);
+    const outerCells = [...inst.querySelector("tbody tr.dg-data-row").children].map((cell) => cell.dataset.columnId);
+    expect(outerCells).not.toContain("x");
+    inst.remove();
+    nested.remove();
+});
+
 test("responsive restores cells with CSS metacharacters in column identifiers", async () => {
     const id = 'odd"[column]\\id';
     const inst = await makeReadyGrid({
@@ -545,5 +585,38 @@ test("responsive restores cells with CSS metacharacters in column identifiers", 
     const cells = [...inst.tbody.querySelector("tr.dg-data-row").children];
     expect(cells.map((cell) => cell.dataset.columnId).filter((value) => value !== "$responsive")).toEqual(["a", id]);
     expect(cells.find((cell) => cell.dataset.columnId === id).hidden).toBe(false);
+    document.body.removeChild(inst);
+});
+
+test("a folded column the user hides leaves the open details, and comes back when shown", async () => {
+    const inst = await makeReadyGrid({
+        columns: [
+            { field: "a", title: "A" },
+            { field: "b", title: "B", responsiveHidden: true },
+            { field: "c", title: "C", responsiveHidden: true },
+        ],
+        responsiveStartOpen: true,
+    });
+    const detailLabels = () =>
+        [...inst.querySelectorAll("tbody tr.dg-responsive-child-row th")].map((th) => th.textContent);
+    expect(detailLabels()).toEqual(["B", "C"]);
+
+    inst.hideColumn("b");
+    expect(detailLabels()).toEqual(["C"]);
+
+    // Every folded column hidden: no details left, and no toggle to open them.
+    inst.hideColumn("c");
+    expect(inst.querySelector("tbody tr.dg-responsive-child-row")).toBeNull();
+    // No real cell is lost with the detail row: they are all back, hidden.
+    const cells = [...inst.querySelectorAll("tbody tr.dg-data-row > td[data-column-id]")];
+    expect(cells.map((td) => [td.dataset.columnId, td.hidden])).toEqual([
+        ["$responsive", true],
+        ["a", false],
+        ["b", true],
+        ["c", true],
+    ]);
+
+    inst.showColumn("b");
+    expect(detailLabels()).toEqual(["B"]);
     document.body.removeChild(inst);
 });

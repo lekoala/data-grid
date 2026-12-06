@@ -22,6 +22,12 @@ declare class ResponsiveGrid extends BasePlugin {
     connected(): void;
     disconnected(): void;
     /**
+     * A column shown or hidden by the user changes both the details content
+     * and the room left: rebuild the open details, then refit on the next
+     * observation, which may unfold a column into the freed space.
+     */
+    oncolumnVisibility(): void;
+    /**
      * @param {Boolean} enabled
      */
     responsiveChanged(enabled: boolean): void;

@@ -164,10 +164,13 @@ async function main() {
     const cssSource = await read("css/_core.css");
     const baseSource = await read("src/core/base-element.js");
 
-    const pluginFiles = (await readdir("src/plugins"))
-        .filter((f) => f.endsWith(".js"))
-        .sort()
-        .map((f) => join("src/plugins", f));
+    // Plugins emit events, and so do the shared helpers they delegate to
+    // (moveColumn, commitColumnWidth).
+    const pluginFiles = [];
+    for (const dir of ["src/plugins", "src/utils"]) {
+        const files = (await readdir(dir)).filter((f) => f.endsWith(".js")).sort();
+        pluginFiles.push(...files.map((f) => join(dir, f)));
+    }
     const allPluginSources = await Promise.all(pluginFiles.map(read));
 
     const attributes = extractAttributes(gridSource);

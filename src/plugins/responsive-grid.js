@@ -1,3 +1,4 @@
+import { isColumnFolded } from "../columns.js";
 import BasePlugin from "../core/base-plugin.js";
 import debounce from "../utils/debounce.js";
 import { createDisclosureButton } from "../utils/disclosureButton.js";
@@ -64,10 +65,26 @@ class ResponsiveGrid extends BasePlugin {
 
     connected() {
         this.#observe();
+        this.grid.addEventListener("columnVisibility", this);
     }
 
     disconnected() {
         this.#stopObserving();
+        this.grid.removeEventListener("columnVisibility", this);
+    }
+
+    /**
+     * A column shown or hidden by the user changes both the details content
+     * and the room left: rebuild the open details, then refit on the next
+     * observation, which may unfold a column into the freed space.
+     */
+    oncolumnVisibility() {
+        if (!this.grid.options.responsive || !this.grid.table) {
+            return;
+        }
+        this.#rebuildDetailsSafely();
+        this.#lastProcessedWidth = null;
+        this.#scheduleResize?.();
     }
 
     /**
@@ -179,7 +196,7 @@ class ResponsiveGrid extends BasePlugin {
      * @returns {Boolean}
      */
     #hasHiddenColumns() {
-        return this.grid.options.columns.some((column) => column.responsiveHidden);
+        return this.grid.options.columns.some(isColumnFolded);
     }
 
     /**
@@ -229,7 +246,6 @@ class ResponsiveGrid extends BasePlugin {
         if (changed) {
             this.#rebuildDetailsSafely();
         }
-        this.#syncFooter();
         table.style.visibility = "visible";
     }
 
@@ -332,7 +348,7 @@ class ResponsiveGrid extends BasePlugin {
             }, 0);
         const requiredWidth = (
             /** @type {ResponsiveItem[]} */ visibleItems,
-            withToggle = items.some(({ column }) => column?.responsiveHidden),
+            withToggle = items.some(({ column }) => column && isColumnFolded(column)),
         ) => {
             let total = fixedWidth;
             if (withToggle && grid.options.responsiveToggle && !this.#sharesDisclosure()) {
@@ -412,30 +428,6 @@ class ResponsiveGrid extends BasePlugin {
         }
 
         return changed;
-    }
-
-    #syncFooter() {
-        // Footer compact state is independent of column changes. The footer is
-        // grid chrome outside the table: measure its own available width.
-        const footer = this.grid.footerEl;
-        if (!footer?.clientWidth) {
-            return;
-        }
-        // The controls wrapper is display: contents, so measure its children,
-        // which are the actual footer items.
-        const items = footer.querySelectorAll(
-            ":scope > div:not(.dg-footer-controls), :scope > .dg-footer-controls > *",
-        );
-        const widths = /** @type {HTMLElement[]} */ ([...items]).map((item) => item.offsetWidth).filter(Boolean);
-        const { paddingLeft, paddingRight, columnGap } = getComputedStyle(footer);
-        const innerWidth = footer.clientWidth - Number.parseFloat(paddingLeft) - Number.parseFloat(paddingRight);
-        const gaps = Math.max(0, widths.length - 1) * (Number.parseFloat(columnGap) || 0);
-        const remainingWidth = innerWidth - widths.reduce((total, width) => total + width, gaps);
-        if (remainingWidth < 0) {
-            footer.classList.add("dg-footer-compact");
-        } else if (remainingWidth > 250) {
-            footer.classList.remove("dg-footer-compact");
-        }
     }
 
     #rebuildDetailsSafely() {
@@ -655,7 +647,12 @@ class ResponsiveGrid extends BasePlugin {
      * @param {HTMLTableRowElement} childRow
      */
     #restoreChildRow(tr, childRow) {
-        for (const col of childRow.querySelectorAll(`.${RESPONSIVE_CLASS}-hidden`)) {
+        // Every column cell goes back, not only the folded ones: a column the
+        // user hid while it sat in the details lost its folded class first,
+        // and removing the detail row must never drop a real cell.
+        for (const col of childRow.querySelectorAll(
+            `:scope > td > table.${RESPONSIVE_CLASS}-table > tr > td[data-column-id]`,
+        )) {
             tr.appendChild(col);
             col.setAttribute("hidden", "");
         }
