@@ -3007,12 +3007,8 @@ class DataGrid extends base_element_default {
   }
   #syncFilterControls(previous) {
     const filters = this.#query.filters ?? {};
-    const inputs = this.querySelectorAll(this.#filterSelector);
-    for (const input of inputs) {
+    for (const input of this.#filterControls()) {
       const name = input.dataset.name;
-      if (!name || input.closest("data-grid") !== this) {
-        continue;
-      }
       const next = JSON.stringify(filters[name]);
       if (next === JSON.stringify(previous[name]) || next === JSON.stringify(this.#readFilterControl(input))) {
         continue;
@@ -4700,15 +4696,18 @@ class DataGrid extends base_element_default {
     return this.#sort(columnName, "none");
   }
   clearFilters() {
-    const inputs = this.querySelectorAll(this.#filterSelector);
-    for (const input of inputs) {
+    for (const input of this.#filterControls()) {
+      textInputState.get(input)?.apply.cancel();
       if (input.dataset.filterMode === "multi") {
         clearMultiSelect(input);
-        continue;
+      } else {
+        input.value = "";
       }
-      input.value = "";
     }
-    return this.filterData();
+    return this.setQuery({ filters: {} });
+  }
+  #filterControls() {
+    return [...this.querySelectorAll(this.#filterSelector)].filter((input) => input instanceof HTMLElement && input.dataset.name && input.closest("data-grid") === this);
   }
   setSearch(search) {
     const value = typeof search === "string" ? search : `${search ?? ""}`;
@@ -4725,23 +4724,14 @@ class DataGrid extends base_element_default {
   }
   filterData() {
     this.log("filter data");
-    const current = this.#query.filters ?? {};
-    const read = {};
-    const inputs = this.querySelectorAll(this.#filterSelector);
-    for (const input of inputs) {
+    const filters = { ...this.#query.filters ?? {} };
+    for (const input of this.#filterControls()) {
       const name = input.dataset.name;
-      if (!name) {
-        continue;
-      }
       const filter = this.#readFilterControl(input);
-      if (!Object.hasOwn(read, name) || JSON.stringify(filter) !== JSON.stringify(current[name])) {
-        read[name] = filter;
-      }
-    }
-    const filters = {};
-    for (const [name, filter] of Object.entries(read)) {
       if (filter) {
         filters[name] = filter;
+      } else {
+        delete filters[name];
       }
     }
     return this.setQuery({ filters });
@@ -5013,7 +5003,8 @@ class DataGrid extends base_element_default {
     let idx = 0;
     const tr = document.createElement("tr");
     tr.setAttribute("class", "dg-head-filters");
-    if (!this.options.filterable || this.hasFilterPanel()) {
+    const controls = this.options.filterable && !this.hasFilterPanel();
+    if (!controls) {
       tr.setAttribute("hidden", "");
     }
     const headerThs = Array.from(thead?.querySelectorAll("tr.dg-head-columns th") ?? []);
@@ -5028,7 +5019,7 @@ class DataGrid extends base_element_default {
         continue;
       }
       const th = this.#createColumnCell("th", column);
-      if (this.isColumnFilterable(column)) {
+      if (controls && this.isColumnFilterable(column)) {
         th.classList.add("dg-filter-cell");
         const ctx = { grid: this, column };
         if (column.renderFilterCell) {

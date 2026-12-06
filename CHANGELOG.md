@@ -35,6 +35,10 @@ not documented.
   and `.dg-columns-menu`.
 - Hiding a filtered column no longer hides its filter: with the filter row, the filters of hidden or folded
   columns show as chips under the topbar controls, with a × to remove them.
+- `filterData()` commits the rendered filter controls into the query and keeps the filters that no control shows,
+  instead of rebuilding `query.filters` from the controls alone: a filter set from code on a column without a
+  filter control is no longer dropped. `clearFilters()` clears the query directly and drops the pending typing of
+  the rendered controls.
 - Header titles narrower than their column truncate with an ellipsis instead of overflowing from the start edge of
   end-aligned columns.
 
@@ -52,7 +56,8 @@ not documented.
 ### Added
 
 - `filterDisplay: "menu"` (attribute `filter-display`) presents the filters without the filter row: a Filters
-  icon button (tooltip, active count badge) opens a panel of the same filter controls, each filterable column menu
+  icon button (tooltip, active count badge) opens a panel of the same filter controls (built from the query on
+  opening; the filter row renders none), each filterable column menu
   gets "Filter…" for its own field, and the active filters show as chips (click to edit, × to remove, "Clear
   filters").
   It needs Popover; older browsers keep the row. `showFilters(field?, anchor?)` opens the panel from code. New

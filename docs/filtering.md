@@ -286,7 +286,8 @@ With `"menu"`:
 The panel fields are the filter row controls: same filter types, query syntax,
 debounce, select options and multiple select. They are built from `grid.query`
 when the panel opens and released when it closes, after applying any pending
-typing. Escape closes the panel and keeps the filter (in the filter row it clears
+typing. The filter row then renders no control at all: `grid.query` is the only
+state, and a filter is rendered by at most one control at a time. Escape closes the panel and keeps the filter (in the filter row it clears
 the field). `showFilters(field?, anchor?)` opens the panel from code.
 
 The panel needs the Popover API: older browsers keep the filter row. A custom
@@ -320,10 +321,12 @@ Clearing works precisely:
 
 ## API
 
-- `clearFilters()` - clears the filter inputs and resets the filters.
-- `filterData()` - collects the current filter inputs into the query and reloads. Built-in controls instead
-  commit their own field precisely, so editing one filter preserves structured operators set programmatically on
-  the others; keep `filterData()` for custom filter controls and compatibility.
+- `clearFilters()` - removes every column filter from the query, empties the rendered controls and drops their
+  pending typing.
+- `filterData()` - commits the rendered filter controls into the query and reloads. A filter without a rendered
+  control (Filters panel closed, column without a filter) is kept. Built-in controls instead commit their own
+  field precisely, so editing one filter preserves structured operators set programmatically on the others; keep
+  `filterData()` for custom filter controls and compatibility.
 - `showFilters(field?, anchor?)` - opens the Filters panel (`filterDisplay: "menu"`) for one column or all;
   returns `false` when there is no panel.
 - `setSearch(value)` / `clearSearch()` - set / clear the global search.

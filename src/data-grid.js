@@ -1733,14 +1733,8 @@ class DataGrid extends BaseElement {
      */
     #syncFilterControls(previous) {
         const filters = this.#query.filters ?? {};
-        const inputs = /** @type {NodeListOf<HTMLInputElement|HTMLSelectElement|HTMLDivElement>} */ (
-            this.querySelectorAll(this.#filterSelector)
-        );
-        for (const input of inputs) {
-            const name = input.dataset.name;
-            if (!name || input.closest("data-grid") !== this) {
-                continue;
-            }
+        for (const input of this.#filterControls()) {
+            const name = /** @type {String} */ (input.dataset.name);
             const next = JSON.stringify(filters[name]);
             if (next === JSON.stringify(previous[name]) || next === JSON.stringify(this.#readFilterControl(input))) {
                 continue;
@@ -4382,21 +4376,35 @@ class DataGrid extends BaseElement {
     }
 
     /**
+     * Remove every column filter from the query. The rendered controls are
+     * emptied and their pending typing dropped, so a late debounce cannot
+     * restore a filter.
      * @public
      * @returns {Promise<void>}
      */
     clearFilters() {
-        const inputs = /** @type {NodeListOf<HTMLInputElement|HTMLSelectElement|HTMLDivElement>} */ (
-            this.querySelectorAll(this.#filterSelector)
-        );
-        for (const input of inputs) {
+        for (const input of this.#filterControls()) {
+            textInputState.get(/** @type {HTMLInputElement} */ (input))?.apply.cancel();
             if (input.dataset.filterMode === "multi") {
                 clearMultiSelect(input);
-                continue;
+            } else {
+                /** @type {HTMLInputElement|HTMLSelectElement} */ (input).value = "";
             }
-            /** @type {HTMLInputElement|HTMLSelectElement} */ (input).value = "";
         }
-        return this.filterData();
+        return this.setQuery({ filters: {} });
+    }
+
+    /**
+     * The filter controls rendered right now, in the filter row, an open
+     * Filters panel or a custom filter cell: projections of the query.
+     * @returns {Array<HTMLInputElement|HTMLSelectElement|HTMLDivElement>}
+     */
+    #filterControls() {
+        return /** @type {Array<HTMLInputElement|HTMLSelectElement|HTMLDivElement>} */ (
+            [...this.querySelectorAll(this.#filterSelector)].filter(
+                (input) => input instanceof HTMLElement && input.dataset.name && input.closest("data-grid") === this,
+            )
+        );
     }
 
     /**
@@ -4427,37 +4435,24 @@ class DataGrid extends BaseElement {
     }
 
     /**
-     * Collect current filter inputs into the query and reload. Each control's
-     * resolved mode (data-filter-mode) decides how its value maps onto a
-     * query operator.
+     * Commit the rendered filter controls into the query and reload. Each
+     * control's resolved mode (data-filter-mode) decides how its value maps
+     * onto a query operator. The query stays the authority: a filter without
+     * a rendered control (the Filters panel closed, a column without a
+     * filter) is kept as it is.
+     * @public
+     * @returns {Promise<void>}
      */
     filterData() {
         this.log("filter data");
-
-        const current = this.#query.filters ?? {};
-        /** @type {Record<string, FilterState|undefined>} */
-        const read = {};
-        const inputs = /** @type {NodeListOf<HTMLInputElement|HTMLSelectElement|HTMLDivElement>} */ (
-            this.querySelectorAll(this.#filterSelector)
-        );
-        for (const input of inputs) {
-            const name = input.dataset.name;
-            if (!name) {
-                continue;
-            }
-            // A column can have two controls (the row and the Filters panel).
-            // Both project the query, so the one that differs from it is the
-            // one the user edited: it wins.
+        const filters = { ...(this.#query.filters ?? {}) };
+        for (const input of this.#filterControls()) {
+            const name = /** @type {String} */ (input.dataset.name);
             const filter = this.#readFilterControl(input);
-            if (!Object.hasOwn(read, name) || JSON.stringify(filter) !== JSON.stringify(current[name])) {
-                read[name] = filter;
-            }
-        }
-        /** @type {Record<string, FilterState>} */
-        const filters = {};
-        for (const [name, filter] of Object.entries(read)) {
             if (filter) {
                 filters[name] = filter;
+            } else {
+                delete filters[name];
             }
         }
         return this.setQuery({ filters });
@@ -4862,10 +4857,11 @@ class DataGrid extends BaseElement {
         // Create row for filters
         const tr = document.createElement("tr");
         tr.setAttribute("class", "dg-head-filters");
-        // The Filters panel presents the same controls on demand: the row
-        // stays in the DOM (hidden) so changing the presentation back to a row
-        // does not need a different control contract.
-        if (!this.options.filterable || this.hasFilterPanel()) {
+        // The Filters panel builds its controls on demand from the query: the
+        // row then stays as without filtering, hidden and without controls,
+        // so a column never has two projections of its filter.
+        const controls = this.options.filterable && !this.hasFilterPanel();
+        if (!controls) {
             tr.setAttribute("hidden", "");
         }
 
@@ -4887,7 +4883,7 @@ class DataGrid extends BaseElement {
 
             // A non-filterable column keeps its <th> so the filter row stays
             // aligned with the header, but renders no control.
-            if (this.isColumnFilterable(column)) {
+            if (controls && this.isColumnFilterable(column)) {
                 th.classList.add("dg-filter-cell");
                 const ctx = { grid: this, column };
                 if (column.renderFilterCell) {

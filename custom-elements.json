@@ -414,7 +414,8 @@
             },
             {
               "kind": "method",
-              "name": "clearFilters"
+              "name": "clearFilters",
+              "description": "Remove every column filter from the query. The rendered controls are emptied and their pending typing dropped, so a late debounce cannot restore a filter."
             },
             {
               "kind": "method",
@@ -425,6 +426,11 @@
               "kind": "method",
               "name": "clearSearch",
               "description": "Clear the global search and reload."
+            },
+            {
+              "kind": "method",
+              "name": "filterData",
+              "description": "Commit the rendered filter controls into the query and reload. Each control's resolved mode (data-filter-mode) decides how its value maps onto a query operator. The query stays the authority: a filter without a rendered control (the Filters panel closed, a column without a filter) is kept as it is."
             },
             {
               "kind": "method",

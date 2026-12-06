@@ -1387,6 +1387,9 @@ declare class DataGrid extends BaseElement {
      */
     sortNone(columnName: string): Promise<void>;
     /**
+     * Remove every column filter from the query. The rendered controls are
+     * emptied and their pending typing dropped, so a late debounce cannot
+     * restore a filter.
      * @public
      * @returns {Promise<void>}
      */
@@ -1406,9 +1409,13 @@ declare class DataGrid extends BaseElement {
      */
     clearSearch(): Promise<void>;
     /**
-     * Collect current filter inputs into the query and reload. Each control's
-     * resolved mode (data-filter-mode) decides how its value maps onto a
-     * query operator.
+     * Commit the rendered filter controls into the query and reload. Each
+     * control's resolved mode (data-filter-mode) decides how its value maps
+     * onto a query operator. The query stays the authority: a filter without
+     * a rendered control (the Filters panel closed, a column without a
+     * filter) is kept as it is.
+     * @public
+     * @returns {Promise<void>}
      */
     filterData(): Promise<void>;
     /**
