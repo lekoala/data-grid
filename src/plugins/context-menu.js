@@ -50,6 +50,8 @@ class ContextMenu extends BasePlugin {
         this.keyboardOpen = false;
         /** @type {Map<HTMLElement, () => void>} */
         this.positioning = new Map();
+        /** @type {Boolean} */
+        this.menuFocusInside = false;
     }
 
     connected() {
@@ -104,6 +106,7 @@ class ContextMenu extends BasePlugin {
         columnsMenu.className = "dg-menu dg-columns-menu";
         columnsMenu.popover = "auto";
         for (const surface of [menu, columnsMenu]) {
+            surface.addEventListener("beforetoggle", this);
             surface.addEventListener("toggle", this);
             surface.addEventListener("change", this);
             this.grid.appendChild(surface);
@@ -152,6 +155,10 @@ class ContextMenu extends BasePlugin {
             toggle.type = "button";
             toggle.className = "dg-column-menu-toggle";
             toggle.setAttribute("popovertarget", menu.id);
+            // "show" rather than the toggle default: activating another
+            // column's button must not close the shared menu. The click
+            // handler supplies toggle-to-close for the same button.
+            toggle.setAttribute("popovertargetaction", "show");
             toggle.setAttribute("aria-expanded", "false");
             this.#labelToggle(toggle, column);
             th.classList.add("dg-has-menu");
@@ -356,11 +363,17 @@ class ContextMenu extends BasePlugin {
         if (toggle) {
             const column = this.#columnOf(toggle.closest("th"));
             if (column) {
-                this.anchor = /** @type {HTMLElement} */ (toggle);
+                const button = /** @type {HTMLElement} */ (toggle);
+                if (this.anchor === button && this.#isOpen(this.menu)) {
+                    // popovertargetaction="show" cannot close the menu: same
+                    // invoker toggling is the one transition driven here.
+                    event.preventDefault();
+                    closePopover(this.menu);
+                    return;
+                }
                 // A keyboard activation reports detail 0: only then does the
                 // focus move into the menu, a mouse opening keeps it here.
-                this.keyboardOpen = event.detail === 0;
-                this.#renderMenu(column.field ?? "");
+                this.#openColumnMenu(button, column.field ?? "", event.detail === 0, true);
             }
             return;
         }
@@ -390,11 +403,49 @@ class ContextMenu extends BasePlugin {
             return;
         }
         event.preventDefault();
-        closePopover(menu);
-        this.anchor = { x: event.clientX, y: event.clientY };
-        this.keyboardOpen = false;
-        this.#renderMenu(column.field ?? "");
-        menu.showPopover();
+        this.#openColumnMenu({ x: event.clientX, y: event.clientY }, column.field ?? "", false);
+    }
+
+    /**
+     * @param {HTMLElement|null|undefined} surface
+     * @returns {Boolean}
+     */
+    #isOpen(surface) {
+        try {
+            return Boolean(surface?.matches(":popover-open"));
+        } catch {
+            return false;
+        }
+    }
+
+    /**
+     * Open the shared actions menu for a new invoker, or move it while it is
+     * already open. Never close and reopen synchronously: the browser coalesces
+     * that pair and the open handler would keep the previous positioning.
+     * @param {HTMLElement|{x: Number, y: Number}} anchor
+     * @param {String} field
+     * @param {Boolean} keyboardOpen
+     * @param {Boolean} nativeOpen The invoker activation opens a closed menu after this click
+     */
+    #openColumnMenu(anchor, field, keyboardOpen, nativeOpen = false) {
+        const menu = this.#ensureMenus();
+        if (!menu) {
+            return;
+        }
+        const previous = this.anchor instanceof HTMLElement && this.anchor !== anchor ? this.anchor : null;
+        previous?.setAttribute("aria-expanded", "false");
+        this.anchor = anchor;
+        this.keyboardOpen = keyboardOpen;
+        this.#renderMenu(field);
+        if (this.#isOpen(menu)) {
+            this.#positionSurface(menu);
+            if (keyboardOpen) {
+                this.keyboardOpen = false;
+                /** @type {HTMLElement|null} */ (menu.querySelector("button:not(:disabled)"))?.focus();
+            }
+        } else if (!nativeOpen) {
+            menu.showPopover();
+        }
     }
 
     /**
@@ -609,30 +660,16 @@ class ContextMenu extends BasePlugin {
     }
 
     /**
-     * Position a surface as it opens and follow its anchor while open; move
-     * the focus in on keyboard openings and repair it on closing.
-     * @param {Event & { newState?: "open" | "closed" }} event
+     * Position a surface against its current invoker and follow that invoker
+     * while open. Any previous subscription is replaced first: a close and an
+     * open can coalesce into a single open toggle.
+     * @param {HTMLElement} surface
      */
-    ontoggle(event) {
-        const surface = /** @type {HTMLElement} */ (event.target);
+    #positionSurface(surface) {
+        this.positioning.get(surface)?.();
+        this.positioning.delete(surface);
         const columns = surface === this.columnsMenu;
         const invoker = columns ? this.control?.querySelector(".dg-columns-toggle") : this.anchor;
-        if (event.newState !== "open") {
-            this.positioning.get(surface)?.();
-            this.positioning.delete(surface);
-            if (invoker instanceof HTMLElement) {
-                const toggle = invoker;
-                toggle.setAttribute("aria-expanded", "false");
-                // Repair the focus when it is lost or still inside the closed
-                // surface, never when the user moved it elsewhere.
-                const active = this.grid.ownerDocument.activeElement;
-                const lost = active === null || active === this.grid.ownerDocument.body || surface.contains(active);
-                if (toggle.isConnected && lost) {
-                    toggle.focus();
-                }
-            }
-            return;
-        }
         if (invoker instanceof HTMLElement) {
             invoker.setAttribute("aria-expanded", "true");
             const update = () => {
@@ -655,6 +692,51 @@ class ContextMenu extends BasePlugin {
                 shiftPadding: 0,
             });
         }
+    }
+
+    /**
+     * Remember whether the focus is inside the column menu before the browser
+     * closes it: native focus restoration can otherwise move it back to the
+     * first invoker before `toggle`, hiding the loss from the close repair.
+     * @param {Event & { newState?: "open" | "closed" }} event
+     */
+    onbeforetoggle(event) {
+        const menu = this.menu;
+        if (menu && event.target === menu) {
+            this.menuFocusInside = event.newState === "closed" && menu.contains(this.grid.ownerDocument.activeElement);
+        }
+    }
+
+    /**
+     * Position a surface as it opens and follow its anchor while open; move
+     * the focus in on keyboard openings and repair it on closing.
+     * @param {Event & { newState?: "open" | "closed" }} event
+     */
+    ontoggle(event) {
+        const surface = /** @type {HTMLElement} */ (event.target);
+        const columns = surface === this.columnsMenu;
+        const invoker = columns ? this.control?.querySelector(".dg-columns-toggle") : this.anchor;
+        if (event.newState !== "open") {
+            this.positioning.get(surface)?.();
+            this.positioning.delete(surface);
+            if (invoker instanceof HTMLElement) {
+                const toggle = invoker;
+                toggle.setAttribute("aria-expanded", "false");
+                // Repair the focus when it is lost or still inside the closed
+                // surface, never when the user moved it elsewhere.
+                const active = this.grid.ownerDocument.activeElement;
+                const lost =
+                    active === null ||
+                    active === this.grid.ownerDocument.body ||
+                    surface.contains(active) ||
+                    (surface === this.menu && this.menuFocusInside);
+                if (toggle.isConnected && lost) {
+                    toggle.focus();
+                }
+            }
+            return;
+        }
+        this.#positionSurface(surface);
         if (this.keyboardOpen) {
             this.keyboardOpen = false;
             /** @type {HTMLElement|null} */ (surface.querySelector("button:not(:disabled), input"))?.focus();

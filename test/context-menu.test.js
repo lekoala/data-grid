@@ -106,6 +106,7 @@ test("a header button appears only for columns with an action nothing else offer
     expect(toggles.map((button) => button.closest("th").getAttribute("field"))).toEqual(["first_name", "last_name"]);
     expect(toggles[0].getAttribute("aria-label")).toBe("Actions for First");
     expect(toggles[0].getAttribute("popovertarget")).toBe(grid.querySelector(".dg-column-menu").id);
+    expect(toggles[0].getAttribute("popovertargetaction")).toBe("show");
     expect(header(grid, "first_name").classList.contains("dg-has-menu")).toBe(true);
     // The button opens the same menu as the right click.
     toggle(grid, "first_name").dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));

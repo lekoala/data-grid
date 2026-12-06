@@ -267,7 +267,7 @@ const defaultControlClasses = { button: "", action: "", input: "", select: "", c
  * @property {Boolean} debug Log actions in DevTools console
  * @property {Boolean} sortable Allows a sort by column functionality
  * @property {Boolean} filterable Allows a filtering functionality
- * @property {"row"|"menu"} [filterDisplay] Filter presentation: a filter row under the headers ("row", default) or a Filters panel opened from the topbar and the column menus, active filters shown as chips ("menu"; needs Popover, older browsers keep the row)
+ * @property {"row"|"menu"} [filterDisplay] Filter presentation: a filter row under the headers ("row", default) or a Filters panel opened from the topbar and the column menus, active filters shown as chips ("menu"; needs Popover, older browsers and custom `renderFilterCell` columns keep the row)
  * @property {String} dir Dir
  * @property {"compact"|"default"|"comfortable"} [density] Row density (maps to --dg-padding-* tokens)
  * @property {Number[]} pageSizes Available page size options
@@ -2499,7 +2499,15 @@ class DataGrid extends BaseElement {
      * @returns {Boolean}
      */
     hasFilterPanel() {
-        return Boolean(this.options.filterable) && this.options.filterDisplay === "menu" && supportsPopover();
+        if (!this.options.filterable || this.options.filterDisplay !== "menu" || !supportsPopover()) {
+            return false;
+        }
+        // A custom filter renderer owns a filter-row cell. The panel has no
+        // equivalent cell contract for it, so that combination keeps the row
+        // instead of hiding the application's only control.
+        return !this.convertColumns(this.options.columns).some(
+            (column) => column.field && column.renderFilterCell && this.isColumnFilterable(column),
+        );
     }
 
     /**
@@ -2733,7 +2741,7 @@ class DataGrid extends BaseElement {
         this.#releaseFilterPanel();
         panel.setAttribute("aria-label", this.labels.filters);
         const filters = this.#query.filters ?? {};
-        const columns = this.options.columns.filter(
+        const columns = this.buildColumns().filter(
             (column) =>
                 column.field &&
                 !column.attr &&

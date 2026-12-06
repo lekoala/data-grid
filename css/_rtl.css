@@ -151,6 +151,14 @@ data-grid[dir="rtl"] .dg-column-menu button[aria-pressed="true"]::after {
 }
 
 @container dg-table (max-width: 30rem) {
+  data-grid[dir="rtl"] th > .dg-column-menu-toggle,
+  data-grid[dir="rtl"] th > .dg-column-menu-toggle:hover,
+  data-grid[dir="rtl"] th > .dg-column-menu-toggle:active,
+  data-grid[dir="rtl"] th > .dg-column-menu-toggle:focus {
+    left: 0;
+    right: auto;
+  }
+
   data-grid[dir="rtl"] th.dg-has-menu {
     padding-left: var(--dg-padding-x);
   }

@@ -650,7 +650,9 @@ class ResponsiveGrid extends BasePlugin {
         // Every column cell goes back, not only the folded ones: a column the
         // user hid while it sat in the details lost its folded class first,
         // and removing the detail row must never drop a real cell.
-        for (const col of childRow.querySelectorAll("td[data-column-id]")) {
+        for (const col of childRow.querySelectorAll(
+            `:scope > td > table.${RESPONSIVE_CLASS}-table > tr > td[data-column-id]`,
+        )) {
             tr.appendChild(col);
             col.setAttribute("hidden", "");
         }

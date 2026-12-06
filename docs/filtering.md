@@ -287,9 +287,9 @@ when the panel opens and released when it closes, after applying any pending
 typing. Escape closes the panel and keeps the filter (in the filter row it clears
 the field). `showFilters(field?, anchor?)` opens the panel from code.
 
-The panel needs the Popover API: older browsers keep the filter row. Columns with
-a `renderFilterCell` keep their control in the row only and get no panel field,
-so do not use `"menu"` with them.
+The panel needs the Popover API: older browsers keep the filter row. A custom
+`renderFilterCell` has no panel equivalent, so a grid using one keeps the filter
+row as well instead of hiding the application's only control.
 
 With the filter row, chips still show the filters it cannot: those of hidden or
 folded (`responsive`) columns, so the data is never filtered by something the user

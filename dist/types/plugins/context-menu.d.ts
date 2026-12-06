@@ -41,6 +41,8 @@ declare class ContextMenu extends BasePlugin {
     keyboardOpen: boolean;
     /** @type {Map<HTMLElement, () => void>} */
     positioning: Map<HTMLElement, () => void>;
+    /** @type {Boolean} */
+    menuFocusInside: boolean;
     /**
      * @param {import("../data-grid.js").default} grid
      */
@@ -79,6 +81,15 @@ declare class ContextMenu extends BasePlugin {
      * @param {MouseEvent} event
      */
     oncontextmenu(event: MouseEvent): void;
+    /**
+     * Remember whether the focus is inside the column menu before the browser
+     * closes it: native focus restoration can otherwise move it back to the
+     * first invoker before `toggle`, hiding the loss from the close repair.
+     * @param {Event & { newState?: "open" | "closed" }} event
+     */
+    onbeforetoggle(event: Event & {
+        newState?: "open" | "closed";
+    }): void;
     /**
      * Position a surface as it opens and follow its anchor while open; move
      * the focus in on keyboard openings and repair it on closing.

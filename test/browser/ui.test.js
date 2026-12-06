@@ -579,6 +579,15 @@ test.skipIf(IS_WINDOWS || !IS_CHROME_BACKEND)(
             return;
         }
 
+        // Open it once from a header button first: a right click elsewhere
+        // replaces that positioning instead of drifting back to the old header.
+        const grid = "document.querySelector('#local-grid')";
+        await v.evaluate(`${grid}.setAttribute('reorder', '')`);
+        const firstToggle = `${grid}.querySelector('th[field="age"] .dg-column-menu-toggle')`;
+        await waitFor(v, `${firstToggle} !== null`);
+        await v.evaluate(`${firstToggle}.click()`);
+        await waitFor(v, "document.querySelector('#local-grid .dg-column-menu').matches(':popover-open')");
+
         await v.evaluate(`(() => {
             window.contextMenuEvent = null;
             document.addEventListener('contextmenu', (event) => {
@@ -614,7 +623,11 @@ test.skipIf(IS_WINDOWS || !IS_CHROME_BACKEND)(
             buttons: 0,
             clickCount: 1,
         });
-        await waitFor(v, "document.querySelector('#local-grid .dg-column-menu').matches(':popover-open')");
+        await waitFor(
+            v,
+            `document.querySelector('#local-grid .dg-column-menu').matches(':popover-open')
+            && document.querySelector('#local-grid .dg-column-menu').dataset.placement`,
+        );
 
         const state = await read(
             v,
@@ -705,6 +718,47 @@ test.skipIf(IS_WINDOWS || !IS_CHROME_BACKEND)(
         await v.press("Space");
         await waitFor(v, `${fields} === 'id,name,company,age'`);
         await waitFor(v, `document.activeElement === ${toggle}`);
+    },
+    TIMEOUT,
+);
+
+test.skipIf(IS_WINDOWS || !IS_CHROME_BACKEND)(
+    "switching column menu invokers keeps the menu open and follows the new column",
+    async () => {
+        await using v = view();
+        await v.navigate(`${ensureServer()}/${FIXTURE}`);
+        await waitFor(v, "window.grid && window.grid.rows.length > 0");
+        const grid = "document.querySelector('#local-grid')";
+        const menu = `${grid}.querySelector('.dg-column-menu')`;
+        const ageToggle = `${grid}.querySelector('th[field="age"] .dg-column-menu-toggle')`;
+        const companyToggle = `${grid}.querySelector('th[field="company"] .dg-column-menu-toggle')`;
+
+        await v.evaluate(`${grid}.setAttribute('reorder', '')`);
+        await waitFor(v, `${ageToggle} !== null && ${companyToggle} !== null`);
+        await v.evaluate(`${ageToggle}.focus()`);
+        await v.press("Space");
+        await waitFor(v, `${menu}.matches(':popover-open')`);
+        await v.evaluate(`${companyToggle}.click()`);
+        await waitFor(
+            v,
+            `${menu}.matches(':popover-open') && window.grid.getPlugin('ContextMenu').field === 'company'`,
+        );
+        // The already open menu stays open and is rebuilt for the new column;
+        // keyboard activation moves the focus back into its first action.
+        await waitFor(v, `(document.activeElement?.dataset.action ?? '') === 'sortAscending'`);
+        expect(await read(v, `${ageToggle}.getAttribute('aria-expanded')`)).toBe("false");
+        expect(await read(v, `${companyToggle}.getAttribute('aria-expanded')`)).toBe("true");
+
+        await v.press("Escape");
+        await waitFor(v, `!${menu}.matches(':popover-open')`);
+        await waitFor(v, `document.activeElement === ${companyToggle}`);
+        await v.press("Space");
+        await waitFor(v, `${menu}.matches(':popover-open')`);
+        // Activating the same header button again still toggles it closed,
+        // including through keyboard activation.
+        await v.evaluate(`${companyToggle}.focus()`);
+        await v.press("Space");
+        await waitFor(v, `!${menu}.matches(':popover-open')`);
     },
     TIMEOUT,
 );

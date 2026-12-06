@@ -1579,6 +1579,11 @@ data-grid[dir="rtl"] .dg-column-menu button[aria-pressed="true"]:after {
 }
 
 @container dg-table (width <= 30rem) {
+  data-grid[dir="rtl"] th > .dg-column-menu-toggle, data-grid[dir="rtl"] th > .dg-column-menu-toggle:hover, data-grid[dir="rtl"] th > .dg-column-menu-toggle:active, data-grid[dir="rtl"] th > .dg-column-menu-toggle:focus {
+    left: 0;
+    right: auto;
+  }
+
   data-grid[dir="rtl"] th.dg-has-menu {
     padding-left: var(--dg-padding-x);
   }
@@ -1720,7 +1725,15 @@ data-grid > .dg-frame > .dg-scroll {
 
 @container dg-table (width <= 30rem) {
   data-grid th > .dg-column-menu-toggle, data-grid th > .dg-column-menu-toggle:hover, data-grid th > .dg-column-menu-toggle:active, data-grid th > .dg-column-menu-toggle:focus {
-    display: none;
+    opacity: 0;
+    pointer-events: none;
+    right: 0;
+  }
+
+  data-grid th > .dg-column-menu-toggle:focus-visible {
+    background-color: var(--dg-header-bg);
+    opacity: 1;
+    pointer-events: auto;
   }
 
   data-grid th.dg-has-menu {

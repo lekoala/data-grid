@@ -1,5 +1,5 @@
 import BasePlugin from "../core/base-plugin.js";
-import { measureColumnContent } from "../utils/columnWidth.js";
+import { getColumnMinWidth, measureColumnContent } from "../utils/columnWidth.js";
 
 /**
  * Allows to resize columns
@@ -35,7 +35,7 @@ class AutosizeColumn extends BasePlugin {
             const w = this.computeSize(
                 /** @type {HTMLTableCellElement} */ (th),
                 column,
-                Number.parseInt(th.dataset.minWidth ?? ""),
+                getColumnMinWidth(th),
                 colAvailableWidth,
             );
             totalWidth += Number(w) || 0;

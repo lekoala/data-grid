@@ -154,7 +154,6 @@ test("the Filters button fills the panel from the query, before its native openi
             { field: "paid", title: "Paid", filterable: false },
             { field: "amount", title: "Amount", hidden: true },
             { field: "id", title: "Id", hidden: true },
-            { field: "custom", title: "Custom", renderFilterCell: () => {} },
         ],
         initialQuery: {
             filters: { status: { operator: "eq", value: "active" }, amount: { operator: "gt", value: 5 } },
@@ -171,6 +170,45 @@ test("the Filters button fills the panel from the query, before its native openi
     const label = panel(grid).querySelector("label");
     expect(label.htmlFor).toBe(panelControl(grid, "name").id);
     expect(panelControl(grid, "name").getAttribute("aria-labelledby")).toBe(label.id);
+});
+
+test("string column definitions are normalized before the first response fills the panel", async () => {
+    DataGrid.unregisterPlugins();
+    const grid = new DataGrid({
+        columns: ["name"],
+        dataSource: new ArrayDataSource(rows),
+        filterable: true,
+        filterDisplay: "menu",
+    });
+    grids.push(grid);
+    document.body.appendChild(grid);
+
+    grid.showFilters("name");
+    expect(panelLabels(grid)).toEqual(["name"]);
+    expect(panelControl(grid, "name")).not.toBeNull();
+});
+
+test("a custom filter cell keeps the accessible row instead of the menu presentation", async () => {
+    const grid = await makeGrid({
+        filterDisplay: "menu",
+        columns: [
+            { field: "name", title: "Name" },
+            {
+                field: "status",
+                title: "Status",
+                renderFilterCell(th) {
+                    const input = document.createElement("input");
+                    input.id = "dg-filter-custom-status";
+                    input.dataset.name = "status";
+                    th.appendChild(input);
+                },
+            },
+        ],
+    });
+    expect(grid.hasFilterPanel()).toBe(false);
+    expect(filterRow(grid).hidden).toBe(false);
+    expect(filtersToggle(grid)).toBeNull();
+    expect(grid.querySelector("#dg-filter-custom-status")).not.toBeNull();
 });
 
 test("a panel control drives the query; the row control follows, and wins back nothing", async () => {

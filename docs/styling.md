@@ -240,8 +240,9 @@ table card: it is a direct child of the grid, right before `.dg-frame`. The
 frame is the card, with [scroll > table][footer] and the outer border; the
 topbar has no surface, border or inline padding, so its controls align with
 the card edges. No topbar is created for grids without search, inline bulk
-actions or declarative topbar content. Floating bulk actions (the default) live
-outside the frame, see below.
+actions, filter controls or declarative topbar content. `filterDisplay: "menu"`
+creates one for its Filters button, as does any active filter chip. Floating
+bulk actions (the default) live outside the frame, see below.
 
 ```html
 <data-grid>

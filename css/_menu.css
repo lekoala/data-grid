@@ -107,9 +107,9 @@ data-grid th > .dg-column-menu-toggle:focus-visible {
   }
 }
 
-/* A narrow table has no room for one more glyph per header: the buttons go,
-   header taps keep sorting, the topbar Columns control keeps visibility and
-   a right click still opens the column menu. The table viewport is a named
+/* A narrow table has no room for one more glyph per header: the buttons stay
+   out of sight and out of the pointer's way, but remain in the keyboard focus
+   order and reveal themselves on focus. The table viewport is a named
    inline-size container; its width comes from the frame. */
 data-grid > .dg-frame > .dg-scroll {
   container: dg-table / inline-size;
@@ -120,7 +120,15 @@ data-grid > .dg-frame > .dg-scroll {
   data-grid th > .dg-column-menu-toggle:hover,
   data-grid th > .dg-column-menu-toggle:active,
   data-grid th > .dg-column-menu-toggle:focus {
-    display: none;
+    right: 0;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  data-grid th > .dg-column-menu-toggle:focus-visible {
+    background-color: var(--dg-header-bg);
+    opacity: 1;
+    pointer-events: auto;
   }
 
   data-grid th.dg-has-menu {

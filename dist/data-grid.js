@@ -3424,7 +3424,10 @@ class DataGrid extends base_element_default {
     this.searchInput = input;
   }
   hasFilterPanel() {
-    return Boolean(this.options.filterable) && this.options.filterDisplay === "menu" && supportsPopover();
+    if (!this.options.filterable || this.options.filterDisplay !== "menu" || !supportsPopover()) {
+      return false;
+    }
+    return !this.convertColumns(this.options.columns).some((column) => column.field && column.renderFilterCell && this.isColumnFilterable(column));
   }
   showFilters(field = null, anchor = null) {
     if (!this.hasFilterPanel() || !this.isConnected) {
@@ -3598,7 +3601,7 @@ class DataGrid extends base_element_default {
     this.#releaseFilterPanel();
     panel.setAttribute("aria-label", this.labels.filters);
     const filters = this.#query.filters ?? {};
-    const columns = this.options.columns.filter((column) => column.field && !column.attr && !column.renderFilterCell && this.isColumnFilterable(column) && (field ? column.field === field : !column.hidden || filters[column.field] !== undefined));
+    const columns = this.buildColumns().filter((column) => column.field && !column.attr && !column.renderFilterCell && this.isColumnFilterable(column) && (field ? column.field === field : !column.hidden || filters[column.field] !== undefined));
     for (const column of columns) {
       const row = document.createElement("div");
       row.className = "dg-filter-panel-field";
@@ -5518,6 +5521,7 @@ class ContextMenu extends base_plugin_default {
     this.anchor = null;
     this.keyboardOpen = false;
     this.positioning = new Map;
+    this.menuFocusInside = false;
   }
   connected() {
     if (supportsPopover()) {
@@ -5560,6 +5564,7 @@ class ContextMenu extends base_plugin_default {
     columnsMenu.className = "dg-menu dg-columns-menu";
     columnsMenu.popover = "auto";
     for (const surface of [menu, columnsMenu]) {
+      surface.addEventListener("beforetoggle", this);
       surface.addEventListener("toggle", this);
       surface.addEventListener("change", this);
       this.grid.appendChild(surface);
@@ -5595,6 +5600,7 @@ class ContextMenu extends base_plugin_default {
       toggle.type = "button";
       toggle.className = "dg-column-menu-toggle";
       toggle.setAttribute("popovertarget", menu.id);
+      toggle.setAttribute("popovertargetaction", "show");
       toggle.setAttribute("aria-expanded", "false");
       this.#labelToggle(toggle, column);
       th.classList.add("dg-has-menu");
@@ -5741,9 +5747,13 @@ class ContextMenu extends base_plugin_default {
     if (toggle) {
       const column = this.#columnOf(toggle.closest("th"));
       if (column) {
-        this.anchor = toggle;
-        this.keyboardOpen = event.detail === 0;
-        this.#renderMenu(column.field ?? "");
+        const button = toggle;
+        if (this.anchor === button && this.#isOpen(this.menu)) {
+          event.preventDefault();
+          closePopover(this.menu);
+          return;
+        }
+        this.#openColumnMenu(button, column.field ?? "", event.detail === 0, true);
       }
       return;
     }
@@ -5768,11 +5778,34 @@ class ContextMenu extends base_plugin_default {
       return;
     }
     event.preventDefault();
-    closePopover(menu);
-    this.anchor = { x: event.clientX, y: event.clientY };
-    this.keyboardOpen = false;
-    this.#renderMenu(column.field ?? "");
-    menu.showPopover();
+    this.#openColumnMenu({ x: event.clientX, y: event.clientY }, column.field ?? "", false);
+  }
+  #isOpen(surface) {
+    try {
+      return Boolean(surface?.matches(":popover-open"));
+    } catch {
+      return false;
+    }
+  }
+  #openColumnMenu(anchor, field, keyboardOpen, nativeOpen = false) {
+    const menu = this.#ensureMenus();
+    if (!menu) {
+      return;
+    }
+    const previous = this.anchor instanceof HTMLElement && this.anchor !== anchor ? this.anchor : null;
+    previous?.setAttribute("aria-expanded", "false");
+    this.anchor = anchor;
+    this.keyboardOpen = keyboardOpen;
+    this.#renderMenu(field);
+    if (this.#isOpen(menu)) {
+      this.#positionSurface(menu);
+      if (keyboardOpen) {
+        this.keyboardOpen = false;
+        menu.querySelector("button:not(:disabled)")?.focus();
+      }
+    } else if (!nativeOpen) {
+      menu.showPopover();
+    }
   }
   #renderMenu(field) {
     const grid = this.grid;
@@ -5925,24 +5958,11 @@ class ContextMenu extends base_plugin_default {
     }
     return null;
   }
-  ontoggle(event) {
-    const surface = event.target;
+  #positionSurface(surface) {
+    this.positioning.get(surface)?.();
+    this.positioning.delete(surface);
     const columns = surface === this.columnsMenu;
     const invoker = columns ? this.control?.querySelector(".dg-columns-toggle") : this.anchor;
-    if (event.newState !== "open") {
-      this.positioning.get(surface)?.();
-      this.positioning.delete(surface);
-      if (invoker instanceof HTMLElement) {
-        const toggle = invoker;
-        toggle.setAttribute("aria-expanded", "false");
-        const active = this.grid.ownerDocument.activeElement;
-        const lost = active === null || active === this.grid.ownerDocument.body || surface.contains(active);
-        if (toggle.isConnected && lost) {
-          toggle.focus();
-        }
-      }
-      return;
-    }
     if (invoker instanceof HTMLElement) {
       invoker.setAttribute("aria-expanded", "true");
       const update = () => {
@@ -5963,6 +5983,32 @@ class ContextMenu extends base_plugin_default {
         shiftPadding: 0
       });
     }
+  }
+  onbeforetoggle(event) {
+    const menu = this.menu;
+    if (menu && event.target === menu) {
+      this.menuFocusInside = event.newState === "closed" && menu.contains(this.grid.ownerDocument.activeElement);
+    }
+  }
+  ontoggle(event) {
+    const surface = event.target;
+    const columns = surface === this.columnsMenu;
+    const invoker = columns ? this.control?.querySelector(".dg-columns-toggle") : this.anchor;
+    if (event.newState !== "open") {
+      this.positioning.get(surface)?.();
+      this.positioning.delete(surface);
+      if (invoker instanceof HTMLElement) {
+        const toggle = invoker;
+        toggle.setAttribute("aria-expanded", "false");
+        const active = this.grid.ownerDocument.activeElement;
+        const lost = active === null || active === this.grid.ownerDocument.body || surface.contains(active) || surface === this.menu && this.menuFocusInside;
+        if (toggle.isConnected && lost) {
+          toggle.focus();
+        }
+      }
+      return;
+    }
+    this.#positionSurface(surface);
     if (this.keyboardOpen) {
       this.keyboardOpen = false;
       surface.querySelector("button:not(:disabled), input")?.focus();
@@ -6685,7 +6731,7 @@ class AutosizeColumn extends base_plugin_default {
         continue;
       }
       const colAvailableWidth = Math.min(availableWidth - totalWidth, colMaxWidth);
-      const w = this.computeSize(th, column, Number.parseInt(th.dataset.minWidth ?? ""), colAvailableWidth);
+      const w = this.computeSize(th, column, getColumnMinWidth(th), colAvailableWidth);
       totalWidth += Number(w) || 0;
     }
   }
@@ -7084,7 +7130,7 @@ class ResponsiveGrid extends base_plugin_default {
     this.#setToggleIcon(tr, false);
   }
   #restoreChildRow(tr, childRow) {
-    for (const col of childRow.querySelectorAll("td[data-column-id]")) {
+    for (const col of childRow.querySelectorAll(`:scope > td > table.${RESPONSIVE_CLASS}-table > tr > td[data-column-id]`)) {
       tr.appendChild(col);
       col.setAttribute("hidden", "");
     }

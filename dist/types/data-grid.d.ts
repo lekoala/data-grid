@@ -361,7 +361,7 @@ export type Options = {
      */
     filterable: boolean;
     /**
-     * Filter presentation: a filter row under the headers ("row", default) or a Filters panel opened from the topbar and the column menus, active filters shown as chips ("menu"; needs Popover, older browsers keep the row)
+     * Filter presentation: a filter row under the headers ("row", default) or a Filters panel opened from the topbar and the column menus, active filters shown as chips ("menu"; needs Popover, older browsers and custom `renderFilterCell` columns keep the row)
      */
     filterDisplay?: "row" | "menu";
     /**
