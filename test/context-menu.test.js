@@ -86,13 +86,8 @@ test("without Popover the headers stay plain and the right click stays native", 
         const grid = await makeGrid();
         expect(grid.querySelector(".dg-column-menu-toggle")).toBeNull();
         expect(grid.querySelector(".dg-column-menu")).toBeNull();
-        const control = grid.querySelector(".dg-columns-control");
-        expect(control.classList.contains("dg-no-popover")).toBe(true);
-        const presentation = control.querySelector(".dg-columns-toggle");
-        expect(presentation.getAttribute("aria-hidden")).toBe("true");
-        expect(presentation.tabIndex).toBe(-1);
-        expect(presentation.getAttribute("popovertarget")).toBeNull();
-        expect(control.querySelector(".dg-columns-select")).not.toBeNull();
+        // The Columns list is optional floating UI: no Popover, no control.
+        expect(grid.querySelector(".dg-columns-toggle")).toBeNull();
         const event = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
         header(grid, "first_name").dispatchEvent(event);
         expect(event.defaultPrevented).toBe(false);
@@ -113,7 +108,9 @@ test("a header button appears only for columns with an action nothing else offer
     expect(toggles.map((button) => button.closest("th").getAttribute("field"))).toEqual(["first_name", "last_name"]);
     expect(toggles[0].getAttribute("aria-label")).toBe("Actions for First");
     expect(toggles[0].getAttribute("popovertarget")).toBe(grid.querySelector(".dg-column-menu").id);
-    expect(toggles[0].getAttribute("popovertargetaction")).toBe("show");
+    // The native toggle action: activating another column's button closes
+    // the shared menu first, a second activation opens it there.
+    expect(toggles[0].hasAttribute("popovertargetaction")).toBe(false);
     expect(header(grid, "first_name").classList.contains("dg-has-menu")).toBe(true);
     // The button opens the same menu as the right click.
     toggle(grid, "first_name").dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
@@ -246,21 +243,13 @@ test("menu items drive the query and the headers, filter row and visibility foll
     expect(grid.hiddenColumns()).toHaveLength(1);
 });
 
-test("the topbar Columns control offers a checkbox list and a native multiple select", async () => {
+test("the topbar Columns button opens a checkbox list", async () => {
     const grid = await makeGrid();
-    const control = grid.querySelector("data-grid > .dg-topbar .dg-columns-control");
-    expect(control).toBeTruthy();
-    const button = control.querySelector("button.dg-columns-toggle");
-    const select = control.querySelector("select.dg-columns-select");
+    const button = grid.querySelector("data-grid > .dg-topbar .dg-topbar-end > button.dg-columns-toggle");
     expect(button.textContent).toBe("Columns");
+    expect(button.title).toBe("Columns");
+    expect(button.getAttribute("aria-expanded")).toBe("false");
     expect(button.getAttribute("popovertarget")).toBe(grid.querySelector(".dg-columns-menu").id);
-    expect(select.multiple).toBe(true);
-    expect(select.getAttribute("aria-label")).toBe("Columns");
-    const options = () => [...select.options].map((option) => [option.value, option.selected]);
-    expect(options()).toEqual([
-        ["first_name", true],
-        ["last_name", true],
-    ]);
 
     // The list is filled when its button is used.
     button.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
@@ -269,36 +258,18 @@ test("the topbar Columns control offers a checkbox list and a native multiple se
     boxes()[1].checked = false;
     change(boxes()[1]);
     expect(grid.hiddenColumns().map((column) => column.field)).toEqual(["last_name"]);
-    // The select follows a change made elsewhere.
-    expect(options()).toEqual([
-        ["first_name", true],
-        ["last_name", false],
-    ]);
     // The last visible column stays.
     boxes()[0].checked = false;
     change(boxes()[0]);
     expect(boxes()[0].checked).toBe(true);
     expect(grid.hiddenColumns()).toHaveLength(1);
-
-    // The native select applies its whole selection on change; the list follows.
-    select.options[1].selected = true;
-    change(select);
-    expect(grid.hiddenColumns()).toEqual([]);
+    // The open list follows a change made elsewhere.
+    grid.showColumn("last_name");
     expect(boxes().map((box) => box.checked)).toEqual([true, true]);
-    // An empty selection keeps the first column.
-    for (const option of select.options) {
-        option.selected = false;
-    }
-    change(select);
-    expect(grid.hiddenColumns().map((column) => column.field)).toEqual(["last_name"]);
-    expect(options()).toEqual([
-        ["first_name", true],
-        ["last_name", false],
-    ]);
 
     grid.options.menu = false;
     grid.renderTable();
-    expect(grid.querySelector(".dg-columns-control")).toBeNull();
+    expect(grid.querySelector(".dg-columns-toggle")).toBeNull();
 });
 
 test("columns folded by the responsive layout are marked, never counted as hidden", async () => {
@@ -306,8 +277,9 @@ test("columns folded by the responsive layout are marked, never counted as hidde
     grid.setColProp("last_name", "responsiveHidden", true);
     grid.getPlugin("ContextMenu").renderColumnsMenu();
     grid.renderTable();
-    const select = grid.querySelector(".dg-columns-select");
-    expect([...select.options].map((option) => [option.textContent, option.selected])).toEqual([
+    grid.querySelector(".dg-columns-toggle").dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    const items = [...grid.querySelectorAll(".dg-columns-menu label")];
+    expect(items.map((label) => [label.textContent, label.querySelector("input").checked])).toEqual([
         ["First", true],
         ["Last (in details)", true],
     ]);

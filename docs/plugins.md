@@ -138,16 +138,17 @@ row, moving and fitting). Sorting, filtering and hiding alone already have their
 header, filter row and Columns control. Virtual columns (selection, actions) never get one. In a table
 narrower than 30rem (a container query on `.dg-scroll`) the buttons are not shown.
 
-Column visibility: a Columns control in the topbar. A fine pointer gets an icon
-button (its label is the tooltip and its hidden text) opening a checkbox list; a coarse pointer gets a native `<select multiple>` laid
-transparently over the same button, so phones open their own picker. Both list
-every base column and stay in sync. Columns folded by `ResponsiveGrid` stay
-checked and read "(in details)" (`columnFolded` label).
+Column visibility: a Columns icon button in the topbar (its label is the
+tooltip and its hidden text) opening a checkbox list of every base column, on
+every pointer type. Columns folded by `ResponsiveGrid` stay checked and read
+"(in details)" (`columnFolded` label).
 
 The popovers are native `popover="auto"` lists: the browser owns light
-dismissal and Escape; the plugin returns the focus to their button. Browsers
-without Popover get no header button and no list button (the touch select still
-works), and do not receive `preventDefault()` on right click, so they keep their
+dismissal and Escape; the shared popover wiring positions them, moves the focus
+in on a keyboard opening and returns it to their button. A shared menu follows
+the native toggle: another column's button closes it, a second activation opens
+it there. Browsers without Popover get no header button and no Columns button,
+and do not receive `preventDefault()` on right click, so they keep their
 ordinary browser context menu.
 
 `RowActions` uses a native Popover, kept aligned by `@lekoala/floating`, for its

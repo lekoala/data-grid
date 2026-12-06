@@ -1,98 +1,197 @@
-import { autoUpdate, reposition } from "@lekoala/floating";
+import { autoUpdate, reposition, repositionAt } from "@lekoala/floating";
+import { closePopover } from "./popover.js";
 
 /**
- * Position popover panels while the native Popover keeps owning lifecycle,
- * top-layer rendering, light dismissal, Escape handling and focus restoration.
- * Opening and closing still come from the browser (invoker, outside click); this
- * module only supplies the JS geometry that CSS Anchor Positioning used to
- * provide, so the surface stays aligned with its trigger while the grid or the
- * page scrolls, and flips/shifts back inside the viewport when there is no
- * room. One delegated capture-phase `toggle` listener per grid covers panels
- * rebuilt by filter-row or body rerenders without re-attaching anything. The
- * popover `toggle` event is composed but does not bubble, so the listener is
- * registered on the capture phase to be reached from the grid ancestor.
+ * Wire the grid's popover panels to their anchor. The native Popover owns
+ * opening, closing, top-layer rendering, light dismissal, Escape and focus
+ * restoration; `@lekoala/floating` owns the geometry; the plugin that owns a
+ * panel fills it and runs its actions. This module connects the two and
+ * releases what it subscribed:
+ *
+ * - the anchor of an opening is the `[popovertarget]` button that was
+ *   clicked (a panel shared by many buttons follows the one actually used),
+ *   or the element or pointer position given to `anchorPopover()` before a
+ *   programmatic `showPopover()`;
+ * - while open, the panel follows an element anchor and closes when that
+ *   anchor leaves the DOM (a rerendered header or row);
+ * - a keyboard activation (click `detail` 0) or `anchorPopover(…, { focus })`
+ *   moves the focus to the first enabled control of the open panel;
+ * - on closing, the focus goes back to the anchor when the browser left it
+ *   nowhere or inside the closed panel, and the invoker's `aria-expanded`, when
+ *   it carries one, follows the panel.
+ *
+ * One delegated capture-phase `toggle` listener per grid covers panels
+ * rebuilt by rerenders: the popover `toggle` event does not bubble. Anchors are
+ * held per panel only until it closes, so a rerender never leaves the grid
+ * holding detached buttons.
+ *
+ * @typedef {HTMLElement|{x: Number, y: Number}} PopoverAnchor
+ *
+ * @typedef {Object} PopoverOpening
+ * @property {PopoverAnchor|null} anchor
+ * @property {Boolean} focus
+ * @property {import("@lekoala/floating").Placement} [placement]
  *
  * @typedef {Object} PopoverPositioningOptions
  * @property {String} selector CSS selector matching the popover panels to manage.
  * @property {import("@lekoala/floating").Placement} placement Desired placement; flip and shift keep the panel inside the viewport.
+ * @property {Number} [distance] Gap between the anchor and the panel, in pixels.
  * @property {Boolean} [matchWidth] Match the panel inline size to its trigger, like the former `anchor-size()`.
  */
 
-/**
- * Per-grid positioning state: stop functions for the autoUpdate of every open
- * panel, the delegated `toggle` listeners already attached per selector so
- * repeated attachment calls stay idempotent, and the last invoker clicked per
- * panel id (a shared row-actions menu has one toggle per row and must follow
- * the one that was actually clicked, not the first match in the DOM).
- * @type {WeakMap<Element, { panels: WeakMap<HTMLElement, () => void>, listeners: Map<String, (event: Event) => void>, invokers: Map<String, HTMLElement> }>}
- */
-const ACTIVE_STATE = new WeakMap();
+/** @type {WeakMap<Element, Map<String, PopoverPositioningOptions>>} */
+const CONFIGS = new WeakMap();
+
+/** The anchor of the next opening, per panel. @type {WeakMap<HTMLElement, PopoverOpening>} */
+const PENDING = new WeakMap();
+
+/** The open panels: their anchor and positioning cleanup. @type {WeakMap<HTMLElement, { anchor: PopoverAnchor|null, stop: (() => void)|null }>} */
+const OPEN = new WeakMap();
+
+const FOCUSABLE =
+    'button:not(:disabled), input:not(:disabled), select:not(:disabled), a[href]:not([aria-disabled="true"])';
 
 /**
- * Ensure one delegated popover positioning listener per grid and selector.
+ * Anchor the next opening of `panel`, for a programmatic `showPopover()`. A
+ * null anchor falls back to the panel's `[popovertarget]` button.
+ * @param {HTMLElement} panel
+ * @param {PopoverAnchor|null} anchor
+ * @param {{ focus?: Boolean, placement?: import("@lekoala/floating").Placement }} [options]
+ */
+export function anchorPopover(panel, anchor, { focus = false, placement } = {}) {
+    PENDING.set(panel, { anchor, focus, placement });
+}
+
+/**
+ * Ensure one delegated popover listener per grid and selector.
  * @param {Element} grid
  * @param {PopoverPositioningOptions} options
  */
-export function attachPopoverPositioning(grid, { selector, placement, matchWidth = false }) {
-    let state = ACTIVE_STATE.get(grid);
-    if (!state) {
-        const created = { panels: new WeakMap(), listeners: new Map(), invokers: new Map() };
-        state = created;
-        ACTIVE_STATE.set(grid, created);
+export function attachPopoverPositioning(grid, options) {
+    let configs = CONFIGS.get(grid);
+    if (!configs) {
+        const created = new Map();
+        configs = created;
+        CONFIGS.set(grid, created);
         grid.addEventListener("click", (event) => {
-            if (!(event.target instanceof Element)) {
-                return;
-            }
-            const trigger = event.target.closest("[popovertarget]");
-            const panelId = trigger?.getAttribute("popovertarget");
-            if (panelId) {
-                created.invokers.set(panelId, trigger);
+            const trigger = event.target instanceof Element ? event.target.closest("[popovertarget]") : null;
+            const panel = trigger && grid.ownerDocument.getElementById(trigger.getAttribute("popovertarget") ?? "");
+            if (panel) {
+                PENDING.set(panel, {
+                    anchor: /** @type {HTMLElement} */ (trigger),
+                    focus: /** @type {MouseEvent} */ (event).detail === 0,
+                });
             }
         });
+        grid.addEventListener(
+            "toggle",
+            (event) => {
+                const panel = event.target;
+                if (!(panel instanceof HTMLElement)) {
+                    return;
+                }
+                for (const [selector, config] of created) {
+                    if (panel.matches(selector)) {
+                        onToggle(grid, panel, /** @type {Event & { newState?: String }} */ (event), config);
+                        return;
+                    }
+                }
+            },
+            true,
+        );
     }
-    if (state.listeners.has(selector)) {
+    configs.set(options.selector, options);
+}
+
+/**
+ * @param {Element} grid
+ * @param {HTMLElement} panel
+ * @param {Event & { newState?: String }} event
+ * @param {PopoverPositioningOptions} config
+ */
+function onToggle(grid, panel, event, config) {
+    const pending = PENDING.get(panel);
+    PENDING.delete(panel);
+    // A close and an open in the same task coalesce into one open event:
+    // release the previous opening first in every case.
+    const previous = OPEN.get(panel);
+    OPEN.delete(panel);
+    previous?.stop?.();
+    if (event.newState !== "open") {
+        if (previous?.anchor instanceof HTMLElement) {
+            release(panel, previous.anchor);
+        }
         return;
     }
-
-    /**
-     * @param {Event & { newState?: "open" | "closed" }} event
-     */
-    const listener = (event) => {
-        const panel = event.target;
-        if (!(panel instanceof HTMLElement) || !panel.matches(selector)) {
-            return;
-        }
-        if (event.newState !== "open") {
-            const stop = state.panels.get(panel);
-            if (stop) {
-                stop();
-                state.panels.delete(panel);
-            }
-            return;
-        }
-        if (!panel.isConnected) {
-            return;
-        }
-        const trigger = state.invokers.get(panel.id) ?? grid.querySelector(`[popovertarget="${panel.id}"]`);
-        if (!trigger?.isConnected) {
-            return;
-        }
+    if (!panel.isConnected) {
+        return;
+    }
+    const opening = pending ?? { anchor: null, focus: false };
+    const anchor = opening.anchor ?? grid.querySelector(`[popovertarget="${panel.id}"]`);
+    if (previous?.anchor instanceof HTMLElement && previous.anchor !== anchor) {
+        expand(panel, previous.anchor, false);
+    }
+    /** @type {(() => void)|null} */
+    let stop = null;
+    if (anchor instanceof HTMLElement) {
+        expand(panel, anchor, true);
+        const placement = opening.placement ?? config.placement;
         const update = () => {
-            // A rebuilt filter row or a removed panel may have dropped both the
-            // trigger and the panel while the popover was open.
-            if (!panel.isConnected || !trigger.isConnected) {
-                state.panels.get(panel)?.();
-                return true;
+            if (!panel.isConnected) {
+                OPEN.get(panel)?.stop?.();
+                return false;
             }
-            if (matchWidth) {
-                panel.style.inlineSize = `${trigger.getBoundingClientRect().width}px`;
+            if (!anchor.isConnected) {
+                closePopover(panel);
+                return false;
             }
-            return reposition(trigger, panel, { placement, distance: 0, flip: true, shift: true });
+            if (config.matchWidth) {
+                panel.style.inlineSize = `${anchor.getBoundingClientRect().width}px`;
+            }
+            return reposition(anchor, panel, { placement, distance: config.distance ?? 0 });
         };
         if (update()) {
-            state.panels.set(panel, autoUpdate(trigger, panel, update));
+            stop = autoUpdate(anchor, panel, update);
         }
-    };
-    grid.addEventListener("toggle", listener, true);
-    state.listeners.set(selector, listener);
+    } else if (anchor) {
+        // A pointer position (right click): down from it, flipping above
+        // when there is no room below, clamped inside the viewport.
+        repositionAt(anchor.x, anchor.y, panel, {
+            placement: opening.placement ?? "bottom-start",
+            shiftPadding: 0,
+        });
+    }
+    OPEN.set(panel, { anchor, stop });
+    if (opening.focus) {
+        /** @type {HTMLElement|null} */ (panel.querySelector(FOCUSABLE))?.focus();
+    }
+}
+
+/**
+ * The panel closed: its invoker collapses, and the focus the browser left
+ * nowhere (or inside the hidden panel) returns to the anchor.
+ * @param {HTMLElement} panel
+ * @param {HTMLElement} anchor
+ */
+function release(panel, anchor) {
+    expand(panel, anchor, false);
+    const doc = panel.ownerDocument;
+    const active = doc.activeElement;
+    if (anchor.isConnected && (!active || active === doc.body || panel.contains(active))) {
+        anchor.focus();
+    }
+}
+
+/**
+ * Only the panel's own invoker reports its state, and only when it opted in
+ * with an `aria-expanded` attribute: another panel's button used as an anchor
+ * keeps describing its own panel.
+ * @param {HTMLElement} panel
+ * @param {HTMLElement} anchor
+ * @param {Boolean} expanded
+ */
+function expand(panel, anchor, expanded) {
+    if (anchor.hasAttribute("aria-expanded") && anchor.getAttribute("popovertarget") === panel.id) {
+        anchor.setAttribute("aria-expanded", String(expanded));
+    }
 }

@@ -3,7 +3,6 @@
  * https://github.com/lekoala/data-grid
  */
 
-import { autoUpdate, reposition } from "@lekoala/floating";
 import {
     applyColumnDefinition,
     getColumnAlign,
@@ -38,7 +37,7 @@ import { parseEnumAttribute, parseIntegerListAttribute } from "./utils/attribute
 import camelize from "./utils/camelize.js";
 import { applyCellTemplate, collectCellTemplates } from "./utils/cellTemplate.js";
 import { MIN_COLUMN_WIDTH } from "./utils/columnWidth.js";
-import { normalizeControlClasses, refreshControlClasses, styleControl } from "./utils/controlClasses.js";
+import { normalizeControlClasses, refreshControlClasses, setIconLabel, styleControl } from "./utils/controlClasses.js";
 import debounce from "./utils/debounce.js";
 import { dispatch } from "./utils/dispatch.js";
 import { off, on } from "./utils/events.js";
@@ -52,6 +51,7 @@ import {
     updateMultiSelectSummary,
 } from "./utils/multiSelectFilter.js";
 import { closePopover, supportsPopover } from "./utils/popover.js";
+import { anchorPopover, attachPopoverPositioning } from "./utils/positionPopover.js";
 import randstr from "./utils/randstr.js";
 import { createSpanningRow } from "./utils/spanningRow.js";
 import { markGeneratedId } from "./utils/stableElementId.js";
@@ -736,14 +736,6 @@ class DataGrid extends BaseElement {
     /** Filters panel (`filterDisplay: "menu"`), created on first use.
      * @type {HTMLDivElement|null} */
     #filterPanel;
-    /** What the open Filters panel is anchored to; null means the topbar button.
-     * @type {HTMLElement|null} */
-    #filterAnchor;
-    /** @type {(() => void)|null} */
-    #stopFilterPanel;
-    /** Move the focus into the panel as it opens: keyboard or single field.
-     * @type {Boolean} */
-    #focusFilterPanel;
     /** Rendered chips, to skip rebuilds (and focus loss) when nothing changed.
      * @type {String} */
     #chipsSignature;
@@ -822,9 +814,6 @@ class DataGrid extends BaseElement {
 
         this.#filterSelector = "[id^=dg-filter]";
         this.#filterPanel = null;
-        this.#filterAnchor = null;
-        this.#stopFilterPanel = null;
-        this.#focusFilterPanel = false;
         this.#chipsSignature = "";
         this.#excludedRowElementSelector =
             "a,button,input,select,textarea,[contenteditable]:not([contenteditable='false']),[data-row-click-ignore]";
@@ -2551,9 +2540,13 @@ class DataGrid extends BaseElement {
         }
         const panel = this.#ensureFilterPanel();
         closePopover(panel);
-        this.#filterAnchor = anchor;
-        this.#focusFilterPanel = true;
         this.#fillFilterPanel(field);
+        // A chip opens its filter right under itself; the topbar button and
+        // the column headers sit at the end of their row.
+        anchorPopover(panel, anchor, {
+            focus: true,
+            placement: anchor?.closest(".dg-filter-chips") ? "bottom-start" : undefined,
+        });
         panel.showPopover();
         return true;
     }
@@ -2593,25 +2586,16 @@ class DataGrid extends BaseElement {
             }
         }
         button.setAttribute("popovertarget", this.#ensureFilterPanel().id);
-        // An icon button: the label is its tooltip and its hidden text, so
-        // the accessible name still carries the count ("Filters 2").
+        // The accessible name still carries the count ("Filters 2").
         const count = Object.keys(this.#query.filters ?? {}).length;
-        button.title = this.labels.filters;
-        const icon = document.createElement("span");
-        icon.className = "dg-control-icon";
-        icon.setAttribute("aria-hidden", "true");
-        const label = document.createElement("span");
-        label.className = "dg-visually-hidden";
-        label.textContent = this.labels.filters;
-        /** @type {Array<String|Node>} */
-        const content = [icon, label];
         if (count) {
             const badge = document.createElement("span");
             badge.className = "dg-filters-count";
             badge.textContent = String(count);
-            content.push(" ", badge);
+            setIconLabel(button, this.labels.filters, " ", badge);
+        } else {
+            setIconLabel(button, this.labels.filters);
         }
-        button.replaceChildren(...content);
     }
 
     /**
@@ -2811,7 +2795,7 @@ class DataGrid extends BaseElement {
         panel.popover = "auto";
         panel.setAttribute("role", "dialog");
         panel.addEventListener("beforetoggle", (event) => this.#filterPanelToggling(event));
-        panel.addEventListener("toggle", (event) => this.#filterPanelToggled(event));
+        attachPopoverPositioning(this, { selector: ".dg-filter-panel", placement: "bottom-end", distance: 2 });
         this.appendChild(panel);
         this.#filterPanel = panel;
         return panel;
@@ -2879,61 +2863,12 @@ class DataGrid extends BaseElement {
     }
 
     /**
-     * Position the panel as it opens and follow its anchor; repair the focus
-     * when it closes.
-     * @param {Event & { newState?: String }} event
-     */
-    #filterPanelToggled(event) {
-        const panel = this.#filterPanel;
-        if (!panel) {
-            return;
-        }
-        const button = /** @type {HTMLElement|null} */ (this.querySelector(":scope > .dg-topbar .dg-filters-toggle"));
-        const anchor = this.#filterAnchor?.isConnected ? this.#filterAnchor : button;
-        if (event.newState !== "open") {
-            this.#stopFilterPanel?.();
-            this.#stopFilterPanel = null;
-            button?.setAttribute("aria-expanded", "false");
-            const active = document.activeElement;
-            if (anchor?.isConnected && (!active || active === document.body || panel.contains(active))) {
-                anchor.focus();
-            }
-            return;
-        }
-        if (anchor === button) {
-            button?.setAttribute("aria-expanded", "true");
-        }
-        if (anchor) {
-            const placement = anchor.closest(".dg-filter-chips") ? "bottom-start" : "bottom-end";
-            const update = () => {
-                if (!anchor.isConnected) {
-                    closePopover(panel);
-                    return false;
-                }
-                return reposition(anchor, panel, { placement, distance: 2 });
-            };
-            if (update()) {
-                this.#stopFilterPanel = autoUpdate(anchor, panel, update);
-            }
-        }
-        // Into the first field when the user asked for one filter or came
-        // with the keyboard. A pointer opening of every filter keeps the focus
-        // on the button (Tab enters the panel next): no on-screen keyboard
-        // popping over the panel on a phone.
-        if (this.#focusFilterPanel) {
-            this.#focusFilterPanel = false;
-            /** @type {HTMLElement|null} */ (panel.querySelector("input, select, button"))?.focus();
-        }
-    }
-
-    /**
      * Chips and the Filters button. The button's native popovertarget opens
      * the panel: fill it first.
-     * @param {Event} event
      * @param {Element} target
      * @returns {Boolean} Whether the click was handled
      */
-    #handleFilterChromeClick(event, target) {
+    #handleFilterChromeClick(target) {
         const button = target.closest(
             ".dg-filters-toggle, .dg-filter-chip-label, .dg-filter-chip-remove, .dg-filters-clear",
         );
@@ -2942,9 +2877,6 @@ class DataGrid extends BaseElement {
         }
         const field = button.dataset.name ?? "";
         if (button.classList.contains("dg-filters-toggle")) {
-            this.#filterAnchor = null;
-            // A keyboard activation reports detail 0.
-            this.#focusFilterPanel = /** @type {MouseEvent} */ (event).detail === 0;
             this.#fillFilterPanel(null);
         } else if (button.classList.contains("dg-filter-chip-label")) {
             this.showFilters(field, button);
@@ -3234,16 +3166,12 @@ class DataGrid extends BaseElement {
         }
 
         // Removing the host closes an open panel without the close toggle that
-        // normally stops its positioning and releases its controls.
-        this.#stopFilterPanel?.();
-        this.#stopFilterPanel = null;
+        // normally releases its controls.
         if (this.#filterPanel) {
             this.#cancelTextInputs(this.#filterPanel);
             closePopover(this.#filterPanel);
             this.#filterPanel.replaceChildren();
         }
-        this.#filterAnchor = null;
-        this.#focusFilterPanel = false;
         this.querySelector(":scope > .dg-topbar .dg-filters-toggle")?.setAttribute("aria-expanded", "false");
 
         off(this, CORE_EVENTS, this);
@@ -3368,7 +3296,7 @@ class DataGrid extends BaseElement {
             return this.loadMore();
         }
 
-        if (this.#handleFilterChromeClick(event, target)) {
+        if (this.#handleFilterChromeClick(target)) {
             return;
         }
 

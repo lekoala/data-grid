@@ -168,13 +168,6 @@ data-grid[dir="rtl"] .dg-column-menu button[aria-pressed="true"]::after {
   }
 }
 
-@media (pointer: coarse) {
-  data-grid[dir="rtl"] .dg-columns-control > .dg-columns-select {
-    left: auto;
-    right: 0;
-  }
-}
-
 data-grid[dir="rtl"] .dg-filter-chip > .dg-filter-chip-remove {
   margin-right: 0;
   margin-left: 0.1875rem;

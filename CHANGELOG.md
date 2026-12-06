@@ -28,9 +28,8 @@ not documented.
     touch alternatives to the header drags. A data column header gets a menu button (revealed on hover and keyboard
     focus, always visible on touch) only when the column has such an action, which nothing else in the grid offers;
     in a table narrower than 30rem the buttons go, so headers keep their room;
-  - visibility moves to a Columns control in the topbar, an icon button named by its tooltip: a checkbox list for a
-    fine pointer, a native `<select multiple>` (the phone's own picker) for a coarse pointer. Columns folded by
-    `responsive` are marked "(in details)".
+  - visibility moves to a Columns icon button in the topbar, named by its tooltip, opening a checkbox list (it needs
+    Popover). Columns folded by `responsive` are marked "(in details)".
 
   The right click no longer opens the visibility list directly. `.dg-context-menu` is replaced by `.dg-column-menu`
   and `.dg-columns-menu`.

@@ -1,387 +1,4 @@
 /*** Data Grid Web Component * https://github.com/lekoala/data-grid ***/
-// node_modules/@lekoala/floating/src/floating.js
-function crossAxisFor(side) {
-  return side === "top" || side === "bottom" ? "x" : "y";
-}
-var OPPOSITE = { top: "bottom", bottom: "top", left: "right", right: "left" };
-var PLACEMENTS = new Set(Object.keys(OPPOSITE).flatMap((side) => [side, `${side}-start`, `${side}-end`]));
-var COORDINATE_SPACES = new Set(["viewport", "document"]);
-function parsePlacement(placement) {
-  if (!PLACEMENTS.has(placement))
-    throw new TypeError(`Unknown placement: ${placement}`);
-  const [side, align = null] = placement.split("-");
-  return { side, align, crossAxis: crossAxisFor(side) };
-}
-function computeCoords(reference, floating, side, align, rtl, distance) {
-  const crossAxis = crossAxisFor(side);
-  const commonX = reference.x + reference.width / 2 - floating.width / 2;
-  const commonY = reference.y + reference.height / 2 - floating.height / 2;
-  const commonAlign = reference[crossAxis === "x" ? "width" : "height"] / 2 - floating[crossAxis === "x" ? "width" : "height"] / 2;
-  let coords;
-  switch (side) {
-    case "top":
-      coords = { x: commonX, y: reference.y - floating.height - distance };
-      break;
-    case "bottom":
-      coords = { x: commonX, y: reference.y + reference.height + distance };
-      break;
-    case "right":
-      coords = { x: reference.x + reference.width + distance, y: commonY };
-      break;
-    case "left":
-      coords = { x: reference.x - floating.width - distance, y: commonY };
-      break;
-    default:
-      coords = { x: reference.x, y: reference.y };
-  }
-  if (align === "start" || align === "end") {
-    const direction = (rtl && crossAxis === "x" ? -1 : 1) * (align === "end" ? 1 : -1);
-    coords[crossAxis] += commonAlign * direction;
-  }
-  return coords;
-}
-function overflowOn(position, size, start, end) {
-  return Math.max(start - position, 0) + Math.max(position + size - end, 0);
-}
-function isRTL(reference) {
-  const win = reference.ownerDocument?.defaultView;
-  if (win && reference instanceof win.Element) {
-    return win.getComputedStyle(reference).direction === "rtl";
-  }
-  return "dir" in reference && reference.dir === "rtl";
-}
-var STABLE_SCROLLBAR_MAX_WIDTH = 25;
-function getViewportBoundary(doc) {
-  const win = doc.defaultView;
-  if (!win)
-    return null;
-  const docEl = doc.documentElement;
-  const visualViewport = win.visualViewport;
-  const x = visualViewport?.offsetLeft || 0;
-  const y = visualViewport?.offsetTop || 0;
-  let width = visualViewport?.width || docEl.clientWidth || win.innerWidth;
-  const height = visualViewport?.height || docEl.clientHeight || win.innerHeight;
-  const reserved = doc.compatMode === "BackCompat" ? width - docEl.clientWidth : docEl.clientWidth - docEl.getBoundingClientRect().width;
-  if (reserved > 0 && reserved <= STABLE_SCROLLBAR_MAX_WIDTH) {
-    const gutter = win.getComputedStyle?.(docEl).scrollbarGutter;
-    if (gutter && gutter !== "auto")
-      width -= reserved;
-  }
-  return { x, y, width, height, right: x + width, bottom: y + height };
-}
-function getBoundary(reference, options) {
-  return options.scope ? options.scope.getBoundingClientRect() : getViewportBoundary(reference.ownerDocument);
-}
-function clampToBoundary(position, size, start, end, padding) {
-  const paddedMin = start + padding;
-  const paddedMax = end - size - padding;
-  const fitsPadded = paddedMax >= paddedMin;
-  const min = fitsPadded ? paddedMin : start;
-  const max = fitsPadded ? paddedMax : end - size;
-  return Math.max(min, Math.min(position, max));
-}
-function arrowPercent(referenceCenter, boxStart, size) {
-  if (!size)
-    return 50;
-  const percent = (referenceCenter - boxStart) / size * 100;
-  return Math.round(Math.min(100, Math.max(0, percent)) * 1000) / 1000;
-}
-function isOutsideBoundary(rects, boundary) {
-  for (let i = 0;i < rects.length; i++) {
-    const rect = rects[i];
-    if (rect.right >= boundary.x && rect.left <= boundary.right && rect.bottom >= boundary.y && rect.top <= boundary.bottom) {
-      return false;
-    }
-  }
-  return true;
-}
-function getAvailableHeight(referenceRect, side, boundary, distance, padding) {
-  if (side === "top") {
-    return Math.max(0, referenceRect.top - boundary.y - distance - padding);
-  }
-  if (side === "bottom") {
-    return Math.max(0, boundary.bottom - referenceRect.bottom - distance - padding);
-  }
-  return Math.max(0, boundary.height - padding * 2);
-}
-function isVisible(element) {
-  if (element.hidden)
-    return false;
-  if (typeof element.checkVisibility === "function")
-    return element.checkVisibility();
-  return element.getClientRects().length > 0;
-}
-function getFloatingSize(floating) {
-  const width = floating.offsetWidth;
-  const height = floating.offsetHeight;
-  if (width && height)
-    return { width, height };
-  const rect = floating.getBoundingClientRect();
-  return { width: width || rect.width, height: height || rect.height };
-}
-var trackers = new WeakMap;
-var TYPE_PRIORITY = { scroll: 0, resize: 1, "element-resize": 2 };
-function createTracker(doc) {
-  const win = doc.defaultView;
-  if (!win)
-    throw new TypeError("floating must belong to a document with a browsing context");
-  const subscriptions = new Set;
-  const pending = new Map;
-  const ResizeObserverCtor = win.ResizeObserver;
-  let tick = false;
-  let listening = false;
-  const visualViewport = win.visualViewport;
-  function queue(subscription, type) {
-    const current = pending.get(subscription);
-    if (current === undefined || TYPE_PRIORITY[type] > TYPE_PRIORITY[current]) {
-      pending.set(subscription, type);
-    }
-  }
-  function scheduleFlush() {
-    if (tick)
-      return;
-    tick = true;
-    win.requestAnimationFrame(() => {
-      const notifications = [...pending];
-      pending.clear();
-      tick = false;
-      for (const [subscription, type] of notifications) {
-        if (!subscriptions.has(subscription) || !subscription.floating.isConnected)
-          continue;
-        try {
-          subscription.callback({ type });
-        } catch (error) {
-          reportError(error);
-        }
-      }
-    });
-  }
-  function reportError(error) {
-    if (typeof win.reportError === "function")
-      win.reportError(error);
-    else
-      win.setTimeout(() => {
-        throw error;
-      });
-  }
-  function notifyAll(type) {
-    for (const subscription of subscriptions)
-      queue(subscription, type);
-    scheduleFlush();
-  }
-  function observeSizes(subscription) {
-    if (!ResizeObserverCtor)
-      return null;
-    const primed = new Set;
-    const observer = new ResizeObserverCtor((entries) => {
-      let changed = false;
-      for (const entry of entries) {
-        if (primed.has(entry.target))
-          changed = true;
-        else
-          primed.add(entry.target);
-      }
-      if (!changed)
-        return;
-      queue(subscription, "element-resize");
-      scheduleFlush();
-    });
-    const { reference, floating } = subscription;
-    if (reference)
-      observer.observe(reference);
-    if (floating !== reference)
-      observer.observe(floating);
-    return observer;
-  }
-  const onScroll = () => notifyAll("scroll");
-  const onResize = () => notifyAll("resize");
-  function startListening() {
-    if (listening)
-      return;
-    doc.addEventListener("scroll", onScroll, { passive: true, capture: true });
-    win.addEventListener("resize", onResize, { passive: true });
-    visualViewport?.addEventListener("scroll", onScroll, { passive: true });
-    visualViewport?.addEventListener("resize", onResize, { passive: true });
-    listening = true;
-  }
-  function stopListening() {
-    if (!listening)
-      return;
-    doc.removeEventListener("scroll", onScroll, { capture: true });
-    win.removeEventListener("resize", onResize);
-    visualViewport?.removeEventListener("scroll", onScroll);
-    visualViewport?.removeEventListener("resize", onResize);
-    listening = false;
-  }
-  return {
-    add(reference, floating, callback) {
-      const subscription = { reference, floating, callback };
-      subscriptions.add(subscription);
-      startListening();
-      const observer = observeSizes(subscription);
-      let stopped = false;
-      return () => {
-        if (stopped)
-          return;
-        stopped = true;
-        subscriptions.delete(subscription);
-        pending.delete(subscription);
-        observer?.disconnect();
-        if (subscriptions.size === 0)
-          stopListening();
-      };
-    }
-  };
-}
-function trackerFor(element) {
-  const doc = element.ownerDocument;
-  let tracker = trackers.get(doc);
-  if (!tracker) {
-    tracker = createTracker(doc);
-    trackers.set(doc, tracker);
-  }
-  return tracker;
-}
-function autoUpdate(reference, floating, callback) {
-  if (!floating?.ownerDocument) {
-    throw new TypeError("autoUpdate() expects a floating HTMLElement");
-  }
-  if (reference && reference.ownerDocument !== floating.ownerDocument) {
-    throw new TypeError("reference and floating must belong to the same document");
-  }
-  if (typeof callback !== "function")
-    throw new TypeError("callback must be a function");
-  return trackerFor(floating).add(reference, floating, callback);
-}
-function positionOnce(reference, floating, options) {
-  const placement = options.placement === undefined ? "bottom-start" : options.placement;
-  let { side, align, crossAxis } = parsePlacement(placement);
-  const coordinateSpace = options.coordinateSpace === undefined ? "viewport" : options.coordinateSpace;
-  if (!COORDINATE_SPACES.has(coordinateSpace)) {
-    throw new TypeError(`Unknown coordinateSpace: ${coordinateSpace}`);
-  }
-  if (!isVisible(floating))
-    return null;
-  const distance = options.distance || 0;
-  const flip = options.flip !== false;
-  const shift = options.shift !== false;
-  const shiftPadding = options.shiftPadding ?? 4;
-  const rtl = align ? isRTL(reference) : false;
-  const rects = reference.getClientRects();
-  if (!rects.length)
-    return null;
-  const rectFor = (s) => s === "bottom" ? rects[rects.length - 1] : rects[0];
-  const boundary = getBoundary(reference, options);
-  if (!boundary || isOutsideBoundary(rects, boundary))
-    return null;
-  const floatingRect = getFloatingSize(floating);
-  const limits = {
-    x: { size: floatingRect.width, start: boundary.x, end: boundary.right },
-    y: { size: floatingRect.height, start: boundary.y, end: boundary.bottom }
-  };
-  const place = (nextSide, nextAlign) => computeCoords(rectFor(nextSide), floatingRect, nextSide, nextAlign, rtl, distance);
-  const overflowAt = (position, axis) => {
-    const { size, start, end } = limits[axis];
-    return overflowOn(position, size, start + shiftPadding, end - shiftPadding);
-  };
-  const shiftedOverflowAt = (position, axis) => {
-    const { size, start, end } = limits[axis];
-    return overflowAt(shift ? clampToBoundary(position, size, start, end, shiftPadding) : position, axis);
-  };
-  let coords = place(side, align);
-  const overflowFor = (nextSide, at) => {
-    const cross = crossAxisFor(nextSide);
-    const main = cross === "x" ? "y" : "x";
-    const mainOverflow = overflowAt(at[main], main);
-    return { main: mainOverflow, total: mainOverflow + shiftedOverflowAt(at[cross], cross) };
-  };
-  if (flip) {
-    let best = overflowFor(side, coords);
-    const consider = (nextSide) => {
-      const next = place(nextSide, align);
-      const overflow = overflowFor(nextSide, next);
-      if (overflow.total < best.total) {
-        side = nextSide;
-        coords = next;
-        best = overflow;
-      }
-    };
-    if (best.main > 0)
-      consider(OPPOSITE[side]);
-    if (crossAxis === "y" && best.main > 0) {
-      consider("top");
-      consider("bottom");
-    }
-    crossAxis = crossAxisFor(side);
-  }
-  if (crossAxis === "x" && shift && align) {
-    const overflow = overflowAt(coords.x, "x");
-    if (overflow > 0) {
-      const nextAlign = align === "end" ? "start" : "end";
-      const candidate = place(side, nextAlign);
-      if (overflowAt(candidate.x, "x") < overflow) {
-        align = nextAlign;
-        coords = candidate;
-      }
-    }
-  }
-  if (shift) {
-    const { size, start, end } = limits[crossAxis];
-    coords[crossAxis] = clampToBoundary(coords[crossAxis], size, start, end, shiftPadding);
-  }
-  const resolvedRect = rectFor(side);
-  const arrowX = arrowPercent(resolvedRect.x + resolvedRect.width / 2, coords.x, floatingRect.width);
-  const arrowY = arrowPercent(resolvedRect.y + resolvedRect.height / 2, coords.y, floatingRect.height);
-  const availableHeight = `${getAvailableHeight(resolvedRect, side, boundary, distance, shiftPadding)}px`;
-  const { style } = floating;
-  const roomChanged = style.getPropertyValue("--available-height") !== availableHeight;
-  const win = coordinateSpace === "document" ? reference.ownerDocument.defaultView : null;
-  const originX = win ? win.scrollX : 0;
-  const originY = win ? win.scrollY : 0;
-  style.left = `${coords.x + originX}px`;
-  style.top = `${coords.y + originY}px`;
-  style.setProperty("--arrow-x", `${arrowX}%`);
-  style.setProperty("--arrow-y", `${arrowY}%`);
-  style.setProperty("--available-height", availableHeight);
-  const resolved = align ? `${side}-${align}` : side;
-  floating.dataset.placement = resolved;
-  return {
-    width: floatingRect.width,
-    height: floatingRect.height,
-    roomChanged,
-    placement: resolved
-  };
-}
-function reposition(reference, floating, options = {}) {
-  const measured = positionOnce(reference, floating, options);
-  if (!measured)
-    return false;
-  if (measured.roomChanged) {
-    const settled = getFloatingSize(floating);
-    if (settled.width !== measured.width || settled.height !== measured.height) {
-      positionOnce(reference, floating, {
-        ...options,
-        placement: measured.placement,
-        flip: false
-      });
-    }
-  }
-  return true;
-}
-function repositionAt(x, y, floating, options = {}) {
-  const doc = floating.ownerDocument;
-  const win = doc.defaultView;
-  const reference = {
-    ownerDocument: doc,
-    get dir() {
-      const docEl = doc.documentElement;
-      return win && docEl ? win.getComputedStyle(docEl).direction : "";
-    },
-    getClientRects: () => win ? [new win.DOMRect(x, y, 0, 0)] : []
-  };
-  return reposition(reference, floating, options);
-}
-
 // src/utils/formatValue.js
 var formatDefaults = {
   boolean: {
@@ -1897,6 +1514,17 @@ function refreshControlClasses(grid) {
       styleControl(grid, element, state.role, state.extra);
   }
 }
+function setIconLabel(button, label, ...extra) {
+  const doc = button.ownerDocument;
+  const icon = doc.createElement("span");
+  icon.className = "dg-control-icon";
+  icon.setAttribute("aria-hidden", "true");
+  const text = doc.createElement("span");
+  text.className = "dg-visually-hidden";
+  text.textContent = label;
+  button.replaceChildren(icon, text, ...extra);
+  button.title = label;
+}
 
 // src/utils/debounce.js
 function debounce(handler, timeout = 300) {
@@ -1945,64 +1573,502 @@ function off(target, types, listener, options) {
   }
 }
 
-// src/utils/positionPopover.js
-var ACTIVE_STATE = new WeakMap;
-function attachPopoverPositioning(grid, { selector, placement, matchWidth = false }) {
-  let state = ACTIVE_STATE.get(grid);
-  if (!state) {
-    const created = { panels: new WeakMap, listeners: new Map, invokers: new Map };
-    state = created;
-    ACTIVE_STATE.set(grid, created);
-    grid.addEventListener("click", (event) => {
-      if (!(event.target instanceof Element)) {
-        return;
-      }
-      const trigger = event.target.closest("[popovertarget]");
-      const panelId = trigger?.getAttribute("popovertarget");
-      if (panelId) {
-        created.invokers.set(panelId, trigger);
+// node_modules/@lekoala/floating/src/floating.js
+function crossAxisFor(side) {
+  return side === "top" || side === "bottom" ? "x" : "y";
+}
+var OPPOSITE = { top: "bottom", bottom: "top", left: "right", right: "left" };
+var PLACEMENTS = new Set(Object.keys(OPPOSITE).flatMap((side) => [side, `${side}-start`, `${side}-end`]));
+var COORDINATE_SPACES = new Set(["viewport", "document"]);
+function parsePlacement(placement) {
+  if (!PLACEMENTS.has(placement))
+    throw new TypeError(`Unknown placement: ${placement}`);
+  const [side, align = null] = placement.split("-");
+  return { side, align, crossAxis: crossAxisFor(side) };
+}
+function computeCoords(reference, floating, side, align, rtl, distance) {
+  const crossAxis = crossAxisFor(side);
+  const commonX = reference.x + reference.width / 2 - floating.width / 2;
+  const commonY = reference.y + reference.height / 2 - floating.height / 2;
+  const commonAlign = reference[crossAxis === "x" ? "width" : "height"] / 2 - floating[crossAxis === "x" ? "width" : "height"] / 2;
+  let coords;
+  switch (side) {
+    case "top":
+      coords = { x: commonX, y: reference.y - floating.height - distance };
+      break;
+    case "bottom":
+      coords = { x: commonX, y: reference.y + reference.height + distance };
+      break;
+    case "right":
+      coords = { x: reference.x + reference.width + distance, y: commonY };
+      break;
+    case "left":
+      coords = { x: reference.x - floating.width - distance, y: commonY };
+      break;
+    default:
+      coords = { x: reference.x, y: reference.y };
+  }
+  if (align === "start" || align === "end") {
+    const direction = (rtl && crossAxis === "x" ? -1 : 1) * (align === "end" ? 1 : -1);
+    coords[crossAxis] += commonAlign * direction;
+  }
+  return coords;
+}
+function overflowOn(position, size, start, end) {
+  return Math.max(start - position, 0) + Math.max(position + size - end, 0);
+}
+function isRTL(reference) {
+  const win = reference.ownerDocument?.defaultView;
+  if (win && reference instanceof win.Element) {
+    return win.getComputedStyle(reference).direction === "rtl";
+  }
+  return "dir" in reference && reference.dir === "rtl";
+}
+var STABLE_SCROLLBAR_MAX_WIDTH = 25;
+function getViewportBoundary(doc) {
+  const win = doc.defaultView;
+  if (!win)
+    return null;
+  const docEl = doc.documentElement;
+  const visualViewport = win.visualViewport;
+  const x = visualViewport?.offsetLeft || 0;
+  const y = visualViewport?.offsetTop || 0;
+  let width = visualViewport?.width || docEl.clientWidth || win.innerWidth;
+  const height = visualViewport?.height || docEl.clientHeight || win.innerHeight;
+  const reserved = doc.compatMode === "BackCompat" ? width - docEl.clientWidth : docEl.clientWidth - docEl.getBoundingClientRect().width;
+  if (reserved > 0 && reserved <= STABLE_SCROLLBAR_MAX_WIDTH) {
+    const gutter = win.getComputedStyle?.(docEl).scrollbarGutter;
+    if (gutter && gutter !== "auto")
+      width -= reserved;
+  }
+  return { x, y, width, height, right: x + width, bottom: y + height };
+}
+function getBoundary(reference, options) {
+  return options.scope ? options.scope.getBoundingClientRect() : getViewportBoundary(reference.ownerDocument);
+}
+function clampToBoundary(position, size, start, end, padding) {
+  const paddedMin = start + padding;
+  const paddedMax = end - size - padding;
+  const fitsPadded = paddedMax >= paddedMin;
+  const min = fitsPadded ? paddedMin : start;
+  const max = fitsPadded ? paddedMax : end - size;
+  return Math.max(min, Math.min(position, max));
+}
+function arrowPercent(referenceCenter, boxStart, size) {
+  if (!size)
+    return 50;
+  const percent = (referenceCenter - boxStart) / size * 100;
+  return Math.round(Math.min(100, Math.max(0, percent)) * 1000) / 1000;
+}
+function isOutsideBoundary(rects, boundary) {
+  for (let i = 0;i < rects.length; i++) {
+    const rect = rects[i];
+    if (rect.right >= boundary.x && rect.left <= boundary.right && rect.bottom >= boundary.y && rect.top <= boundary.bottom) {
+      return false;
+    }
+  }
+  return true;
+}
+function getAvailableHeight(referenceRect, side, boundary, distance, padding) {
+  if (side === "top") {
+    return Math.max(0, referenceRect.top - boundary.y - distance - padding);
+  }
+  if (side === "bottom") {
+    return Math.max(0, boundary.bottom - referenceRect.bottom - distance - padding);
+  }
+  return Math.max(0, boundary.height - padding * 2);
+}
+function isVisible(element) {
+  if (element.hidden)
+    return false;
+  if (typeof element.checkVisibility === "function")
+    return element.checkVisibility();
+  return element.getClientRects().length > 0;
+}
+function getFloatingSize(floating) {
+  const width = floating.offsetWidth;
+  const height = floating.offsetHeight;
+  if (width && height)
+    return { width, height };
+  const rect = floating.getBoundingClientRect();
+  return { width: width || rect.width, height: height || rect.height };
+}
+var trackers = new WeakMap;
+var TYPE_PRIORITY = { scroll: 0, resize: 1, "element-resize": 2 };
+function createTracker(doc) {
+  const win = doc.defaultView;
+  if (!win)
+    throw new TypeError("floating must belong to a document with a browsing context");
+  const subscriptions = new Set;
+  const pending = new Map;
+  const ResizeObserverCtor = win.ResizeObserver;
+  let tick = false;
+  let listening = false;
+  const visualViewport = win.visualViewport;
+  function queue(subscription, type) {
+    const current = pending.get(subscription);
+    if (current === undefined || TYPE_PRIORITY[type] > TYPE_PRIORITY[current]) {
+      pending.set(subscription, type);
+    }
+  }
+  function scheduleFlush() {
+    if (tick)
+      return;
+    tick = true;
+    win.requestAnimationFrame(() => {
+      const notifications = [...pending];
+      pending.clear();
+      tick = false;
+      for (const [subscription, type] of notifications) {
+        if (!subscriptions.has(subscription) || !subscription.floating.isConnected)
+          continue;
+        try {
+          subscription.callback({ type });
+        } catch (error) {
+          reportError(error);
+        }
       }
     });
   }
-  if (state.listeners.has(selector)) {
-    return;
+  function reportError(error) {
+    if (typeof win.reportError === "function")
+      win.reportError(error);
+    else
+      win.setTimeout(() => {
+        throw error;
+      });
   }
-  const listener = (event) => {
-    const panel = event.target;
-    if (!(panel instanceof HTMLElement) || !panel.matches(selector)) {
-      return;
-    }
-    if (event.newState !== "open") {
-      const stop = state.panels.get(panel);
-      if (stop) {
-        stop();
-        state.panels.delete(panel);
+  function notifyAll(type) {
+    for (const subscription of subscriptions)
+      queue(subscription, type);
+    scheduleFlush();
+  }
+  function observeSizes(subscription) {
+    if (!ResizeObserverCtor)
+      return null;
+    const primed = new Set;
+    const observer = new ResizeObserverCtor((entries) => {
+      let changed = false;
+      for (const entry of entries) {
+        if (primed.has(entry.target))
+          changed = true;
+        else
+          primed.add(entry.target);
       }
+      if (!changed)
+        return;
+      queue(subscription, "element-resize");
+      scheduleFlush();
+    });
+    const { reference, floating } = subscription;
+    if (reference)
+      observer.observe(reference);
+    if (floating !== reference)
+      observer.observe(floating);
+    return observer;
+  }
+  const onScroll = () => notifyAll("scroll");
+  const onResize = () => notifyAll("resize");
+  function startListening() {
+    if (listening)
       return;
-    }
-    if (!panel.isConnected) {
+    doc.addEventListener("scroll", onScroll, { passive: true, capture: true });
+    win.addEventListener("resize", onResize, { passive: true });
+    visualViewport?.addEventListener("scroll", onScroll, { passive: true });
+    visualViewport?.addEventListener("resize", onResize, { passive: true });
+    listening = true;
+  }
+  function stopListening() {
+    if (!listening)
       return;
-    }
-    const trigger = state.invokers.get(panel.id) ?? grid.querySelector(`[popovertarget="${panel.id}"]`);
-    if (!trigger?.isConnected) {
-      return;
-    }
-    const update = () => {
-      if (!panel.isConnected || !trigger.isConnected) {
-        state.panels.get(panel)?.();
-        return true;
-      }
-      if (matchWidth) {
-        panel.style.inlineSize = `${trigger.getBoundingClientRect().width}px`;
-      }
-      return reposition(trigger, panel, { placement, distance: 0, flip: true, shift: true });
-    };
-    if (update()) {
-      state.panels.set(panel, autoUpdate(trigger, panel, update));
+    doc.removeEventListener("scroll", onScroll, { capture: true });
+    win.removeEventListener("resize", onResize);
+    visualViewport?.removeEventListener("scroll", onScroll);
+    visualViewport?.removeEventListener("resize", onResize);
+    listening = false;
+  }
+  return {
+    add(reference, floating, callback) {
+      const subscription = { reference, floating, callback };
+      subscriptions.add(subscription);
+      startListening();
+      const observer = observeSizes(subscription);
+      let stopped = false;
+      return () => {
+        if (stopped)
+          return;
+        stopped = true;
+        subscriptions.delete(subscription);
+        pending.delete(subscription);
+        observer?.disconnect();
+        if (subscriptions.size === 0)
+          stopListening();
+      };
     }
   };
-  grid.addEventListener("toggle", listener, true);
-  state.listeners.set(selector, listener);
+}
+function trackerFor(element) {
+  const doc = element.ownerDocument;
+  let tracker = trackers.get(doc);
+  if (!tracker) {
+    tracker = createTracker(doc);
+    trackers.set(doc, tracker);
+  }
+  return tracker;
+}
+function autoUpdate(reference, floating, callback) {
+  if (!floating?.ownerDocument) {
+    throw new TypeError("autoUpdate() expects a floating HTMLElement");
+  }
+  if (reference && reference.ownerDocument !== floating.ownerDocument) {
+    throw new TypeError("reference and floating must belong to the same document");
+  }
+  if (typeof callback !== "function")
+    throw new TypeError("callback must be a function");
+  return trackerFor(floating).add(reference, floating, callback);
+}
+function positionOnce(reference, floating, options) {
+  const placement = options.placement === undefined ? "bottom-start" : options.placement;
+  let { side, align, crossAxis } = parsePlacement(placement);
+  const coordinateSpace = options.coordinateSpace === undefined ? "viewport" : options.coordinateSpace;
+  if (!COORDINATE_SPACES.has(coordinateSpace)) {
+    throw new TypeError(`Unknown coordinateSpace: ${coordinateSpace}`);
+  }
+  if (!isVisible(floating))
+    return null;
+  const distance = options.distance || 0;
+  const flip = options.flip !== false;
+  const shift = options.shift !== false;
+  const shiftPadding = options.shiftPadding ?? 4;
+  const rtl = align ? isRTL(reference) : false;
+  const rects = reference.getClientRects();
+  if (!rects.length)
+    return null;
+  const rectFor = (s) => s === "bottom" ? rects[rects.length - 1] : rects[0];
+  const boundary = getBoundary(reference, options);
+  if (!boundary || isOutsideBoundary(rects, boundary))
+    return null;
+  const floatingRect = getFloatingSize(floating);
+  const limits = {
+    x: { size: floatingRect.width, start: boundary.x, end: boundary.right },
+    y: { size: floatingRect.height, start: boundary.y, end: boundary.bottom }
+  };
+  const place = (nextSide, nextAlign) => computeCoords(rectFor(nextSide), floatingRect, nextSide, nextAlign, rtl, distance);
+  const overflowAt = (position, axis) => {
+    const { size, start, end } = limits[axis];
+    return overflowOn(position, size, start + shiftPadding, end - shiftPadding);
+  };
+  const shiftedOverflowAt = (position, axis) => {
+    const { size, start, end } = limits[axis];
+    return overflowAt(shift ? clampToBoundary(position, size, start, end, shiftPadding) : position, axis);
+  };
+  let coords = place(side, align);
+  const overflowFor = (nextSide, at) => {
+    const cross = crossAxisFor(nextSide);
+    const main = cross === "x" ? "y" : "x";
+    const mainOverflow = overflowAt(at[main], main);
+    return { main: mainOverflow, total: mainOverflow + shiftedOverflowAt(at[cross], cross) };
+  };
+  if (flip) {
+    let best = overflowFor(side, coords);
+    const consider = (nextSide) => {
+      const next = place(nextSide, align);
+      const overflow = overflowFor(nextSide, next);
+      if (overflow.total < best.total) {
+        side = nextSide;
+        coords = next;
+        best = overflow;
+      }
+    };
+    if (best.main > 0)
+      consider(OPPOSITE[side]);
+    if (crossAxis === "y" && best.main > 0) {
+      consider("top");
+      consider("bottom");
+    }
+    crossAxis = crossAxisFor(side);
+  }
+  if (crossAxis === "x" && shift && align) {
+    const overflow = overflowAt(coords.x, "x");
+    if (overflow > 0) {
+      const nextAlign = align === "end" ? "start" : "end";
+      const candidate = place(side, nextAlign);
+      if (overflowAt(candidate.x, "x") < overflow) {
+        align = nextAlign;
+        coords = candidate;
+      }
+    }
+  }
+  if (shift) {
+    const { size, start, end } = limits[crossAxis];
+    coords[crossAxis] = clampToBoundary(coords[crossAxis], size, start, end, shiftPadding);
+  }
+  const resolvedRect = rectFor(side);
+  const arrowX = arrowPercent(resolvedRect.x + resolvedRect.width / 2, coords.x, floatingRect.width);
+  const arrowY = arrowPercent(resolvedRect.y + resolvedRect.height / 2, coords.y, floatingRect.height);
+  const availableHeight = `${getAvailableHeight(resolvedRect, side, boundary, distance, shiftPadding)}px`;
+  const { style } = floating;
+  const roomChanged = style.getPropertyValue("--available-height") !== availableHeight;
+  const win = coordinateSpace === "document" ? reference.ownerDocument.defaultView : null;
+  const originX = win ? win.scrollX : 0;
+  const originY = win ? win.scrollY : 0;
+  style.left = `${coords.x + originX}px`;
+  style.top = `${coords.y + originY}px`;
+  style.setProperty("--arrow-x", `${arrowX}%`);
+  style.setProperty("--arrow-y", `${arrowY}%`);
+  style.setProperty("--available-height", availableHeight);
+  const resolved = align ? `${side}-${align}` : side;
+  floating.dataset.placement = resolved;
+  return {
+    width: floatingRect.width,
+    height: floatingRect.height,
+    roomChanged,
+    placement: resolved
+  };
+}
+function reposition(reference, floating, options = {}) {
+  const measured = positionOnce(reference, floating, options);
+  if (!measured)
+    return false;
+  if (measured.roomChanged) {
+    const settled = getFloatingSize(floating);
+    if (settled.width !== measured.width || settled.height !== measured.height) {
+      positionOnce(reference, floating, {
+        ...options,
+        placement: measured.placement,
+        flip: false
+      });
+    }
+  }
+  return true;
+}
+function repositionAt(x, y, floating, options = {}) {
+  const doc = floating.ownerDocument;
+  const win = doc.defaultView;
+  const reference = {
+    ownerDocument: doc,
+    get dir() {
+      const docEl = doc.documentElement;
+      return win && docEl ? win.getComputedStyle(docEl).direction : "";
+    },
+    getClientRects: () => win ? [new win.DOMRect(x, y, 0, 0)] : []
+  };
+  return reposition(reference, floating, options);
+}
+
+// src/utils/popover.js
+function supportsPopover() {
+  return "popover" in HTMLElement.prototype;
+}
+function closePopover(surface) {
+  try {
+    surface?.hidePopover();
+  } catch {}
+}
+
+// src/utils/positionPopover.js
+var CONFIGS = new WeakMap;
+var PENDING = new WeakMap;
+var OPEN = new WeakMap;
+var FOCUSABLE = 'button:not(:disabled), input:not(:disabled), select:not(:disabled), a[href]:not([aria-disabled="true"])';
+function anchorPopover(panel, anchor, { focus = false, placement } = {}) {
+  PENDING.set(panel, { anchor, focus, placement });
+}
+function attachPopoverPositioning(grid, options) {
+  let configs = CONFIGS.get(grid);
+  if (!configs) {
+    const created = new Map;
+    configs = created;
+    CONFIGS.set(grid, created);
+    grid.addEventListener("click", (event) => {
+      const trigger = event.target instanceof Element ? event.target.closest("[popovertarget]") : null;
+      const panel = trigger && grid.ownerDocument.getElementById(trigger.getAttribute("popovertarget") ?? "");
+      if (panel) {
+        PENDING.set(panel, {
+          anchor: trigger,
+          focus: event.detail === 0
+        });
+      }
+    });
+    grid.addEventListener("toggle", (event) => {
+      const panel = event.target;
+      if (!(panel instanceof HTMLElement)) {
+        return;
+      }
+      for (const [selector, config] of created) {
+        if (panel.matches(selector)) {
+          onToggle(grid, panel, event, config);
+          return;
+        }
+      }
+    }, true);
+  }
+  configs.set(options.selector, options);
+}
+function onToggle(grid, panel, event, config) {
+  const pending = PENDING.get(panel);
+  PENDING.delete(panel);
+  const previous = OPEN.get(panel);
+  OPEN.delete(panel);
+  previous?.stop?.();
+  if (event.newState !== "open") {
+    if (previous?.anchor instanceof HTMLElement) {
+      release(panel, previous.anchor);
+    }
+    return;
+  }
+  if (!panel.isConnected) {
+    return;
+  }
+  const opening = pending ?? { anchor: null, focus: false };
+  const anchor = opening.anchor ?? grid.querySelector(`[popovertarget="${panel.id}"]`);
+  if (previous?.anchor instanceof HTMLElement && previous.anchor !== anchor) {
+    expand(panel, previous.anchor, false);
+  }
+  let stop = null;
+  if (anchor instanceof HTMLElement) {
+    expand(panel, anchor, true);
+    const placement = opening.placement ?? config.placement;
+    const update = () => {
+      if (!panel.isConnected) {
+        OPEN.get(panel)?.stop?.();
+        return false;
+      }
+      if (!anchor.isConnected) {
+        closePopover(panel);
+        return false;
+      }
+      if (config.matchWidth) {
+        panel.style.inlineSize = `${anchor.getBoundingClientRect().width}px`;
+      }
+      return reposition(anchor, panel, { placement, distance: config.distance ?? 0 });
+    };
+    if (update()) {
+      stop = autoUpdate(anchor, panel, update);
+    }
+  } else if (anchor) {
+    repositionAt(anchor.x, anchor.y, panel, {
+      placement: opening.placement ?? "bottom-start",
+      shiftPadding: 0
+    });
+  }
+  OPEN.set(panel, { anchor, stop });
+  if (opening.focus) {
+    panel.querySelector(FOCUSABLE)?.focus();
+  }
+}
+function release(panel, anchor) {
+  expand(panel, anchor, false);
+  const doc = panel.ownerDocument;
+  const active = doc.activeElement;
+  if (anchor.isConnected && (!active || active === doc.body || panel.contains(active))) {
+    anchor.focus();
+  }
+}
+function expand(panel, anchor, expanded) {
+  if (anchor.hasAttribute("aria-expanded") && anchor.getAttribute("popovertarget") === panel.id) {
+    anchor.setAttribute("aria-expanded", String(expanded));
+  }
 }
 
 // src/utils/randstr.js
@@ -2106,16 +2172,6 @@ function clearMultiSelect(root) {
     box.checked = false;
   }
   updateMultiSelectSummary(root);
-}
-
-// src/utils/popover.js
-function supportsPopover() {
-  return "popover" in HTMLElement.prototype;
-}
-function closePopover(surface) {
-  try {
-    surface?.hidePopover();
-  } catch {}
 }
 
 // src/utils/spanningRow.js
@@ -2401,9 +2457,6 @@ class DataGrid extends base_element_default {
   #optionDefaults;
   #filterSelector;
   #filterPanel;
-  #filterAnchor;
-  #stopFilterPanel;
-  #focusFilterPanel;
   #chipsSignature;
   #excludedRowElementSelector;
   #plugins;
@@ -2435,9 +2488,6 @@ class DataGrid extends base_element_default {
     this.#optionDefaults = createDefaultOptions();
     this.#filterSelector = "[id^=dg-filter]";
     this.#filterPanel = null;
-    this.#filterAnchor = null;
-    this.#stopFilterPanel = null;
-    this.#focusFilterPanel = false;
     this.#chipsSignature = "";
     this.#excludedRowElementSelector = "a,button,input,select,textarea,[contenteditable]:not([contenteditable='false']),[data-row-click-ignore]";
     this.#plugins = this.#initPlugins();
@@ -3451,9 +3501,11 @@ class DataGrid extends base_element_default {
     }
     const panel = this.#ensureFilterPanel();
     closePopover(panel);
-    this.#filterAnchor = anchor;
-    this.#focusFilterPanel = true;
     this.#fillFilterPanel(field);
+    anchorPopover(panel, anchor, {
+      focus: true,
+      placement: anchor?.closest(".dg-filter-chips") ? "bottom-start" : undefined
+    });
     panel.showPopover();
     return true;
   }
@@ -3488,21 +3540,14 @@ class DataGrid extends base_element_default {
     }
     button.setAttribute("popovertarget", this.#ensureFilterPanel().id);
     const count = Object.keys(this.#query.filters ?? {}).length;
-    button.title = this.labels.filters;
-    const icon = document.createElement("span");
-    icon.className = "dg-control-icon";
-    icon.setAttribute("aria-hidden", "true");
-    const label = document.createElement("span");
-    label.className = "dg-visually-hidden";
-    label.textContent = this.labels.filters;
-    const content = [icon, label];
     if (count) {
       const badge = document.createElement("span");
       badge.className = "dg-filters-count";
       badge.textContent = String(count);
-      content.push(" ", badge);
+      setIconLabel(button, this.labels.filters, " ", badge);
+    } else {
+      setIconLabel(button, this.labels.filters);
     }
-    button.replaceChildren(...content);
   }
   #renderFilterChips() {
     const existing = this.querySelector(":scope > .dg-topbar .dg-filter-chips");
@@ -3662,7 +3707,7 @@ class DataGrid extends base_element_default {
     panel.popover = "auto";
     panel.setAttribute("role", "dialog");
     panel.addEventListener("beforetoggle", (event) => this.#filterPanelToggling(event));
-    panel.addEventListener("toggle", (event) => this.#filterPanelToggled(event));
+    attachPopoverPositioning(this, { selector: ".dg-filter-panel", placement: "bottom-end", distance: 2 });
     this.appendChild(panel);
     this.#filterPanel = panel;
     return panel;
@@ -3705,53 +3750,13 @@ class DataGrid extends base_element_default {
       this.#releaseFilterPanel();
     }
   }
-  #filterPanelToggled(event) {
-    const panel = this.#filterPanel;
-    if (!panel) {
-      return;
-    }
-    const button = this.querySelector(":scope > .dg-topbar .dg-filters-toggle");
-    const anchor = this.#filterAnchor?.isConnected ? this.#filterAnchor : button;
-    if (event.newState !== "open") {
-      this.#stopFilterPanel?.();
-      this.#stopFilterPanel = null;
-      button?.setAttribute("aria-expanded", "false");
-      const active = document.activeElement;
-      if (anchor?.isConnected && (!active || active === document.body || panel.contains(active))) {
-        anchor.focus();
-      }
-      return;
-    }
-    if (anchor === button) {
-      button?.setAttribute("aria-expanded", "true");
-    }
-    if (anchor) {
-      const placement = anchor.closest(".dg-filter-chips") ? "bottom-start" : "bottom-end";
-      const update = () => {
-        if (!anchor.isConnected) {
-          closePopover(panel);
-          return false;
-        }
-        return reposition(anchor, panel, { placement, distance: 2 });
-      };
-      if (update()) {
-        this.#stopFilterPanel = autoUpdate(anchor, panel, update);
-      }
-    }
-    if (this.#focusFilterPanel) {
-      this.#focusFilterPanel = false;
-      panel.querySelector("input, select, button")?.focus();
-    }
-  }
-  #handleFilterChromeClick(event, target) {
+  #handleFilterChromeClick(target) {
     const button = target.closest(".dg-filters-toggle, .dg-filter-chip-label, .dg-filter-chip-remove, .dg-filters-clear");
     if (!(button instanceof HTMLButtonElement) || !this.ownsControl(button)) {
       return false;
     }
     const field = button.dataset.name ?? "";
     if (button.classList.contains("dg-filters-toggle")) {
-      this.#filterAnchor = null;
-      this.#focusFilterPanel = event.detail === 0;
       this.#fillFilterPanel(null);
     } else if (button.classList.contains("dg-filter-chip-label")) {
       this.showFilters(field, button);
@@ -3950,15 +3955,11 @@ class DataGrid extends base_element_default {
         state.composing = false;
       }
     }
-    this.#stopFilterPanel?.();
-    this.#stopFilterPanel = null;
     if (this.#filterPanel) {
       this.#cancelTextInputs(this.#filterPanel);
       closePopover(this.#filterPanel);
       this.#filterPanel.replaceChildren();
     }
-    this.#filterAnchor = null;
-    this.#focusFilterPanel = false;
     this.querySelector(":scope > .dg-topbar .dg-filters-toggle")?.setAttribute("aria-expanded", "false");
     off(this, CORE_EVENTS, this);
     if (this.#frozenFrame !== null) {
@@ -4045,7 +4046,7 @@ class DataGrid extends base_element_default {
     if (more && this.ownsControl(more)) {
       return this.loadMore();
     }
-    if (this.#handleFilterChromeClick(event, target)) {
+    if (this.#handleFilterChromeClick(target)) {
       return;
     }
     const sortButton = target.closest(".dg-sort");
@@ -5614,9 +5615,6 @@ class ContextMenu extends base_plugin_default {
     this.control = null;
     this.field = null;
     this.anchor = null;
-    this.keyboardOpen = false;
-    this.positioning = new Map;
-    this.menuFocusInside = false;
   }
   connected() {
     if (supportsPopover()) {
@@ -5631,10 +5629,6 @@ class ContextMenu extends base_plugin_default {
     this.grid.removeEventListener("columnVisibility", this);
     this.control?.remove();
     this.control = null;
-    for (const stop of this.positioning.values()) {
-      stop();
-    }
-    this.positioning.clear();
     this.menu?.remove();
     this.columnsMenu?.remove();
     this.menu = null;
@@ -5659,11 +5653,14 @@ class ContextMenu extends base_plugin_default {
     columnsMenu.className = "dg-menu dg-columns-menu";
     columnsMenu.popover = "auto";
     for (const surface of [menu, columnsMenu]) {
-      surface.addEventListener("beforetoggle", this);
-      surface.addEventListener("toggle", this);
       surface.addEventListener("change", this);
       this.grid.appendChild(surface);
     }
+    attachPopoverPositioning(this.grid, {
+      selector: ".dg-column-menu, .dg-columns-menu",
+      placement: "bottom-end",
+      distance: 2
+    });
     this.menu = menu;
     this.columnsMenu = columnsMenu;
     return menu;
@@ -5672,7 +5669,7 @@ class ContextMenu extends base_plugin_default {
     if (context !== "table") {
       return;
     }
-    if (this.anchor instanceof HTMLElement && !this.anchor.isConnected) {
+    if (this.anchor && !this.anchor.isConnected) {
       closePopover(this.menu);
     }
     this.#renderControl();
@@ -5695,7 +5692,6 @@ class ContextMenu extends base_plugin_default {
       toggle.type = "button";
       toggle.className = "dg-column-menu-toggle";
       toggle.setAttribute("popovertarget", menu.id);
-      toggle.setAttribute("popovertargetaction", "show");
       toggle.setAttribute("aria-expanded", "false");
       this.#labelToggle(toggle, column);
       th.classList.add("dg-has-menu");
@@ -5704,59 +5700,29 @@ class ContextMenu extends base_plugin_default {
   }
   #renderControl() {
     const grid = this.grid;
-    if (!grid.options.menu || !grid.isConnected) {
+    const columnsMenu = this.enabled && grid.isConnected ? this.#ensureMenus() && this.columnsMenu : null;
+    if (!columnsMenu) {
       this.control?.remove();
       this.control = null;
       return;
     }
     if (!this.control?.isConnected) {
-      const doc = grid.ownerDocument;
-      const control = doc.createElement("span");
-      control.className = "dg-columns-control";
-      const columnsMenu = this.#ensureMenus() && this.columnsMenu;
-      control.classList.toggle("dg-no-popover", !columnsMenu);
-      const button = doc.createElement("button");
+      const button = grid.ownerDocument.createElement("button");
       button.type = "button";
       button.className = "dg-columns-toggle";
-      if (columnsMenu) {
-        button.setAttribute("popovertarget", columnsMenu.id);
-        button.setAttribute("aria-expanded", "false");
-      } else {
-        button.setAttribute("aria-hidden", "true");
-        button.tabIndex = -1;
-      }
+      button.setAttribute("popovertarget", columnsMenu.id);
+      button.setAttribute("aria-expanded", "false");
       styleControl(grid, button, "action");
-      control.appendChild(button);
-      const select = doc.createElement("select");
-      select.multiple = true;
-      select.className = "dg-columns-select";
-      select.addEventListener("change", this);
-      select.addEventListener("focus", this);
-      select.addEventListener("pointerdown", this);
-      styleControl(grid, select, "select");
-      control.appendChild(select);
-      const end = grid.ensureTopbar().querySelector(":scope > .dg-topbar-end");
-      end?.appendChild(control);
-      this.control = control;
+      grid.ensureTopbar().querySelector(":scope > .dg-topbar-end")?.appendChild(button);
+      this.control = button;
     }
     this.#labelControl();
-    this.#renderSelect();
   }
   #labelControl() {
     const label = this.grid.labels.columns;
-    const button = this.control?.querySelector(".dg-columns-toggle");
-    if (button) {
-      const doc = this.grid.ownerDocument;
-      const icon = doc.createElement("span");
-      icon.className = "dg-control-icon";
-      icon.setAttribute("aria-hidden", "true");
-      const text = doc.createElement("span");
-      text.className = "dg-visually-hidden";
-      text.textContent = label;
-      button.replaceChildren(icon, text);
-      button.title = label;
+    if (this.control) {
+      setIconLabel(this.control, label);
     }
-    this.control?.querySelector("select")?.setAttribute("aria-label", label);
     this.columnsMenu?.setAttribute("aria-label", label);
   }
   #choices() {
@@ -5770,37 +5736,7 @@ class ContextMenu extends base_plugin_default {
       };
     });
   }
-  #renderSelect() {
-    const select = this.control?.querySelector("select");
-    if (!select) {
-      return;
-    }
-    const options = this.#choices().map(({ field, label, visible }) => {
-      const option = this.grid.ownerDocument.createElement("option");
-      option.value = field;
-      option.textContent = label;
-      option.selected = visible;
-      return option;
-    });
-    select.replaceChildren(...options);
-  }
-  #applySelect(select) {
-    const grid = this.grid;
-    const wanted = new Set([...select.selectedOptions].map((option) => option.value));
-    if (!wanted.size && select.options[0]) {
-      wanted.add(select.options[0].value);
-    }
-    for (const { field, visible } of this.#choices()) {
-      if (wanted.has(field) && !visible) {
-        grid.showColumn(field);
-      } else if (!wanted.has(field) && visible) {
-        grid.hideColumn(field);
-      }
-    }
-    this.#renderSelect();
-  }
   oncolumnVisibility() {
-    this.#renderSelect();
     for (const { field, visible } of this.#choices()) {
       for (const input of this.columnsMenu?.querySelectorAll("input[data-name]") ?? []) {
         if (input.dataset.name === field) {
@@ -5808,14 +5744,6 @@ class ContextMenu extends base_plugin_default {
         }
       }
     }
-  }
-  onfocus(event) {
-    if (event.target instanceof HTMLSelectElement) {
-      this.#renderSelect();
-    }
-  }
-  onpointerdown(event) {
-    this.onfocus(event);
   }
   updateLabels() {
     this.#labelControl();
@@ -5847,18 +5775,12 @@ class ContextMenu extends base_plugin_default {
     if (toggle) {
       const column = this.#columnOf(toggle.closest("th"));
       if (column) {
-        const button = toggle;
-        if (this.anchor === button && this.#isOpen(this.menu)) {
-          event.preventDefault();
-          closePopover(this.menu);
-          return;
-        }
-        this.#openColumnMenu(button, column.field ?? "", event.detail === 0, true);
+        this.anchor = toggle;
+        this.#renderMenu(column.field ?? "");
       }
       return;
     }
     if (target.closest(".dg-columns-toggle")) {
-      this.keyboardOpen = event.detail === 0;
       this.renderColumnsMenu();
       return;
     }
@@ -5878,34 +5800,11 @@ class ContextMenu extends base_plugin_default {
       return;
     }
     event.preventDefault();
-    this.#openColumnMenu({ x: event.clientX, y: event.clientY }, column.field ?? "", false);
-  }
-  #isOpen(surface) {
-    try {
-      return Boolean(surface?.matches(":popover-open"));
-    } catch {
-      return false;
-    }
-  }
-  #openColumnMenu(anchor, field, keyboardOpen, nativeOpen = false) {
-    const menu = this.#ensureMenus();
-    if (!menu) {
-      return;
-    }
-    const previous = this.anchor instanceof HTMLElement && this.anchor !== anchor ? this.anchor : null;
-    previous?.setAttribute("aria-expanded", "false");
-    this.anchor = anchor;
-    this.keyboardOpen = keyboardOpen;
-    this.#renderMenu(field);
-    if (this.#isOpen(menu)) {
-      this.#positionSurface(menu);
-      if (keyboardOpen) {
-        this.keyboardOpen = false;
-        menu.querySelector("button:not(:disabled)")?.focus();
-      }
-    } else if (!nativeOpen) {
-      menu.showPopover();
-    }
+    this.anchor = null;
+    this.#renderMenu(column.field ?? "");
+    closePopover(menu);
+    anchorPopover(menu, { x: event.clientX, y: event.clientY });
+    menu.showPopover();
   }
   #renderMenu(field) {
     const grid = this.grid;
@@ -5963,7 +5862,7 @@ class ContextMenu extends base_plugin_default {
     if (!field) {
       return;
     }
-    const anchor = this.anchor instanceof HTMLElement ? this.anchor : null;
+    const anchor = this.anchor;
     closePopover(this.menu);
     if (action === "sortAscending") {
       grid.sortAsc(field);
@@ -6058,72 +5957,8 @@ class ContextMenu extends base_plugin_default {
     }
     return null;
   }
-  #positionSurface(surface) {
-    this.positioning.get(surface)?.();
-    this.positioning.delete(surface);
-    const columns = surface === this.columnsMenu;
-    const invoker = columns ? this.control?.querySelector(".dg-columns-toggle") : this.anchor;
-    if (invoker instanceof HTMLElement) {
-      invoker.setAttribute("aria-expanded", "true");
-      const update = () => {
-        if (!invoker.isConnected) {
-          closePopover(surface);
-          return false;
-        }
-        return reposition(invoker, surface, { placement: "bottom-end", distance: 2 });
-      };
-      if (update()) {
-        this.positioning.set(surface, autoUpdate(invoker, surface, update));
-      }
-    } else if (invoker && !(invoker instanceof Element)) {
-      repositionAt(invoker.x, invoker.y, surface, {
-        placement: "bottom-start",
-        distance: 0,
-        shift: true,
-        shiftPadding: 0
-      });
-    }
-  }
-  onbeforetoggle(event) {
-    const menu = this.menu;
-    if (menu && event.target === menu) {
-      this.menuFocusInside = event.newState === "closed" && menu.contains(this.grid.ownerDocument.activeElement);
-    }
-  }
-  ontoggle(event) {
-    const surface = event.target;
-    const columns = surface === this.columnsMenu;
-    const invoker = columns ? this.control?.querySelector(".dg-columns-toggle") : this.anchor;
-    if (event.newState !== "open") {
-      this.positioning.get(surface)?.();
-      this.positioning.delete(surface);
-      if (invoker instanceof HTMLElement) {
-        const toggle = invoker;
-        toggle.setAttribute("aria-expanded", "false");
-        const active = this.grid.ownerDocument.activeElement;
-        const restoredInvoker = active instanceof HTMLElement && active.classList.contains("dg-column-menu-toggle") && active.getAttribute("popovertarget") === surface.id;
-        const lost = active === null || active === this.grid.ownerDocument.body || surface.contains(active) || surface === this.menu && this.menuFocusInside && restoredInvoker;
-        if (toggle.isConnected && lost) {
-          toggle.focus();
-        }
-      }
-      if (surface === this.menu) {
-        this.menuFocusInside = false;
-      }
-      return;
-    }
-    this.#positionSurface(surface);
-    if (this.keyboardOpen) {
-      this.keyboardOpen = false;
-      surface.querySelector("button:not(:disabled), input")?.focus();
-    }
-  }
   onchange(event) {
     const target = event.target;
-    if (target instanceof HTMLSelectElement && target === this.control?.querySelector("select")) {
-      this.#applySelect(target);
-      return;
-    }
     if (!(target instanceof HTMLInputElement) || !this.grid.ownsControl(target)) {
       return;
     }
@@ -7337,7 +7172,6 @@ class RowActions extends base_plugin_default {
     this.#widthObserver = null;
     this.menu = null;
     this.activeInvoker = null;
-    this._keyboardOpen = false;
   }
   #ensureMenu() {
     if (this.menu || !this.grid.isConnected || !supportsPopover()) {
@@ -7347,7 +7181,6 @@ class RowActions extends base_plugin_default {
     menu.id = randstr("dg-actions-menu-");
     menu.className = "dg-menu dg-actions-menu";
     menu.popover = "auto";
-    menu.addEventListener("toggle", this);
     this.grid.appendChild(menu);
     this.menu = menu;
     this.grid.addEventListener("click", this);
@@ -7362,11 +7195,9 @@ class RowActions extends base_plugin_default {
       this.#widthFrame = null;
     }
     this.grid.removeEventListener("click", this);
-    this.menu?.removeEventListener("toggle", this);
     this.menu?.remove();
     this.menu = null;
     this.activeInvoker = null;
-    this._keyboardOpen = false;
   }
   onclick(event) {
     const target = event.target;
@@ -7387,49 +7218,7 @@ class RowActions extends base_plugin_default {
       return;
     }
     this.activeInvoker = toggle;
-    this._keyboardOpen = event.detail === 0;
     this.renderActionMenu(row, rowIndex);
-  }
-  ontoggle(event) {
-    const menu = this.menu;
-    if (!menu || event.target !== menu) {
-      return;
-    }
-    if (event.newState === "open") {
-      if (this._keyboardOpen) {
-        this._keyboardOpen = false;
-        this.#focusFirstAction();
-      }
-      return;
-    }
-    if (event.newState === "closed") {
-      this._keyboardOpen = false;
-      const invoker = this.activeInvoker;
-      this.activeInvoker = null;
-      const active = this.grid.ownerDocument.activeElement;
-      if (invoker?.isConnected && (active === null || active === this.grid.ownerDocument.body)) {
-        invoker.focus();
-      }
-    }
-  }
-  #focusFirstAction() {
-    const menu = this.menu;
-    if (!menu) {
-      return;
-    }
-    const candidates = menu.querySelectorAll("button, a[href]");
-    for (const candidate of candidates) {
-      if (candidate instanceof HTMLButtonElement && candidate.disabled) {
-        continue;
-      }
-      if (candidate.getAttribute("aria-disabled") === "true") {
-        continue;
-      }
-      if (candidate instanceof HTMLElement) {
-        candidate.focus();
-        return;
-      }
-    }
   }
   hasActions() {
     const grid = this.grid;

@@ -1,10 +1,10 @@
-import { autoUpdate, reposition, repositionAt } from "@lekoala/floating";
 import { isColumnFolded } from "../columns.js";
 import BasePlugin from "../core/base-plugin.js";
 import { commitColumnWidth, getColumnMinWidth, measureColumnContent } from "../utils/columnWidth.js";
-import { styleControl } from "../utils/controlClasses.js";
+import { setIconLabel, styleControl } from "../utils/controlClasses.js";
 import { moveColumn } from "../utils/moveColumn.js";
 import { closePopover, supportsPopover } from "../utils/popover.js";
+import { anchorPopover, attachPopoverPositioning } from "../utils/positionPopover.js";
 import randstr from "../utils/randstr.js";
 
 /** @typedef {import("../data-grid.js").Labels} Labels */
@@ -17,18 +17,16 @@ import randstr from "../utils/randstr.js";
  *   lists what that column can do now: sort (direct header sorting stays the
  *   primary interaction), filter it through the grid's Filters panel when
  *   there is no filter row, clear its active filter, move or fit it, hide it;
- * - column visibility: a Columns control in the topbar. A fine pointer gets a
- *   button opening a checkbox list; a coarse pointer gets a native
- *   `<select multiple>`, which phones present as their own full-screen picker.
- *   CSS picks one by pointer type, so both stay in the DOM and in sync.
+ * - column visibility: a Columns button in the topbar opening a checkbox
+ *   list, on every pointer type.
  *
  * Every change goes through the public grid API, so the headers, the filter
  * row and `grid.query` stay the single source of truth. The popovers are
  * native `popover="auto"` lists: the browser owns the top layer, light
  * dismissal and Escape; this plugin fills and positions them. They are action
  * lists, not ARIA menus (Tab / Enter / Space / Escape), like the collapsed row
- * actions. Without Popover there is no header button and the right click
- * keeps the browser's own context menu.
+ * actions. Without Popover there is no header button, no Columns button, and
+ * the right click keeps the browser's own context menu.
  */
 class ContextMenu extends BasePlugin {
     /**
@@ -40,18 +38,12 @@ class ContextMenu extends BasePlugin {
         this.menu = null;
         /** @type {HTMLUListElement|null} Column visibility list */
         this.columnsMenu = null;
-        /** @type {HTMLSpanElement|null} Topbar Columns control: button + native select */
+        /** @type {HTMLButtonElement|null} Topbar Columns button */
         this.control = null;
         /** @type {String|null} Field of the column the actions menu was opened for */
         this.field = null;
-        /** @type {HTMLElement|{x: Number, y: Number}|null} Header button or pointer position */
+        /** @type {HTMLElement|null} Header button the actions menu was opened from, null after a right click */
         this.anchor = null;
-        /** @type {Boolean} */
-        this.keyboardOpen = false;
-        /** @type {Map<HTMLElement, () => void>} */
-        this.positioning = new Map();
-        /** @type {Boolean} */
-        this.menuFocusInside = false;
     }
 
     connected() {
@@ -68,10 +60,6 @@ class ContextMenu extends BasePlugin {
         this.grid.removeEventListener("columnVisibility", this);
         this.control?.remove();
         this.control = null;
-        for (const stop of this.positioning.values()) {
-            stop();
-        }
-        this.positioning.clear();
         this.menu?.remove();
         this.columnsMenu?.remove();
         this.menu = null;
@@ -89,7 +77,8 @@ class ContextMenu extends BasePlugin {
 
     /**
      * Create both popover lists once, inside the grid so they inherit its
-     * theme scope, and listen to their own events.
+     * theme scope. The shared popover wiring positions them and handles the
+     * focus; the plugin fills them and runs their actions.
      * @returns {HTMLUListElement|null}
      */
     #ensureMenus() {
@@ -106,11 +95,14 @@ class ContextMenu extends BasePlugin {
         columnsMenu.className = "dg-menu dg-columns-menu";
         columnsMenu.popover = "auto";
         for (const surface of [menu, columnsMenu]) {
-            surface.addEventListener("beforetoggle", this);
-            surface.addEventListener("toggle", this);
             surface.addEventListener("change", this);
             this.grid.appendChild(surface);
         }
+        attachPopoverPositioning(this.grid, {
+            selector: ".dg-column-menu, .dg-columns-menu",
+            placement: "bottom-end",
+            distance: 2,
+        });
         this.menu = menu;
         this.columnsMenu = columnsMenu;
         return menu;
@@ -125,7 +117,7 @@ class ContextMenu extends BasePlugin {
         if (context !== "table") {
             return;
         }
-        if (this.anchor instanceof HTMLElement && !this.anchor.isConnected) {
+        if (this.anchor && !this.anchor.isConnected) {
             closePopover(this.menu);
         }
         this.#renderControl();
@@ -155,10 +147,6 @@ class ContextMenu extends BasePlugin {
             toggle.type = "button";
             toggle.className = "dg-column-menu-toggle";
             toggle.setAttribute("popovertarget", menu.id);
-            // "show" rather than the toggle default: activating another
-            // column's button must not close the shared menu. The click
-            // handler supplies toggle-to-close for the same button.
-            toggle.setAttribute("popovertargetaction", "show");
             toggle.setAttribute("aria-expanded", "false");
             this.#labelToggle(toggle, column);
             th.classList.add("dg-has-menu");
@@ -166,71 +154,33 @@ class ContextMenu extends BasePlugin {
         }
     }
 
-    /**
-     * Add, refresh or remove the topbar Columns control. The native select
-     * needs no Popover; the button does.
-     */
+    /** Add, refresh or remove the topbar Columns button. */
     #renderControl() {
         const grid = this.grid;
-        if (!grid.options.menu || !grid.isConnected) {
+        const columnsMenu = this.enabled && grid.isConnected ? this.#ensureMenus() && this.columnsMenu : null;
+        if (!columnsMenu) {
             this.control?.remove();
             this.control = null;
             return;
         }
         if (!this.control?.isConnected) {
-            const doc = grid.ownerDocument;
-            const control = doc.createElement("span");
-            control.className = "dg-columns-control";
-            const columnsMenu = this.#ensureMenus() && this.columnsMenu;
-            control.classList.toggle("dg-no-popover", !columnsMenu);
-            const button = doc.createElement("button");
+            const button = grid.ownerDocument.createElement("button");
             button.type = "button";
             button.className = "dg-columns-toggle";
-            if (columnsMenu) {
-                button.setAttribute("popovertarget", columnsMenu.id);
-                button.setAttribute("aria-expanded", "false");
-            } else {
-                // Presentation only: without Popover it sizes the native
-                // fallback on coarse pointers, but is not a control itself.
-                button.setAttribute("aria-hidden", "true");
-                button.tabIndex = -1;
-            }
+            button.setAttribute("popovertarget", columnsMenu.id);
+            button.setAttribute("aria-expanded", "false");
             styleControl(grid, button, "action");
-            control.appendChild(button);
-            const select = doc.createElement("select");
-            select.multiple = true;
-            select.className = "dg-columns-select";
-            select.addEventListener("change", this);
-            select.addEventListener("focus", this);
-            select.addEventListener("pointerdown", this);
-            styleControl(grid, select, "select");
-            control.appendChild(select);
-            const end = grid.ensureTopbar().querySelector(":scope > .dg-topbar-end");
-            end?.appendChild(control);
-            this.control = control;
+            grid.ensureTopbar().querySelector(":scope > .dg-topbar-end")?.appendChild(button);
+            this.control = button;
         }
         this.#labelControl();
-        this.#renderSelect();
     }
 
     #labelControl() {
         const label = this.grid.labels.columns;
-        const button = /** @type {HTMLButtonElement|null|undefined} */ (
-            this.control?.querySelector(".dg-columns-toggle")
-        );
-        if (button) {
-            // An icon button: the label is its tooltip and its hidden text.
-            const doc = this.grid.ownerDocument;
-            const icon = doc.createElement("span");
-            icon.className = "dg-control-icon";
-            icon.setAttribute("aria-hidden", "true");
-            const text = doc.createElement("span");
-            text.className = "dg-visually-hidden";
-            text.textContent = label;
-            button.replaceChildren(icon, text);
-            button.title = label;
+        if (this.control) {
+            setIconLabel(this.control, label);
         }
-        this.control?.querySelector("select")?.setAttribute("aria-label", label);
         this.columnsMenu?.setAttribute("aria-label", label);
     }
 
@@ -255,46 +205,8 @@ class ContextMenu extends BasePlugin {
             });
     }
 
-    /** Rebuild the native select options from the current column state. */
-    #renderSelect() {
-        const select = this.control?.querySelector("select");
-        if (!select) {
-            return;
-        }
-        const options = this.#choices().map(({ field, label, visible }) => {
-            const option = this.grid.ownerDocument.createElement("option");
-            option.value = field;
-            option.textContent = label;
-            option.selected = visible;
-            return option;
-        });
-        select.replaceChildren(...options);
-    }
-
-    /**
-     * Apply the native select: show what is selected, hide the rest. An
-     * empty selection keeps the first column, since a grid always shows one.
-     * @param {HTMLSelectElement} select
-     */
-    #applySelect(select) {
-        const grid = this.grid;
-        const wanted = new Set([...select.selectedOptions].map((option) => option.value));
-        if (!wanted.size && select.options[0]) {
-            wanted.add(select.options[0].value);
-        }
-        for (const { field, visible } of this.#choices()) {
-            if (wanted.has(field) && !visible) {
-                grid.showColumn(field);
-            } else if (!wanted.has(field) && visible) {
-                grid.hideColumn(field);
-            }
-        }
-        this.#renderSelect();
-    }
-
     /** Visibility changed (any API): keep both controls truthful. */
     oncolumnVisibility() {
-        this.#renderSelect();
         // Update the open list in place: rebuilding it would drop the focus
         // of the checkbox the user just toggled.
         for (const { field, visible } of this.#choices()) {
@@ -304,22 +216,6 @@ class ContextMenu extends BasePlugin {
                 }
             }
         }
-    }
-
-    /**
-     * Refresh the native select right before its picker opens: responsive
-     * folding changes with the width and does not announce itself.
-     * @param {Event} event
-     */
-    onfocus(event) {
-        if (event.target instanceof HTMLSelectElement) {
-            this.#renderSelect();
-        }
-    }
-
-    /** @param {Event} event */
-    onpointerdown(event) {
-        this.onfocus(event);
     }
 
     updateLabels() {
@@ -358,7 +254,7 @@ class ContextMenu extends BasePlugin {
 
     /**
      * Header button: fill the menu before the button's native popover
-     * activation opens it. Menu item: run the matching grid API.
+     * activation toggles it. Menu item: run the matching grid API.
      * @param {MouseEvent} event
      */
     onclick(event) {
@@ -366,26 +262,16 @@ class ContextMenu extends BasePlugin {
         if (!(target instanceof Element) || !this.grid.ownsControl(target)) {
             return;
         }
-        const toggle = target.closest(".dg-column-menu-toggle");
+        const toggle = /** @type {HTMLElement|null} */ (target.closest(".dg-column-menu-toggle"));
         if (toggle) {
             const column = this.#columnOf(toggle.closest("th"));
             if (column) {
-                const button = /** @type {HTMLElement} */ (toggle);
-                if (this.anchor === button && this.#isOpen(this.menu)) {
-                    // popovertargetaction="show" cannot close the menu: same
-                    // invoker toggling is the one transition driven here.
-                    event.preventDefault();
-                    closePopover(this.menu);
-                    return;
-                }
-                // A keyboard activation reports detail 0: only then does the
-                // focus move into the menu, a mouse opening keeps it here.
-                this.#openColumnMenu(button, column.field ?? "", event.detail === 0, true);
+                this.anchor = toggle;
+                this.#renderMenu(column.field ?? "");
             }
             return;
         }
         if (target.closest(".dg-columns-toggle")) {
-            this.keyboardOpen = event.detail === 0;
             this.renderColumnsMenu();
             return;
         }
@@ -410,49 +296,13 @@ class ContextMenu extends BasePlugin {
             return;
         }
         event.preventDefault();
-        this.#openColumnMenu({ x: event.clientX, y: event.clientY }, column.field ?? "", false);
-    }
-
-    /**
-     * @param {HTMLElement|null|undefined} surface
-     * @returns {Boolean}
-     */
-    #isOpen(surface) {
-        try {
-            return Boolean(surface?.matches(":popover-open"));
-        } catch {
-            return false;
-        }
-    }
-
-    /**
-     * Open the shared actions menu for a new invoker, or move it while it is
-     * already open. Never close and reopen synchronously: the browser coalesces
-     * that pair and the open handler would keep the previous positioning.
-     * @param {HTMLElement|{x: Number, y: Number}} anchor
-     * @param {String} field
-     * @param {Boolean} keyboardOpen
-     * @param {Boolean} nativeOpen The invoker activation opens a closed menu after this click
-     */
-    #openColumnMenu(anchor, field, keyboardOpen, nativeOpen = false) {
-        const menu = this.#ensureMenus();
-        if (!menu) {
-            return;
-        }
-        const previous = this.anchor instanceof HTMLElement && this.anchor !== anchor ? this.anchor : null;
-        previous?.setAttribute("aria-expanded", "false");
-        this.anchor = anchor;
-        this.keyboardOpen = keyboardOpen;
-        this.#renderMenu(field);
-        if (this.#isOpen(menu)) {
-            this.#positionSurface(menu);
-            if (keyboardOpen) {
-                this.keyboardOpen = false;
-                /** @type {HTMLElement|null} */ (menu.querySelector("button:not(:disabled)"))?.focus();
-            }
-        } else if (!nativeOpen) {
-            menu.showPopover();
-        }
+        this.anchor = null;
+        this.#renderMenu(column.field ?? "");
+        // Closing first lets an open menu move: the close and the open
+        // coalesce into one opening at the new position.
+        closePopover(menu);
+        anchorPopover(menu, { x: event.clientX, y: event.clientY });
+        menu.showPopover();
     }
 
     /**
@@ -524,7 +374,7 @@ class ContextMenu extends BasePlugin {
         if (!field) {
             return;
         }
-        const anchor = this.anchor instanceof HTMLElement ? this.anchor : null;
+        const anchor = this.anchor;
         closePopover(this.menu);
         if (action === "sortAscending") {
             grid.sortAsc(field);
@@ -667,106 +517,11 @@ class ContextMenu extends BasePlugin {
     }
 
     /**
-     * Position a surface against its current invoker and follow that invoker
-     * while open. Any previous subscription is replaced first: a close and an
-     * open can coalesce into a single open toggle.
-     * @param {HTMLElement} surface
-     */
-    #positionSurface(surface) {
-        this.positioning.get(surface)?.();
-        this.positioning.delete(surface);
-        const columns = surface === this.columnsMenu;
-        const invoker = columns ? this.control?.querySelector(".dg-columns-toggle") : this.anchor;
-        if (invoker instanceof HTMLElement) {
-            invoker.setAttribute("aria-expanded", "true");
-            const update = () => {
-                if (!invoker.isConnected) {
-                    closePopover(surface);
-                    return false;
-                }
-                return reposition(invoker, surface, { placement: "bottom-end", distance: 2 });
-            };
-            if (update()) {
-                this.positioning.set(surface, autoUpdate(invoker, surface, update));
-            }
-        } else if (invoker && !(invoker instanceof Element)) {
-            // Opened by a right click: down from the pointer, flipping above
-            // when there is no room below, clamped inside the viewport.
-            repositionAt(invoker.x, invoker.y, surface, {
-                placement: "bottom-start",
-                distance: 0,
-                shift: true,
-                shiftPadding: 0,
-            });
-        }
-    }
-
-    /**
-     * Remember whether the focus is inside the column menu before the browser
-     * closes it: native focus restoration can otherwise move it back to the
-     * first invoker before `toggle`, hiding the loss from the close repair.
-     * @param {Event & { newState?: "open" | "closed" }} event
-     */
-    onbeforetoggle(event) {
-        const menu = this.menu;
-        if (menu && event.target === menu) {
-            this.menuFocusInside = event.newState === "closed" && menu.contains(this.grid.ownerDocument.activeElement);
-        }
-    }
-
-    /**
-     * Position a surface as it opens and follow its anchor while open; move
-     * the focus in on keyboard openings and repair it on closing.
-     * @param {Event & { newState?: "open" | "closed" }} event
-     */
-    ontoggle(event) {
-        const surface = /** @type {HTMLElement} */ (event.target);
-        const columns = surface === this.columnsMenu;
-        const invoker = columns ? this.control?.querySelector(".dg-columns-toggle") : this.anchor;
-        if (event.newState !== "open") {
-            this.positioning.get(surface)?.();
-            this.positioning.delete(surface);
-            if (invoker instanceof HTMLElement) {
-                const toggle = invoker;
-                toggle.setAttribute("aria-expanded", "false");
-                // Repair the focus when it is lost or still inside the closed
-                // surface, never when another element received it after the hide.
-                const active = this.grid.ownerDocument.activeElement;
-                const restoredInvoker =
-                    active instanceof HTMLElement &&
-                    active.classList.contains("dg-column-menu-toggle") &&
-                    active.getAttribute("popovertarget") === surface.id;
-                const lost =
-                    active === null ||
-                    active === this.grid.ownerDocument.body ||
-                    surface.contains(active) ||
-                    (surface === this.menu && this.menuFocusInside && restoredInvoker);
-                if (toggle.isConnected && lost) {
-                    toggle.focus();
-                }
-            }
-            if (surface === this.menu) {
-                this.menuFocusInside = false;
-            }
-            return;
-        }
-        this.#positionSurface(surface);
-        if (this.keyboardOpen) {
-            this.keyboardOpen = false;
-            /** @type {HTMLElement|null} */ (surface.querySelector("button:not(:disabled), input"))?.focus();
-        }
-    }
-
-    /**
      * Column visibility checkboxes; the last visible column cannot be hidden.
      * @param {Event} event
      */
     onchange(event) {
         const target = event.target;
-        if (target instanceof HTMLSelectElement && target === this.control?.querySelector("select")) {
-            this.#applySelect(target);
-            return;
-        }
         if (!(target instanceof HTMLInputElement) || !this.grid.ownsControl(target)) {
             return;
         }

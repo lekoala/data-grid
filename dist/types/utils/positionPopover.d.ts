@@ -1,3 +1,12 @@
+export type PopoverAnchor = HTMLElement | {
+    x: number;
+    y: number;
+};
+export type PopoverOpening = {
+    anchor: PopoverAnchor | null;
+    focus: boolean;
+    placement?: import("@lekoala/floating").Placement;
+};
 export type PopoverPositioningOptions = {
     /**
      * CSS selector matching the popover panels to manage.
@@ -8,14 +17,29 @@ export type PopoverPositioningOptions = {
      */
     placement: import("@lekoala/floating").Placement;
     /**
+     * Gap between the anchor and the panel, in pixels.
+     */
+    distance?: number;
+    /**
      * Match the panel inline size to its trigger, like the former `anchor-size()`.
      */
     matchWidth?: boolean;
 };
 /**
- * Ensure one delegated popover positioning listener per grid and selector.
+ * Anchor the next opening of `panel`, for a programmatic `showPopover()`. A
+ * null anchor falls back to the panel's `[popovertarget]` button.
+ * @param {HTMLElement} panel
+ * @param {PopoverAnchor|null} anchor
+ * @param {{ focus?: Boolean, placement?: import("@lekoala/floating").Placement }} [options]
+ */
+export declare function anchorPopover(panel: HTMLElement, anchor: PopoverAnchor | null, { focus, placement }?: {
+    focus?: boolean;
+    placement?: import("@lekoala/floating").Placement;
+}): void;
+/**
+ * Ensure one delegated popover listener per grid and selector.
  * @param {Element} grid
  * @param {PopoverPositioningOptions} options
  */
-export declare function attachPopoverPositioning(grid: Element, { selector, placement, matchWidth }: PopoverPositioningOptions): void;
+export declare function attachPopoverPositioning(grid: Element, options: PopoverPositioningOptions): void;
 //# sourceMappingURL=positionPopover.d.ts.map

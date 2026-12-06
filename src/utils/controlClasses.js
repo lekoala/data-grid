@@ -52,3 +52,22 @@ export function refreshControlClasses(grid) {
         if (state) styleControl(grid, element, state.role, state.extra);
     }
 }
+
+/**
+ * Label an icon button: the label is its tooltip and its visually hidden text,
+ * so the accessible name stays text. Extra nodes (a count badge) follow it.
+ * @param {HTMLElement} button
+ * @param {string} label
+ * @param {...(string|Node)} extra
+ */
+export function setIconLabel(button, label, ...extra) {
+    const doc = button.ownerDocument;
+    const icon = doc.createElement("span");
+    icon.className = "dg-control-icon";
+    icon.setAttribute("aria-hidden", "true");
+    const text = doc.createElement("span");
+    text.className = "dg-visually-hidden";
+    text.textContent = label;
+    button.replaceChildren(icon, text, ...extra);
+    button.title = label;
+}
