@@ -298,11 +298,10 @@ class ContextMenu extends BasePlugin {
         event.preventDefault();
         this.anchor = null;
         this.#renderMenu(column.field ?? "");
-        // Closing first lets an open menu move: the close and the open
-        // coalesce into one opening at the new position.
-        closePopover(menu);
-        anchorPopover(menu, { x: event.clientX, y: event.clientY });
-        menu.showPopover();
+        // An open menu moves to the pointer at once; a closed one opens there.
+        if (!anchorPopover(menu, { x: event.clientX, y: event.clientY })) {
+            menu.showPopover();
+        }
     }
 
     /**

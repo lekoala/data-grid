@@ -1973,6 +1973,19 @@ var OPEN = new WeakMap;
 var FOCUSABLE = 'button:not(:disabled), input:not(:disabled), select:not(:disabled), a[href]:not([aria-disabled="true"])';
 function anchorPopover(panel, anchor, { focus = false, placement } = {}) {
   PENDING.set(panel, { anchor, focus, placement });
+  const current = OPEN.get(panel);
+  if (!current || !isOpen(panel)) {
+    return false;
+  }
+  open(current.grid, panel, current.config);
+  return true;
+}
+function isOpen(panel) {
+  try {
+    return panel.matches(":popover-open");
+  } catch {
+    return false;
+  }
 }
 function attachPopoverPositioning(grid, options) {
   let configs = CONFIGS.get(grid);
@@ -2006,17 +2019,24 @@ function attachPopoverPositioning(grid, options) {
   configs.set(options.selector, options);
 }
 function onToggle(grid, panel, event, config) {
+  if (event.newState === "open") {
+    open(grid, panel, config);
+    return;
+  }
+  PENDING.delete(panel);
+  const previous = OPEN.get(panel);
+  OPEN.delete(panel);
+  previous?.stop?.();
+  if (previous?.anchor instanceof HTMLElement) {
+    release(panel, previous.anchor);
+  }
+}
+function open(grid, panel, config) {
   const pending = PENDING.get(panel);
   PENDING.delete(panel);
   const previous = OPEN.get(panel);
   OPEN.delete(panel);
   previous?.stop?.();
-  if (event.newState !== "open") {
-    if (previous?.anchor instanceof HTMLElement) {
-      release(panel, previous.anchor);
-    }
-    return;
-  }
   if (!panel.isConnected) {
     return;
   }
@@ -2052,7 +2072,7 @@ function onToggle(grid, panel, event, config) {
       shiftPadding: 0
     });
   }
-  OPEN.set(panel, { anchor, stop });
+  OPEN.set(panel, { anchor, stop, grid, config });
   if (opening.focus) {
     panel.querySelector(FOCUSABLE)?.focus();
   }
@@ -5802,9 +5822,9 @@ class ContextMenu extends base_plugin_default {
     event.preventDefault();
     this.anchor = null;
     this.#renderMenu(column.field ?? "");
-    closePopover(menu);
-    anchorPopover(menu, { x: event.clientX, y: event.clientY });
-    menu.showPopover();
+    if (!anchorPopover(menu, { x: event.clientX, y: event.clientY })) {
+      menu.showPopover();
+    }
   }
   #renderMenu(field) {
     const grid = this.grid;

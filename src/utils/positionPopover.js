@@ -45,21 +45,45 @@ const CONFIGS = new WeakMap();
 /** The anchor of the next opening, per panel. @type {WeakMap<HTMLElement, PopoverOpening>} */
 const PENDING = new WeakMap();
 
-/** The open panels: their anchor and positioning cleanup. @type {WeakMap<HTMLElement, { anchor: PopoverAnchor|null, stop: (() => void)|null }>} */
+/**
+ * The open panels: their anchor, positioning cleanup and wiring.
+ * @type {WeakMap<HTMLElement, { anchor: PopoverAnchor|null, stop: (() => void)|null, grid: Element, config: PopoverPositioningOptions }>}
+ */
 const OPEN = new WeakMap();
 
 const FOCUSABLE =
     'button:not(:disabled), input:not(:disabled), select:not(:disabled), a[href]:not([aria-disabled="true"])';
 
 /**
- * Anchor the next opening of `panel`, for a programmatic `showPopover()`. A
- * null anchor falls back to the panel's `[popovertarget]` button.
+ * Anchor `panel` for a programmatic opening. A closed panel takes the anchor
+ * at its next `showPopover()`; an open one moves to it at once, within the
+ * same frame (closing and reopening would paint one frame at the old place).
+ * A null anchor falls back to the panel's `[popovertarget]` button.
  * @param {HTMLElement} panel
  * @param {PopoverAnchor|null} anchor
  * @param {{ focus?: Boolean, placement?: import("@lekoala/floating").Placement }} [options]
+ * @returns {Boolean} Whether the panel was open and moved: no `showPopover()` needed
  */
 export function anchorPopover(panel, anchor, { focus = false, placement } = {}) {
     PENDING.set(panel, { anchor, focus, placement });
+    const current = OPEN.get(panel);
+    if (!current || !isOpen(panel)) {
+        return false;
+    }
+    open(current.grid, panel, current.config);
+    return true;
+}
+
+/**
+ * @param {HTMLElement} panel
+ * @returns {Boolean}
+ */
+function isOpen(panel) {
+    try {
+        return panel.matches(":popover-open");
+    } catch {
+        return false;
+    }
 }
 
 /**
@@ -110,19 +134,33 @@ export function attachPopoverPositioning(grid, options) {
  * @param {PopoverPositioningOptions} config
  */
 function onToggle(grid, panel, event, config) {
-    const pending = PENDING.get(panel);
+    if (event.newState === "open") {
+        open(grid, panel, config);
+        return;
+    }
     PENDING.delete(panel);
-    // A close and an open in the same task coalesce into one open event:
-    // release the previous opening first in every case.
     const previous = OPEN.get(panel);
     OPEN.delete(panel);
     previous?.stop?.();
-    if (event.newState !== "open") {
-        if (previous?.anchor instanceof HTMLElement) {
-            release(panel, previous.anchor);
-        }
-        return;
+    if (previous?.anchor instanceof HTMLElement) {
+        release(panel, previous.anchor);
     }
+}
+
+/**
+ * Bind an open panel to its anchor: the pending one, else its invoker.
+ * @param {Element} grid
+ * @param {HTMLElement} panel
+ * @param {PopoverPositioningOptions} config
+ */
+function open(grid, panel, config) {
+    const pending = PENDING.get(panel);
+    PENDING.delete(panel);
+    // A close and an open in the same task coalesce into one open event, and
+    // an open panel can be moved: release the previous binding first.
+    const previous = OPEN.get(panel);
+    OPEN.delete(panel);
+    previous?.stop?.();
     if (!panel.isConnected) {
         return;
     }
@@ -161,7 +199,7 @@ function onToggle(grid, panel, event, config) {
             shiftPadding: 0,
         });
     }
-    OPEN.set(panel, { anchor, stop });
+    OPEN.set(panel, { anchor, stop, grid, config });
     if (opening.focus) {
         /** @type {HTMLElement|null} */ (panel.querySelector(FOCUSABLE))?.focus();
     }

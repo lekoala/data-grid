@@ -26,16 +26,19 @@ export type PopoverPositioningOptions = {
     matchWidth?: boolean;
 };
 /**
- * Anchor the next opening of `panel`, for a programmatic `showPopover()`. A
- * null anchor falls back to the panel's `[popovertarget]` button.
+ * Anchor `panel` for a programmatic opening. A closed panel takes the anchor
+ * at its next `showPopover()`; an open one moves to it at once, within the
+ * same frame (closing and reopening would paint one frame at the old place).
+ * A null anchor falls back to the panel's `[popovertarget]` button.
  * @param {HTMLElement} panel
  * @param {PopoverAnchor|null} anchor
  * @param {{ focus?: Boolean, placement?: import("@lekoala/floating").Placement }} [options]
+ * @returns {Boolean} Whether the panel was open and moved: no `showPopover()` needed
  */
 export declare function anchorPopover(panel: HTMLElement, anchor: PopoverAnchor | null, { focus, placement }?: {
     focus?: boolean;
     placement?: import("@lekoala/floating").Placement;
-}): void;
+}): boolean;
 /**
  * Ensure one delegated popover listener per grid and selector.
  * @param {Element} grid
