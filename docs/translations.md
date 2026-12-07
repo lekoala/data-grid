@@ -10,9 +10,11 @@ expressed as full phrases: `pageRange` uses `{from}`, `{to}` and `{total}`,
 
 The footer shows the results window, `pageRange`, as the face of the page size
 select: what is shown, out of how many, and the control to change how many per
-page. Navigation stays symbolic: arrows and a page number input. The global
-search placeholder uses the translated `search` label followed by an ellipsis.
-When `showPageSize` is false, the results window stays visible as plain text in the footer.
+page. In a narrow footer the select falls back to its own page-size value and
+the optional window is hidden. Navigation stays symbolic: arrows and a page
+number input, which `showPageInput: false` can omit. The global search
+placeholder uses the translated `search` label followed by an ellipsis. When
+`showPageSize` is false, the results window stays visible as plain text in the footer.
 
 ```text
 [1–10 of 198 ⌄]                              |< <  [1]  > >|

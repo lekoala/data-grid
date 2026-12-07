@@ -278,6 +278,7 @@ const defaultControlClasses = { button: "", action: "", input: "", select: "", c
  * @property {"compact"|"default"|"comfortable"} [density] Row density (maps to --dg-padding-* tokens)
  * @property {Number[]} pageSizes Available page size options
  * @property {Boolean} showPageSize Shows the page size select element
+ * @property {Boolean} showPageInput Shows the active page jump field
  * @property {Column[]} columns Available columns
  * @property {Action[]} actions Row actions (RowActions module)
  * @property {Boolean} rowActions Activate the row actions column even without static `actions` (server/HTML driven $actions)
@@ -481,6 +482,7 @@ const DEFAULT_OPTIONS = {
     density: "default",
     pageSizes: [10, 25, 50, 100, 250],
     showPageSize: true,
+    showPageInput: true,
     columns: [],
     actions: [],
     rowActions: false,
@@ -582,6 +584,7 @@ const OPTION_ATTRIBUTES = {
         parse: (value) => parseEnumAttribute(value, ["floating", "inline"], "floating"),
     },
     "show-page-size": { option: "showPageSize", type: "boolean" },
+    "show-page-input": { option: "showPageInput", type: "boolean" },
     debug: { type: "boolean" },
     dir: { type: "string" },
     density: { parse: (value) => parseEnumAttribute(value, ["compact", "default", "comfortable"], "default") },
@@ -1672,6 +1675,9 @@ class DataGrid extends BaseElement {
         const previous = this.#query;
         this.#query = this.#normalizeRuntimeQuery(query);
         if (JSON.stringify(this.#query) !== JSON.stringify(previous)) {
+            if (previous?.pageSize !== this.#query.pageSize) {
+                this.populatePageSizes();
+            }
             this.#syncSortHeaders();
             this.#syncFilterControls(previous?.filters ?? {});
             this.#renderFilterChrome();
@@ -1808,7 +1814,11 @@ class DataGrid extends BaseElement {
      * @param {?QueryState} query
      */
     restoreQuery(query) {
+        const previous = this.#query;
         this.#query = this.#normalizeRuntimeQuery(query);
+        if (previous.pageSize !== this.#query.pageSize) {
+            this.populatePageSizes();
+        }
     }
 
     /**
@@ -2248,6 +2258,9 @@ class DataGrid extends BaseElement {
             case "show-page-size":
                 this.showPageSizeChanged();
                 break;
+            case "show-page-input":
+                this.showPageInputChanged();
+                break;
         }
     }
 
@@ -2268,6 +2281,10 @@ class DataGrid extends BaseElement {
         // keep the leading slot and push the range text to the middle.
         this.selectPerPage?.closest(".dg-page-nav")?.toggleAttribute("hidden", hidden);
         this.updateMetaLabel();
+    }
+
+    showPageInputChanged() {
+        this.inputPage?.toggleAttribute("hidden", !this.options.showPageInput);
     }
 
     responsiveChanged() {
@@ -2314,7 +2331,9 @@ class DataGrid extends BaseElement {
     }
 
     /**
-     * Populate the page size select according to options
+     * Populate the page size select according to options. The current size is
+     * included even when absent from the configured choices, so the control
+     * can always represent the canonical query state.
      */
     populatePageSizes() {
         if (!this.selectPerPage) {
@@ -2323,8 +2342,14 @@ class DataGrid extends BaseElement {
         while (this.selectPerPage.lastChild) {
             this.selectPerPage.removeChild(this.selectPerPage.lastChild);
         }
-        for (const v of this.options.pageSizes) {
-            addSelectOption(this.selectPerPage, v, v, v === this.#query.pageSize);
+        const current = this.#query.pageSize;
+        const sizes = [...this.options.pageSizes];
+        if (!sizes.includes(current)) {
+            const before = sizes.findIndex((value) => value > current);
+            sizes.splice(before === -1 ? sizes.length : before, 0, current);
+        }
+        for (const v of sizes) {
+            addSelectOption(this.selectPerPage, v, v, v === current);
         }
     }
 
@@ -3093,6 +3118,7 @@ class DataGrid extends BaseElement {
         // reinstalling per-element listeners.
         on(this, CORE_EVENTS, this);
         this.showPageSizeChanged();
+        this.showPageInputChanged();
 
         this.setupDataSource();
         this.setupInitialState();

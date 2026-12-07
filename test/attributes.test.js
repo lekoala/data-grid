@@ -75,6 +75,7 @@ test("DataGrid observed attributes are the declarative option surface", () => {
         "pager",
         "bulk-actions-display",
         "show-page-size",
+        "show-page-input",
         "debug",
         "dir",
         "density",

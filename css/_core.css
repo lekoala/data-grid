@@ -1303,16 +1303,42 @@ data-grid .dg-footer .dg-meta {
   white-space: nowrap;
 }
 
-/* Compact: in a narrow footer the position stays, first and last go. The
-   footer is a named inline-size container, so this follows the grid width on
-   every grid, independently of the viewport and of any plugin. Its width
-   comes from the frame: the containment never changes the grid's own size. */
+/* Compact: in a narrow footer first and last go, then the range folds back
+   to the actual page-size value. The footer is a named inline-size container,
+   so this follows the grid width on every grid, independently of the viewport
+   and of any plugin. Its width comes from the frame: the containment never
+   changes the grid's own size. */
 data-grid .dg-footer {
   container: dg-footer / inline-size;
 }
 
 @container dg-footer (max-width: 22rem) {
   data-grid .dg-footer .dg-pagination > button:is(.dg-btn-first, .dg-btn-last) {
+    display: none;
+  }
+}
+
+@container dg-footer (max-width: 19rem) {
+  /* The range is optional context. Below this width the native select becomes
+     visible and carries its own value instead of sitting transparently over it. */
+  data-grid .dg-footer .dg-page-nav > .dg-select-field:not(.dg-host-select) {
+    padding: 0;
+  }
+
+  data-grid .dg-footer .dg-page-nav > .dg-select-field:not(.dg-host-select) > .dg-select-per-page.dg-skin {
+    position: static;
+    inline-size: auto;
+    block-size: 2em;
+    opacity: 1;
+  }
+
+  /* The visible select owns its focus ring now; in the wide presentation the
+     transparent select cannot, so the wrapper carries it instead. */
+  data-grid .dg-footer .dg-page-nav > .dg-select-field:not(.dg-host-select):focus-within {
+    outline: none;
+  }
+
+  data-grid .dg-footer .dg-page-range {
     display: none;
   }
 }

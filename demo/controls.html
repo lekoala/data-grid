@@ -280,6 +280,12 @@
           options: { searchable: true, sortable: true, showPageSize: false },
         },
         {
+          id: "no-page-input",
+          title: "No page jump field",
+          note: "showPageInput: false keeps previous / next navigation without the active-page field.",
+          options: { searchable: true, sortable: true, showPageInput: false },
+        },
+        {
           id: "many-pages",
           title: "Many pages",
           note: "1200 rows, 240 pages: the jump field grows with the digits of the last page.",
@@ -412,6 +418,7 @@
             menu: on("menu"),
             ...(on("responsive") ? { responsive: true, columns: MOBILE_COLUMNS } : {}),
             showPageSize: on("pageSize"),
+            showPageInput: on("pageInput"),
             pager: data.get("pager"),
             ...bulk,
           },
@@ -518,6 +525,7 @@
           <label><input type="checkbox" name="menu" /> Column menus</label>
           <label><input type="checkbox" name="responsive" /> Responsive (6 columns)</label>
           <label><input type="checkbox" name="pageSize" checked /> Page size</label>
+          <label><input type="checkbox" name="pageInput" checked /> Page input</label>
           <label>
             Pager
             <select class="demo-select" name="pager">
@@ -548,7 +556,8 @@
         </div>
         <p class="demo-note">
           Resize the container: the search starts at 8rem next to the other controls and moves onto its own row
-          when it no longer fits. Below about 22rem, the footer drops the first / last page buttons.
+          when it no longer fits. Below about 22rem the footer drops first / last; below about 19rem the page-size
+          control carries its own value instead of the results window.
         </p>
       </div>
 

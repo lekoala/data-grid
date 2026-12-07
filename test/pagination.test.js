@@ -55,6 +55,30 @@ test("the page-size select and its caret wrapper toggle together", async () => {
     removeGrid(inst);
 });
 
+test("showPageInput omits the jump field without removing page navigation", async () => {
+    const inst = await makeReadyGrid({ showPageInput: false });
+    expect(inst.inputPage.hidden).toBe(true);
+    expect(inst.btnPrev.hidden).toBe(false);
+    expect(inst.btnNext.hidden).toBe(false);
+
+    inst.setAttribute("show-page-input", "true");
+    expect(inst.inputPage.hidden).toBe(false);
+    inst.setAttribute("show-page-input", "false");
+    expect(inst.inputPage.hidden).toBe(true);
+    removeGrid(inst);
+});
+
+test("the page-size select represents an unlisted current size", async () => {
+    const inst = await makeReadyGrid({ initialQuery: { pageSize: 15 } });
+    expect(inst.selectPerPage.value).toBe("15");
+    expect([...inst.selectPerPage.options].map((option) => Number(option.value))).toContain(15);
+
+    await inst.setQuery({ pageSize: 10 });
+    expect(inst.selectPerPage.value).toBe("10");
+    expect([...inst.selectPerPage.options].map((option) => Number(option.value))).not.toContain(15);
+    removeGrid(inst);
+});
+
 test("the results window stays visible when page size is hidden and restored", async () => {
     const inst = await makeReadyGrid();
     const meta = inst.querySelector(".dg-meta");
@@ -103,7 +127,8 @@ test("page-sizes repopulates the existing select at runtime", async () => {
 
     inst.setAttribute("page-sizes", "5,20,40");
 
-    expect([...inst.selectPerPage.options].map((option) => Number(option.value))).toEqual([5, 20, 40]);
+    expect([...inst.selectPerPage.options].map((option) => Number(option.value))).toEqual([5, 10, 20, 40]);
+    expect(inst.selectPerPage.value).toBe("10");
     removeGrid(inst);
 });
 

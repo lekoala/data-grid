@@ -1262,6 +1262,27 @@ data-grid .dg-footer {
   }
 }
 
+@container dg-footer (width <= 19rem) {
+  data-grid .dg-footer .dg-page-nav > .dg-select-field:not(.dg-host-select) {
+    padding: 0;
+  }
+
+  data-grid .dg-footer .dg-page-nav > .dg-select-field:not(.dg-host-select) > .dg-select-per-page.dg-skin {
+    position: static;
+    opacity: 1;
+    block-size: 2em;
+    inline-size: auto;
+  }
+
+  data-grid .dg-footer .dg-page-nav > .dg-select-field:not(.dg-host-select):focus-within {
+    outline: none;
+  }
+
+  data-grid .dg-footer .dg-page-range {
+    display: none;
+  }
+}
+
 data-grid.dg-pager-more .dg-footer .dg-pagination, data-grid.dg-pager-more .dg-footer .dg-page-nav {
   display: none;
 }
@@ -1463,6 +1484,12 @@ data-grid[dir="rtl"] .dg-footer .dg-page-nav {
 
 data-grid[dir="rtl"] .dg-footer .dg-page-nav > .dg-select-field:not(.dg-host-select) {
   padding: 0 .5em 0 calc(18px + .5em);
+}
+
+@container dg-footer (width <= 19rem) {
+  data-grid[dir="rtl"] .dg-footer .dg-page-nav > .dg-select-field:not(.dg-host-select) {
+    padding: 0;
+  }
 }
 
 data-grid[dir="rtl"] .dg-footer .dg-meta {

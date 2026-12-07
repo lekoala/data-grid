@@ -26,17 +26,59 @@ test.skipIf(IS_WINDOWS)(
 
         // The jump field is already sized to the page count: a narrower
         // footer drops first / last instead of shrinking it.
-        for (const width of [392, 322]) {
-            await v.evaluate(`${frame}.style.width = '${width}px'`);
-            await waitFor(v, compact);
-            await waitFor(v, oneLine);
-            expect(await read(v, inputWidth)).toBe(regularWidth);
-        }
+        await v.evaluate(`${frame}.style.width = '392px'`);
+        await waitFor(v, compact);
+        await waitFor(v, oneLine);
+        expect(await read(v, inputWidth)).toBe(regularWidth);
+
+        // Narrower still, the optional range folds away: the actual page-size
+        // value becomes visible, while the jump field stays available.
+        await v.evaluate(`${frame}.style.width = '322px'`);
+        await waitFor(v, `${footer}.querySelector('.dg-page-range').getClientRects().length === 0`);
+        expect(await read(v, `getComputedStyle(${footer}.querySelector('.dg-select-per-page')).opacity`)).toBe("1");
+        expect(await read(v, `${footer}.querySelector('.dg-btn-prev').getClientRects().length`)).toBe(1);
+        expect(await read(v, `${footer}.querySelector('.dg-btn-next').getClientRects().length`)).toBe(1);
+        expect(await read(v, `${footer}.querySelector('.dg-input-page').getClientRects().length`)).toBe(1);
 
         await v.evaluate(`${frame}.style.removeProperty('width')`);
         await waitFor(v, `!${compact}`);
         expect(await read(v, inputWidth)).toBe(regularWidth);
         expect(await read(v, `${footer}.querySelector('.dg-input-page').value`)).toBe("2");
+    },
+    15000,
+);
+
+test.skipIf(IS_WINDOWS)(
+    "the compact RTL page-size caret stays on the select",
+    async () => {
+        await using v = view();
+        await v.navigate(`${ensureServer()}/test/browser/fixtures/grid.html`);
+        await v.evaluate(`(async () => {
+            const { default: DataGrid, ArrayDataSource } = await import('/dist/data-grid.js');
+            const grid = new DataGrid({
+                columns: [{ field: 'name' }],
+                dataSource: new ArrayDataSource(Array.from({ length: 30 }, (_, i) => ({ id: i, name: 'Row ' + i }))),
+                dir: 'rtl',
+            });
+            grid.style.width = '280px';
+            document.body.prepend(grid);
+            window.rtlPaginationGrid = grid;
+        })()`);
+        const grid = "window.rtlPaginationGrid";
+        await waitFor(
+            v,
+            `${grid}?.rows.length === 10 && !${grid}.loading && ${grid}.footerEl.querySelector('.dg-page-range').getClientRects().length === 0`,
+        );
+        expect(
+            await read(
+                v,
+                `(() => {
+                    const field = ${grid}.footerEl.querySelector('.dg-page-nav > .dg-select-field');
+                    const rect = field.getBoundingClientRect();
+                    return document.elementFromPoint(rect.left + 15, rect.top + rect.height / 2)?.className ?? '';
+                })()`,
+            ),
+        ).toContain("dg-select-per-page");
     },
     15000,
 );
@@ -79,6 +121,7 @@ test.skipIf(IS_WINDOWS)(
         expect(await read(v, visibleMeta)).toBe(true);
         expect(await read(v, `${grid}.querySelector('.dg-meta').textContent`)).toBe("11–20 of 30");
 
+        await v.evaluate(`${grid}.style.width = '800px'`);
         await v.evaluate(`${grid}.setAttribute('show-page-size', 'true')`);
         await waitFor(v, `${grid}.querySelector('.dg-page-range').getClientRects().length > 0`);
         expect(await read(v, `${grid}.querySelector('.dg-meta').getClientRects().length`)).toBe(0);
