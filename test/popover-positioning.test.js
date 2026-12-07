@@ -213,6 +213,23 @@ test("a grid nested in another handles its own panels alone", () => {
     expect(tracked(panel)).toBe(false);
 });
 
+test("a nested grid's button never anchors or stands in for the outer grid's panel", () => {
+    const { host: outer, panel } = setup();
+    const own = invoker(outer, panel);
+    const inner = document.createElement("div");
+    outer.appendChild(inner);
+    attachPopoverPositioning(inner, { selector: ".panel", placement: "bottom-end" });
+    const foreign = invoker(inner, panel);
+    // The nested button comes first in document order.
+    outer.prepend(inner);
+
+    click(foreign, 1);
+    toggle(panel, "open");
+    expect(own.getAttribute("aria-expanded")).toBe("true");
+    expect(foreign.getAttribute("aria-expanded")).toBe("false");
+    toggle(panel, "closed");
+});
+
 test("a rerender removing an open panel stops tracking it while the grid stays", async () => {
     DataGrid.unregisterPlugins();
     const grid = new DataGrid({
@@ -236,4 +253,45 @@ test("a rerender removing an open panel stops tracking it while the grid stays",
     expect(panel.isConnected).toBe(false);
     expect(grid.isConnected).toBe(true);
     expect(tracked(panel)).toBe(false);
+});
+
+test("closing the Filters panel stops tracking a multi-select left open in it", async () => {
+    // The browser hides the nested panel first, but its toggle event fires
+    // after the Filters panel released its controls: on a detached node.
+    HTMLElement.prototype.showPopover = function () {
+        toggle(this, "open");
+    };
+    HTMLElement.prototype.hidePopover = function () {
+        const event = new Event("beforetoggle");
+        Object.assign(event, { newState: "closed" });
+        this.dispatchEvent(event);
+        toggle(this, "closed");
+    };
+    try {
+        DataGrid.unregisterPlugins();
+        const grid = new DataGrid({
+            columns: [{ field: "country", filterType: "select", filterMultiple: true }],
+            filterable: true,
+            filterDisplay: "menu",
+            dataSource: new ArrayDataSource([{ country: "BE" }, { country: "FR" }]),
+        });
+        hosts.push(grid);
+        const connected = new Promise((resolve) => grid.addEventListener("connected", resolve, { once: true }));
+        document.body.appendChild(grid);
+        await connected;
+
+        grid.showFilters();
+        const filters = /** @type {HTMLElement} */ (grid.querySelector(".dg-filter-panel"));
+        const nested = /** @type {HTMLElement} */ (filters.querySelector(".dg-multiselect-panel"));
+        click(/** @type {HTMLElement} */ (filters.querySelector(".dg-multiselect-trigger")), 1);
+        toggle(nested, "open");
+        expect(tracked(nested)).toBe(true);
+
+        filters.hidePopover();
+        expect(nested.isConnected).toBe(false);
+        expect(tracked(nested)).toBe(false);
+    } finally {
+        Reflect.deleteProperty(HTMLElement.prototype, "showPopover");
+        Reflect.deleteProperty(HTMLElement.prototype, "hidePopover");
+    }
 });

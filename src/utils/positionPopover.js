@@ -109,6 +109,19 @@ function owns(grid, element) {
 }
 
 /**
+ * The panel's `[popovertarget]` buttons that `grid` owns, not those of a grid
+ * nested in it.
+ * @param {Element} grid
+ * @param {HTMLElement} panel
+ * @returns {HTMLElement[]}
+ */
+function invokers(grid, panel) {
+    return /** @type {HTMLElement[]} */ (
+        [...grid.querySelectorAll(`[popovertarget="${panel.id}"]`)].filter((invoker) => owns(grid, invoker))
+    );
+}
+
+/**
  * Stop tracking the open panels of `grid` that left the document. Removing an
  * open popover hides it without a `toggle` event, and the positioning engine
  * skips a detached panel without calling back: call this when the grid
@@ -141,7 +154,7 @@ export function attachPopoverPositioning(grid, options) {
         grid.addEventListener("click", (event) => {
             const trigger = event.target instanceof Element ? event.target.closest("[popovertarget]") : null;
             const panel = trigger && grid.ownerDocument.getElementById(trigger.getAttribute("popovertarget") ?? "");
-            if (trigger && panel && owns(grid, trigger)) {
+            if (trigger && panel && owns(grid, trigger) && owns(grid, panel)) {
                 PENDING.set(panel, {
                     anchor: /** @type {HTMLElement} */ (trigger),
                     focus: /** @type {MouseEvent} */ (event).detail === 0,
@@ -208,7 +221,7 @@ function open(grid, panel, config) {
         return;
     }
     const opening = pending ?? { anchor: null, focus: false };
-    const anchor = opening.anchor ?? grid.querySelector(`[popovertarget="${panel.id}"]`);
+    const anchor = opening.anchor ?? invokers(grid, panel)[0] ?? null;
     if (previous?.anchor instanceof HTMLElement && previous.anchor !== anchor) {
         expand(panel, previous.anchor, false);
     }
@@ -266,9 +279,8 @@ function release(grid, panel, anchor) {
     if (active && active !== doc.body && !panel.contains(active)) {
         return;
     }
-    const invokers = grid.querySelectorAll(`[popovertarget="${panel.id}"]`);
-    const target = anchor.isConnected ? anchor : invokers.length === 1 ? invokers[0] : null;
-    /** @type {HTMLElement|null} */ (target)?.focus();
+    const fallback = anchor.isConnected ? [] : invokers(grid, panel);
+    (anchor.isConnected ? anchor : fallback.length === 1 ? fallback[0] : null)?.focus();
 }
 
 /**

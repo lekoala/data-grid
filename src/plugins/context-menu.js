@@ -176,19 +176,21 @@ class ContextMenu extends BasePlugin {
             return null;
         }
         const sort = /** @type {HTMLElement|null} */ (th.querySelector(":scope > .dg-sort"));
-        if (sort) {
-            sort.classList.replace("dg-sort", "dg-column-menu-toggle");
-            return sort;
-        }
         const title = [...th.childNodes].filter(
             (node) => !(node instanceof Element && [...node.classList].some((name) => name.startsWith("dg-"))),
         );
-        if (
-            title.some(
-                (node) => node instanceof Element && (node.matches(INTERACTIVE) || node.querySelector(INTERACTIVE)),
-            )
-        ) {
+        // The title sits in the sort button when the column sorts.
+        const interactive = sort
+            ? sort.querySelector(INTERACTIVE)
+            : title.some(
+                  (node) => node instanceof Element && (node.matches(INTERACTIVE) || node.querySelector(INTERACTIVE)),
+              );
+        if (interactive) {
             return null;
+        }
+        if (sort) {
+            sort.classList.replace("dg-sort", "dg-column-menu-toggle");
+            return sort;
         }
         const doc = this.grid.ownerDocument;
         const button = doc.createElement("button");

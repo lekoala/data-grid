@@ -1128,7 +1128,7 @@ function filterControlText(mode, percent, filter) {
 }
 function visibleNumber(value, percent) {
   const number = Number(value);
-  return percent && value !== null && value !== "" && Number.isFinite(number) ? number * 100 : value;
+  return percent && value !== null && value !== "" && Number.isFinite(number) ? Number((number * 100).toPrecision(15)) : value;
 }
 function filterDisplayText(filter, { type, percent, options, labels }) {
   if (filter.operator === "empty" || filter.operator === "notEmpty") {
@@ -2046,6 +2046,9 @@ function owns(grid, element) {
   }
   return false;
 }
+function invokers(grid, panel) {
+  return [...grid.querySelectorAll(`[popovertarget="${panel.id}"]`)].filter((invoker) => owns(grid, invoker));
+}
 function releasePopovers(grid) {
   const state = GRIDS.get(grid);
   for (const panel of state?.open ?? []) {
@@ -2066,7 +2069,7 @@ function attachPopoverPositioning(grid, options) {
     grid.addEventListener("click", (event) => {
       const trigger = event.target instanceof Element ? event.target.closest("[popovertarget]") : null;
       const panel = trigger && grid.ownerDocument.getElementById(trigger.getAttribute("popovertarget") ?? "");
-      if (trigger && panel && owns(grid, trigger)) {
+      if (trigger && panel && owns(grid, trigger) && owns(grid, panel)) {
         PENDING.set(panel, {
           anchor: trigger,
           focus: event.detail === 0
@@ -2113,7 +2116,7 @@ function open(grid, panel, config) {
     return;
   }
   const opening = pending ?? { anchor: null, focus: false };
-  const anchor = opening.anchor ?? grid.querySelector(`[popovertarget="${panel.id}"]`);
+  const anchor = opening.anchor ?? invokers(grid, panel)[0] ?? null;
   if (previous?.anchor instanceof HTMLElement && previous.anchor !== anchor) {
     expand(panel, previous.anchor, false);
   }
@@ -2157,9 +2160,8 @@ function release(grid, panel, anchor) {
   if (active && active !== doc.body && !panel.contains(active)) {
     return;
   }
-  const invokers = grid.querySelectorAll(`[popovertarget="${panel.id}"]`);
-  const target = anchor.isConnected ? anchor : invokers.length === 1 ? invokers[0] : null;
-  target?.focus();
+  const fallback = anchor.isConnected ? [] : invokers(grid, panel);
+  (anchor.isConnected ? anchor : fallback.length === 1 ? fallback[0] : null)?.focus();
 }
 function expand(panel, anchor, expanded) {
   if (anchor.hasAttribute("aria-expanded") && anchor.getAttribute("popovertarget") === panel.id) {
@@ -3788,6 +3790,7 @@ class DataGrid extends base_element_default {
     }
     this.#cancelTextInputs(panel);
     panel.replaceChildren();
+    releasePopovers(this);
   }
   #filterPanelToggling(event) {
     if (event.newState === "closed") {
@@ -5745,13 +5748,14 @@ class ContextMenu extends base_plugin_default {
       return null;
     }
     const sort = th.querySelector(":scope > .dg-sort");
+    const title = [...th.childNodes].filter((node) => !(node instanceof Element && [...node.classList].some((name) => name.startsWith("dg-"))));
+    const interactive = sort ? sort.querySelector(INTERACTIVE) : title.some((node) => node instanceof Element && (node.matches(INTERACTIVE) || node.querySelector(INTERACTIVE)));
+    if (interactive) {
+      return null;
+    }
     if (sort) {
       sort.classList.replace("dg-sort", "dg-column-menu-toggle");
       return sort;
-    }
-    const title = [...th.childNodes].filter((node) => !(node instanceof Element && [...node.classList].some((name) => name.startsWith("dg-"))));
-    if (title.some((node) => node instanceof Element && (node.matches(INTERACTIVE) || node.querySelector(INTERACTIVE)))) {
-      return null;
     }
     const doc = this.grid.ownerDocument;
     const button = doc.createElement("button");

@@ -58,13 +58,13 @@ Notes:
   (`0.2` displays as `20`).
 - An explicit `filterType` always wins; custom `renderFilterCell` implementations
   remain the top escape hatch.
-- A `renderFilterCell` control joins the grid's filter controls when it is an
-  `<input>` or `<select>` with an id starting with `dg-filter` and a `data-name`
-  set to the column field: inputs apply `contains` after `filterDelay`, selects
-  apply `eq` on change, and `filterData()` / `clearFilters()` read and empty it.
-  Any other control is application-owned: it applies its filter with
-  `setQuery()` and keeps itself in sync with the query; `clearFilters()` does
-  not reset it.
+- A `renderFilterCell` element joins the grid's filter controls when its id
+  starts with `dg-filter` and its `data-name` is the column field, whatever its
+  tag: a `<select>` applies `eq` on change, any other element applies
+  `contains` from its `value` after `filterDelay`, and `filterData()` /
+  `clearFilters()` read and empty it. An application-owned control avoids that
+  id prefix (or omits `data-name`): it applies its filter with `setQuery()` and
+  keeps itself in sync with the query; `clearFilters()` does not reset it.
 
 ## Text query syntax
 

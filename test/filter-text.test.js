@@ -49,4 +49,9 @@ test("a chip shows ranges and emptiness, and the row syntax for the other types"
     expect(
         filterDisplayText({ operator: "between", value: [0.1, 0.5] }, context({ type: "number", percent: true })),
     ).toBe("10–50");
+    // Binary rounding never reaches the chip: 0.29 * 100 is 28.999999999999996.
+    expect(
+        filterDisplayText({ operator: "between", value: [0.29, 0.575] }, context({ type: "number", percent: true })),
+    ).toBe("29–57.5");
+    expect(filterControlText("number", true, { operator: "gt", value: 0.29 })).toBe(">29");
 });

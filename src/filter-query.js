@@ -396,14 +396,17 @@ export function filterControlText(mode, percent, filter) {
 }
 
 /**
- * Percents are stored as fractions and shown on their visible scale.
+ * Percents are stored as fractions and shown on their visible scale, rounded
+ * to 15 significant digits so `0.29` reads `29`, not `28.999999999999996`.
  * @param {any} value
  * @param {Boolean} percent
  * @returns {any}
  */
 function visibleNumber(value, percent) {
     const number = Number(value);
-    return percent && value !== null && value !== "" && Number.isFinite(number) ? number * 100 : value;
+    return percent && value !== null && value !== "" && Number.isFinite(number)
+        ? Number((number * 100).toPrecision(15))
+        : value;
 }
 
 /**

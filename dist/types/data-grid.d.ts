@@ -177,10 +177,11 @@ export type Column = {
     renderHeaderCell?: (th: HTMLTableCellElement, ctx: CellContext) => void;
     /**
      * - optional custom filter cell renderer
-     * (the core creates the <th>). The grid reads a control only when it is an `<input>` or `<select>` whose id starts with
-     * `dg-filter` and whose `data-name` is the column field: an input applies `contains` after `filterDelay`, a select `eq`
-     * on change, and `filterData()` / `clearFilters()` read and empty it. Any other control is application-owned: it
-     * applies its filter through `setQuery()` and follows the query on its own, `clearFilters()` does not reset it
+     * (the core creates the <th>). Any element whose id starts with `dg-filter` and whose `data-name` is the column field
+     * is a grid filter control, whatever its tag: a `<select>` applies `eq` on change, any other element `contains` from
+     * its `value` after `filterDelay`, and `filterData()` / `clearFilters()` read and empty it. An application-owned
+     * control avoids that id prefix (or omits `data-name`): it applies its filter through `setQuery()` and follows the
+     * query on its own, `clearFilters()` does not reset it
      */
     renderFilterCell?: (th: HTMLTableCellElement, ctx: CellContext) => void;
     /**

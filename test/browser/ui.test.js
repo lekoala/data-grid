@@ -816,7 +816,8 @@ test.skipIf(IS_WINDOWS)(
             window.removedMenu = ${grid}.querySelector('.dg-column-menu');
             ${grid}.remove();
         })()`);
-        await v.evaluate("new Promise((resolve) => requestAnimationFrame(() => resolve()))");
+        // The grid releases its panels in its deferred disconnect.
+        await waitFor(v, `!${followed}`);
         expect(await read(v, followed)).toBe(false);
     },
     TIMEOUT,

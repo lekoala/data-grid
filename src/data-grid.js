@@ -132,10 +132,11 @@ const defaultControlClasses = { button: "", action: "", input: "", select: "", c
  * browsers fall back to a single select emitting `eq`
  * @property {(th: HTMLTableCellElement, ctx: CellContext) => void} [renderHeaderCell] - optional custom header cell renderer (the core creates the <th>)
  * @property {(th: HTMLTableCellElement, ctx: CellContext) => void} [renderFilterCell] - optional custom filter cell renderer
- * (the core creates the <th>). The grid reads a control only when it is an `<input>` or `<select>` whose id starts with
- * `dg-filter` and whose `data-name` is the column field: an input applies `contains` after `filterDelay`, a select `eq`
- * on change, and `filterData()` / `clearFilters()` read and empty it. Any other control is application-owned: it
- * applies its filter through `setQuery()` and follows the query on its own, `clearFilters()` does not reset it
+ * (the core creates the <th>). Any element whose id starts with `dg-filter` and whose `data-name` is the column field
+ * is a grid filter control, whatever its tag: a `<select>` applies `eq` on change, any other element `contains` from
+ * its `value` after `filterDelay`, and `filterData()` / `clearFilters()` read and empty it. An application-owned
+ * control avoids that id prefix (or omits `data-name`): it applies its filter through `setQuery()` and follows the
+ * query on its own, `clearFilters()` does not reset it
  * @property {(ctx: CellContext) => RenderContent} [renderCell] - optional custom cell renderer returning content (primitive -> textContent, Node -> append, { html } -> innerHTML)
  * @property {(ctx: EditorContext) => RenderContent} [renderEditor] - replace the built-in editable controls with an application-owned editor for this column (EditableColumn module). Only used when the column is `editable`; display stays `format`/`renderCell`. Content follows the same RenderContent protocol.
  */
@@ -2765,6 +2766,8 @@ class DataGrid extends BaseElement {
         }
         this.#cancelTextInputs(panel);
         panel.replaceChildren();
+        // A multi-select left open in the panel closes on a detached node.
+        releasePopovers(this);
     }
 
     /**
