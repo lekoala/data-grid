@@ -134,12 +134,16 @@ Available locales: `en`, `fr`, `nl`, `de`, `es`, `it`, `pt-BR`, `pt-PT`,
 
 Available labels: `itemsPerPage`, `gotoPage`, `gotoFirstPage`, `gotoPrevPage`,
 `gotoNextPage`, `gotoLastPage`, `pageRange`, `pageStatus`, `resultCount`,
-`loadMore`, `loadedCount`, `loadedCountUnknown`,
-`selectedCount`, `selectAll`, `selectRow`, `selectionActions`, `selectAllResults`,
-`selectAllMatching`, `allSelected`, `allSelectedExcept`, `clearSelection`, `toggleActions`, `resizeColumn`,
-`showDetails`, `hideDetails`, `showHiddenColumns`, `hideHiddenColumns`, `search`,
-`noData`, `noResults`, `loading`, `areYouSure`, `networkError`, `booleanTrue`, `booleanFalse`,
-`closeDialog`.
+`loadMore`, `loadedCount`, `loadedCountUnknown`, `selectedCount`, `selectAll`,
+`selectRow`, `selectionActions`, `selectAllResults`, `selectAllMatching`,
+`allSelected`, `allSelectedExcept`, `clearSelection`, `toggleActions`,
+`showDetails`, `hideDetails`, `closeDialog`, `showHiddenColumns`,
+`hideHiddenColumns`, `resizeColumn`, `columnActions`, `sortAscending`,
+`sortDescending`, `clearSort`, `clearFilter`, `hideColumn`, `moveColumnLeft`,
+`moveColumnRight`, `fitColumn`, `columns`, `columnFolded`, `filters`,
+`filterColumn`, `filterChip`, `filterEmpty`, `filterNotEmpty`, `activeFilters`,
+`removeFilter`, `clearFilters`, `search`, `noData`, `noResults`, `loading`,
+`areYouSure`, `networkError`, `booleanTrue`, `booleanFalse`.
 
 `noResults` (`No results for "{query}"`) replaces `noData` when a search is
 active and yields nothing, unless `options.noData` overrides both.

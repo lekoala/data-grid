@@ -97,6 +97,50 @@ test("the filter row stays the default: no Filters button, no chip for a filter 
     expect(panel(grid)).toBeNull();
 });
 
+test("row mode keeps chips for filters its visible controls cannot represent", async () => {
+    class SelectColumn {
+        extendColumns(columns) {
+            columns.push({
+                field: "kind",
+                title: "Kind",
+                filterType: "select",
+                filterList: [{ value: "a", text: "Alpha" }],
+            });
+        }
+    }
+    DataGrid.unregisterPlugins();
+    DataGrid.registerPlugins({ SelectColumn });
+    const grid = new DataGrid({
+        columns: [
+            { field: "name", title: "Name" },
+            {
+                field: "status",
+                title: "Status",
+                filterType: "select",
+                filterList: [{ value: "active", text: "Active" }],
+            },
+            { field: "state", title: "State", attr: "data-state" },
+        ],
+        dataSource: new ArrayDataSource(rows),
+        filterable: true,
+        initialQuery: {
+            filters: {
+                name: { operator: "empty" },
+                status: { operator: "eq", value: "missing" },
+                state: { operator: "contains", value: "x" },
+                kind: { operator: "neq", value: "a" },
+            },
+        },
+    });
+    DataGrid.unregisterPlugins();
+    grids.push(grid);
+    document.body.appendChild(grid);
+    await new Promise((resolve) => grid.addEventListener("connected", resolve, { once: true }));
+
+    expect(rowControl(grid, "name").value).toBe("");
+    expect(chips(grid)).toEqual(["Name: empty", "Status: missing", "State: x", "Kind: !=Alpha"]);
+});
+
 test("with the filter row, a hidden column's filter shows as a chip until it is visible again", async () => {
     const grid = await makeGrid({ initialQuery: { filters: { status: { operator: "eq", value: "active" } } } });
     grid.hideColumn("status");
@@ -222,6 +266,114 @@ test("a custom filter cell keeps the accessible row instead of the menu presenta
     expect(filterRow(grid).hidden).toBe(false);
     expect(filtersToggle(grid)).toBeNull();
     expect(grid.querySelector("#dg-filter-custom-status")).not.toBeNull();
+});
+
+test("a plugin custom filter cell keeps the accessible row instead of the menu presentation", async () => {
+    class CustomFilterColumns {
+        constructor(grid) {
+            this.grid = grid;
+        }
+
+        extendColumns(columns) {
+            columns.push({
+                field: "extra",
+                title: "Extra",
+                renderFilterCell(th) {
+                    const input = document.createElement("input");
+                    input.id = "dg-filter-plugin-extra";
+                    input.dataset.name = "extra";
+                    th.appendChild(input);
+                },
+            });
+        }
+    }
+    DataGrid.unregisterPlugins();
+    DataGrid.registerPlugins({ CustomFilterColumns });
+    const grid = new DataGrid({
+        columns: [{ field: "name", title: "Name" }],
+        dataSource: new ArrayDataSource(rows),
+        filterable: true,
+        filterDisplay: "menu",
+    });
+    DataGrid.unregisterPlugins();
+    grids.push(grid);
+    document.body.appendChild(grid);
+    await new Promise((resolve) => grid.addEventListener("connected", resolve, { once: true }));
+
+    expect(grid.hasFilterPanel()).toBe(false);
+    expect(filterRow(grid).hidden).toBe(false);
+    expect(filtersToggle(grid)).toBeNull();
+    expect(grid.querySelector("#dg-filter-plugin-extra")).not.toBeNull();
+});
+
+test("panel and chips resolve plugin columns from the rendered projection without extending them again", async () => {
+    let extensions = 0;
+    class ProjectedColumns {
+        constructor(grid) {
+            this.grid = grid;
+        }
+
+        extendColumns(columns) {
+            extensions++;
+            columns.push({
+                field: "kind",
+                title: "Kind",
+                filterType: "select",
+                filterList: [{ value: "a", text: "Alpha" }],
+            });
+        }
+    }
+    DataGrid.unregisterPlugins();
+    DataGrid.registerPlugins({ ProjectedColumns });
+    const grid = new DataGrid({
+        columns: [{ field: "name", title: "Name" }],
+        dataSource: new ArrayDataSource(rows),
+        filterable: true,
+        filterDisplay: "menu",
+        initialQuery: { filters: { kind: { operator: "eq", value: "a" } } },
+    });
+    DataGrid.unregisterPlugins();
+    grids.push(grid);
+    document.body.appendChild(grid);
+    await new Promise((resolve) => grid.addEventListener("connected", resolve, { once: true }));
+
+    expect(chips(grid)).toEqual(["Kind: Alpha"]);
+    const renderedExtensions = extensions;
+    await grid.refresh();
+    expect(extensions).toBe(renderedExtensions);
+    grid.showFilters();
+    expect(panelLabels(grid)).toEqual(["Name", "Kind"]);
+    expect(extensions).toBe(renderedExtensions);
+});
+
+test("an early filter projection does not freeze inferred columns", async () => {
+    class EarlyVirtualColumn {
+        extendColumns(columns) {
+            columns.push({
+                id: "$early",
+                virtual: true,
+                position: "end",
+                title: "",
+                renderCell: () => "virtual",
+            });
+        }
+    }
+    DataGrid.unregisterPlugins();
+    DataGrid.registerPlugins({ EarlyVirtualColumn });
+    const grid = new DataGrid({
+        columns: [],
+        dataSource: new ArrayDataSource(rows),
+        filterable: true,
+        filterDisplay: "menu",
+    });
+    DataGrid.unregisterPlugins();
+    grids.push(grid);
+    document.body.appendChild(grid);
+    grid.hasFilterPanel();
+    await new Promise((resolve) => grid.addEventListener("connected", resolve, { once: true }));
+
+    expect(grid.querySelector('thead th[data-column-id="name"]')).not.toBeNull();
+    expect(grid.querySelector('tbody td[data-column-id="name"]')).not.toBeNull();
 });
 
 test("a custom filter control joins filterData() and clearFilters() only through the id contract", async () => {

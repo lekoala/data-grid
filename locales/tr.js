@@ -43,6 +43,8 @@ const labels = {
     filters: "Filtreler",
     filterColumn: "Filtrele…",
     filterChip: "{column}: {value}",
+    filterEmpty: "boş",
+    filterNotEmpty: "boş değil",
     activeFilters: "Etkin filtreler",
     removeFilter: "{filter} filtresini kaldır",
     clearFilters: "Filtreleri temizle",

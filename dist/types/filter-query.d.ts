@@ -41,6 +41,16 @@ export declare function formatDateFilterQuery(filter: FilterState | undefined): 
  */
 export declare function filterControlText(mode: string, percent: boolean, filter: FilterState): string;
 /**
+ * Whether the grid-owned control for a mode can faithfully show a canonical
+ * filter. Custom renderers are the caller's contract, not part of this rule.
+ * @param {String} mode The control's resolved filter mode
+ * @param {Boolean} percent
+ * @param {FilterState} filter
+ * @param {Array<import("./data-source.js").FilterOption>} [options]
+ * @returns {Boolean}
+ */
+export declare function filterControlCanRepresent(mode: string, percent: boolean, filter: FilterState, options?: Array<import("./data-source.js").FilterOption>): boolean;
+/**
  * The readable value of a filter, as an active filter chip shows it: option
  * labels for selects and booleans, the filter row syntax for the others.
  * Non-default operators keep their compact prefix ("!=Active"), so a `neq`
@@ -50,7 +60,7 @@ export declare function filterControlText(mode: string, percent: boolean, filter
  * @param {String} context.type The column's filter type
  * @param {Boolean} context.percent
  * @param {Array<import("./data-source.js").FilterOption>} context.options Select options
- * @param {{ booleanTrue: String, booleanFalse: String }} context.labels
+ * @param {{ booleanTrue: String, booleanFalse: String, filterEmpty: String, filterNotEmpty: String }} context.labels
  * @returns {String}
  */
 export declare function filterDisplayText(filter: FilterState, { type, percent, options, labels }: {
@@ -60,6 +70,8 @@ export declare function filterDisplayText(filter: FilterState, { type, percent, 
     labels: {
         booleanTrue: string;
         booleanFalse: string;
+        filterEmpty: string;
+        filterNotEmpty: string;
     };
 }): string;
 //# sourceMappingURL=filter-query.d.ts.map

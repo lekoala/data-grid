@@ -43,6 +43,8 @@ const labels = {
     filters: "Фильтры",
     filterColumn: "Фильтровать…",
     filterChip: "{column}: {value}",
+    filterEmpty: "пусто",
+    filterNotEmpty: "не пусто",
     activeFilters: "Активные фильтры",
     removeFilter: "Удалить фильтр {filter}",
     clearFilters: "Сбросить фильтры",

@@ -876,6 +876,31 @@ var DATE_COMPARISON_RULES = {
   lt: { bound: "start", upper: false },
   lte: { bound: "end", upper: true }
 };
+var CONTROL_TEXT_OPERATORS = new Set([
+  "eq",
+  "neq",
+  "contains",
+  "notContains",
+  "startsWith",
+  "notStartsWith",
+  "endsWith",
+  "notEndsWith",
+  "lt",
+  "lte",
+  "gt",
+  "gte"
+]);
+var CONTROL_DATE_OPERATORS = new Set([
+  "eq",
+  "neq",
+  "startsWith",
+  "notStartsWith",
+  "lt",
+  "lte",
+  "gt",
+  "gte",
+  "between"
+]);
 var LEADING_QUERY_CHARS = "!=<>%";
 function isEscapedAt(value, index) {
   let slashes = 0;
@@ -1126,13 +1151,35 @@ function filterControlText(mode, percent, filter) {
   }
   return String(visibleNumber(filter.value, percent) ?? "");
 }
+function filterControlCanRepresent(mode, percent, filter, options = []) {
+  const value = filter.value;
+  const scalar = value !== undefined && value !== null && value !== "" && !Array.isArray(value);
+  if (mode === "multi") {
+    return filter.operator === "in" && Array.isArray(value) && value.length > 0 && value.every((item) => options.some((option) => String(option.value) === String(item)));
+  }
+  if (mode === "boolean") {
+    const controlValue = filterControlText(mode, percent, filter);
+    return filter.operator === "eq" && (controlValue === "true" || controlValue === "false");
+  }
+  if (mode === "select") {
+    const controlValue = filterControlText(mode, percent, filter);
+    return filter.operator === "eq" && scalar && options.some((option) => String(option.value) === controlValue);
+  }
+  if (mode === "date") {
+    return CONTROL_DATE_OPERATORS.has(filter.operator) && formatDateFilterQuery(filter) !== "";
+  }
+  return CONTROL_TEXT_OPERATORS.has(filter.operator) && scalar;
+}
 function visibleNumber(value, percent) {
   const number = Number(value);
   return percent && value !== null && value !== "" && Number.isFinite(number) ? Number((number * 100).toPrecision(15)) : value;
 }
 function filterDisplayText(filter, { type, percent, options, labels }) {
-  if (filter.operator === "empty" || filter.operator === "notEmpty") {
-    return filter.operator;
+  if (filter.operator === "empty") {
+    return labels.filterEmpty;
+  }
+  if (filter.operator === "notEmpty") {
+    return labels.filterNotEmpty;
   }
   if (filter.operator === "between" && Array.isArray(filter.value)) {
     return filter.value.map((value) => visibleNumber(value, percent)).join("–");
@@ -1210,6 +1257,8 @@ var DEFAULT_LABELS = {
   filters: "Filters",
   filterColumn: "Filter…",
   filterChip: "{column}: {value}",
+  filterEmpty: "empty",
+  filterNotEmpty: "not empty",
   activeFilters: "Active filters",
   removeFilter: "Remove filter {filter}",
   clearFilters: "Clear filters",
@@ -2892,6 +2941,12 @@ class DataGrid extends base_element_default {
   getColumns() {
     return this.#columns;
   }
+  #ensureColumnProjection() {
+    if (!this.#columns.length) {
+      this.#columns = this.buildColumns();
+    }
+    return this.#columns;
+  }
   getPlugin(name) {
     return this.#plugins[name];
   }
@@ -3310,6 +3365,7 @@ class DataGrid extends base_element_default {
     if (inferredColumns) {
       const fields = Object.keys(this.rows[0]).filter((field) => field !== "$actions");
       this.options.columns = this.convertColumns(fields);
+      this.#columns = [];
     } else {
       this.options.columns = this.convertColumns(this.options.columns);
     }
@@ -3557,7 +3613,7 @@ class DataGrid extends base_element_default {
     if (!this.options.filterable || this.options.filterDisplay !== "menu" || !supportsPopover()) {
       return false;
     }
-    return !this.convertColumns(this.options.columns).some((column) => column.field && column.renderFilterCell && this.isColumnFilterable(column));
+    return !this.#ensureColumnProjection().some((column) => column.field && column.renderFilterCell && this.isColumnFilterable(column));
   }
   showFilters(field = null, anchor = null) {
     if (!this.hasFilterPanel() || !this.isConnected) {
@@ -3574,7 +3630,7 @@ class DataGrid extends base_element_default {
     return true;
   }
   #renderFilterChrome() {
-    if (!this.thead || !this.isConnected) {
+    if (!this.thead || !this.isConnected || !this.headerRow) {
       return;
     }
     const toggle = this.querySelector(":scope > .dg-topbar .dg-filters-toggle");
@@ -3716,14 +3772,32 @@ class DataGrid extends base_element_default {
       }
     }
   }
+  #rowControlRepresentsFilter(column, state) {
+    if (column.attr || !this.isColumnFilterable(column) || isColumnHidden(column)) {
+      return false;
+    }
+    if (column.renderFilterCell) {
+      return true;
+    }
+    const type = getColumnFilterType(column);
+    const mode = type === "select" && column.filterMultiple && supportsPopover() ? "multi" : type;
+    const options = type === "select" ? this.getFilterOptions(column) : [];
+    return filterControlCanRepresent(mode, Boolean(isPercentColumn(column)), state, options);
+  }
   #filterChipItems(all) {
     if (!this.options.filterable) {
       return [];
     }
     const items = [];
+    const columnsByField = new Map;
+    for (const column of this.#ensureColumnProjection()) {
+      if (column.field && !columnsByField.has(column.field)) {
+        columnsByField.set(column.field, column);
+      }
+    }
     for (const [field, state] of Object.entries(this.#query.filters ?? {})) {
-      const column = this.getCol(field);
-      if (!all && column && this.isColumnFilterable(column) && !isColumnHidden(column)) {
+      const column = columnsByField.get(field) ?? null;
+      if (!all && column && this.#rowControlRepresentsFilter(column, state)) {
         continue;
       }
       const type = column ? getColumnFilterType(column) : "text";
@@ -3763,7 +3837,7 @@ class DataGrid extends base_element_default {
     this.#releaseFilterPanel();
     panel.setAttribute("aria-label", this.labels.filters);
     const filters = this.#query.filters ?? {};
-    const columns = this.buildColumns().filter((column) => column.field && !column.attr && !column.renderFilterCell && this.isColumnFilterable(column) && (field ? column.field === field : !column.hidden || filters[column.field] !== undefined));
+    const columns = this.#ensureColumnProjection().filter((column) => column.field && !column.attr && !column.renderFilterCell && this.isColumnFilterable(column) && (field ? column.field === field : !column.hidden || filters[column.field] !== undefined));
     for (const column of columns) {
       const row = document.createElement("div");
       row.className = "dg-filter-panel-field";
@@ -5207,7 +5281,7 @@ class DataGrid extends base_element_default {
   }
   renderBody() {
     this.log("render body");
-    this.#columns = this.buildColumns();
+    this.#ensureColumnProjection();
     this.runPlugins("beforeRender");
     const tbody = document.createElement("tbody");
     const prev = this.tbody;

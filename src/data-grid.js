@@ -22,7 +22,13 @@ import {
     parseDeclarativeTable,
     rowsFromTable,
 } from "./declarative-table.js";
-import { filterControlText, filterDisplayText, parseDateFilterQuery, parseTextFilterQuery } from "./filter-query.js";
+import {
+    filterControlCanRepresent,
+    filterControlText,
+    filterDisplayText,
+    parseDateFilterQuery,
+    parseTextFilterQuery,
+} from "./filter-query.js";
 import { DEFAULT_LABELS } from "./labels.js";
 import { normalizeQuery, sameQuery } from "./query-state.js";
 import { readStateBlock } from "./state-block.js";
@@ -362,6 +368,8 @@ const defaultControlClasses = { button: "", action: "", input: "", select: "", c
  * @property {String} filters - Filters panel and its topbar button (`filterDisplay: "menu"`)
  * @property {String} filterColumn - column menu, opens the Filters panel for that column
  * @property {String} filterChip - active filter chip, with {column} and {value}
+ * @property {String} filterEmpty - readable value of an `empty` filter
+ * @property {String} filterNotEmpty - readable value of a `notEmpty` filter
  * @property {String} activeFilters - accessible name of the active filter chips group
  * @property {String} removeFilter - chip remove button, with {filter} (the chip text)
  * @property {String} clearFilters - removes every active filter
@@ -1424,6 +1432,20 @@ class DataGrid extends BaseElement {
     }
 
     /**
+     * Normalized column projection shared by the rows and the filter row,
+     * panel and chips. Structural renders refresh `#columns`; other consumers
+     * reuse it. When the initial rows render before the chrome, the first use
+     * creates the projection; later row renders and panel openings reuse it.
+     * @returns {Column[]}
+     */
+    #ensureColumnProjection() {
+        if (!this.#columns.length) {
+            this.#columns = this.buildColumns();
+        }
+        return this.#columns;
+    }
+
+    /**
      * Return an instantiated plugin by its registration name.
      * @public
      * @param {String} name
@@ -2118,6 +2140,9 @@ class DataGrid extends BaseElement {
             // `$actions` is reserved for per-row actions, never a data column.
             const fields = Object.keys(this.rows[0]).filter((field) => field !== "$actions");
             this.options.columns = this.convertColumns(fields);
+            // Inference is a structural change: even a projection opened early
+            // for the Filters panel must not keep the pre-schema column list.
+            this.#columns = [];
         } else {
             this.options.columns = this.convertColumns(this.options.columns);
         }
@@ -2464,7 +2489,7 @@ class DataGrid extends BaseElement {
         // A custom filter renderer owns a filter-row cell. The panel has no
         // equivalent cell contract for it, so that combination keeps the row
         // instead of hiding the application's only control.
-        return !this.convertColumns(this.options.columns).some(
+        return !this.#ensureColumnProjection().some(
             (column) => column.field && column.renderFilterCell && this.isColumnFilterable(column),
         );
     }
@@ -2498,7 +2523,10 @@ class DataGrid extends BaseElement {
 
     /** The topbar Filters button and the active filter chips. */
     #renderFilterChrome() {
-        if (!this.thead || !this.isConnected) {
+        // Before the first header render there is no projection to present:
+        // renderTable() creates it and draws the chrome once, instead of
+        // extending plugins early only to rebuild the same columns at once.
+        if (!this.thead || !this.isConnected || !this.headerRow) {
             return;
         }
         const toggle = this.querySelector(":scope > .dg-topbar .dg-filters-toggle");
@@ -2669,6 +2697,27 @@ class DataGrid extends BaseElement {
     }
 
     /**
+     * Whether the visible filter row can represent this query filter. Custom
+     * renderers own their representation contract; grid-owned controls only
+     * cover the operators and values they can emit.
+     * @param {Column} column
+     * @param {FilterState} state
+     * @returns {Boolean}
+     */
+    #rowControlRepresentsFilter(column, state) {
+        if (column.attr || !this.isColumnFilterable(column) || isColumnHidden(column)) {
+            return false;
+        }
+        if (column.renderFilterCell) {
+            return true;
+        }
+        const type = getColumnFilterType(column);
+        const mode = type === "select" && column.filterMultiple && supportsPopover() ? "multi" : type;
+        const options = type === "select" ? this.getFilterOptions(column) : [];
+        return filterControlCanRepresent(mode, Boolean(isPercentColumn(column)), state, options);
+    }
+
+    /**
      * @param {Boolean} all Every active filter, or only those the row cannot show
      * @returns {Array<{ field: String, text: String }>}
      */
@@ -2677,9 +2726,16 @@ class DataGrid extends BaseElement {
             return [];
         }
         const items = [];
+        /** @type {Map<String, Column>} */
+        const columnsByField = new Map();
+        for (const column of this.#ensureColumnProjection()) {
+            if (column.field && !columnsByField.has(column.field)) {
+                columnsByField.set(column.field, column);
+            }
+        }
         for (const [field, state] of Object.entries(this.#query.filters ?? {})) {
-            const column = this.getCol(field);
-            if (!all && column && this.isColumnFilterable(column) && !isColumnHidden(column)) {
+            const column = columnsByField.get(field) ?? null;
+            if (!all && column && this.#rowControlRepresentsFilter(column, /** @type {FilterState} */ (state))) {
                 continue;
             }
             const type = column ? getColumnFilterType(column) : "text";
@@ -2727,7 +2783,7 @@ class DataGrid extends BaseElement {
         this.#releaseFilterPanel();
         panel.setAttribute("aria-label", this.labels.filters);
         const filters = this.#query.filters ?? {};
-        const columns = this.buildColumns().filter(
+        const columns = this.#ensureColumnProjection().filter(
             (column) =>
                 column.field &&
                 !column.attr &&
@@ -5083,7 +5139,7 @@ class DataGrid extends BaseElement {
      */
     renderBody() {
         this.log("render body");
-        this.#columns = this.buildColumns();
+        this.#ensureColumnProjection();
         this.runPlugins("beforeRender");
 
         const tbody = document.createElement("tbody");

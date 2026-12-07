@@ -34,8 +34,11 @@ not documented.
 
   The right click no longer opens the visibility list directly. `.dg-context-menu` is replaced by `.dg-column-menu`
   and `.dg-columns-menu`.
+- Row renders reuse the normalized column projection instead of extending plugin columns again; `extendColumns` is a
+  structural-render hook. The header, rows, filter row, filter panel and chips now resolve the same column list.
 - Hiding a filtered column no longer hides its filter: with the filter row, the filters of hidden or folded
-  columns show as chips under the topbar controls, with a × to remove them.
+  columns, and the filter states their visible control cannot represent, show as chips under the topbar controls,
+  with a × to remove them.
 - `filterData()` commits the rendered filter controls into the query and keeps the filters that no control shows,
   instead of rebuilding `query.filters` from the controls alone: a filter set from code on a column without a
   filter control is no longer dropped. `clearFilters()` clears the query directly and drops the pending typing of
@@ -64,7 +67,8 @@ not documented.
   gets "Filter…" for its own field, and the active filters show as chips (click to edit, × to remove, "Clear
   filters").
   It needs Popover; older browsers keep the row. `showFilters(field?, anchor?)` opens the panel from code. New
-  labels: `filters`, `filterColumn`, `filterChip`, `activeFilters`, `removeFilter`, `clearFilters`.
+  labels: `filters`, `filterColumn`, `filterChip`, `filterEmpty`, `filterNotEmpty`, `activeFilters`, `removeFilter`,
+  `clearFilters`.
 - `demo/controls.html`, a lab page showing the controls of each capability set at several component widths,
   themes, densities and directions, with a mobile scenario (responsive priorities, column menus, selection).
 

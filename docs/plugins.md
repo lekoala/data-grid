@@ -11,7 +11,7 @@ Any object exposing one of these methods is a plugin (duck typing):
 |------------------------------|----------------------------------------------|
 | `connected()`                | the grid connects (`_connected`)             |
 | `disconnected()`             | the grid disconnects                         |
-| `extendColumns(columns)`     | before a render, to inject/configure columns |
+| `extendColumns(columns)`     | before the table structure renders           |
 | `updateLabels()`             | the grid refreshes its translated labels     |
 | `beforeRender()`             | before a render cycle                        |
 | `afterRender(context)`       | after a render (`"table"` or `"body"`)       |
@@ -161,9 +161,10 @@ including when `collapseActions` is requested; no business action depends on
 floating UI.
 
 `ColumnResizer` tracks Pointer Events with pointer capture, so mouse and touch
-both resize (coarse pointers get a wider hit area). `ColumnResizer` and
-`DraggableHeaders` are deliberately pointer-driven with no keyboard or ARIA
-alternative: set widths through `column.width` and order through the
+both resize (coarse pointers get a wider hit area). The drag interactions
+themselves stay deliberately pointer-driven; with `menu` enabled, the column
+menu's move and fit actions are their keyboard and touch alternative. Without
+`menu`, set widths through `column.width` and order through the
 `options.columns` array followed by `renderTable()` instead — both are
 persisted by `SaveState`.
 

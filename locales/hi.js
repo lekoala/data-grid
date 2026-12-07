@@ -43,6 +43,8 @@ const labels = {
     filters: "फ़िल्टर",
     filterColumn: "फ़िल्टर करें…",
     filterChip: "{column}: {value}",
+    filterEmpty: "खाली",
+    filterNotEmpty: "खाली नहीं",
     activeFilters: "सक्रिय फ़िल्टर",
     removeFilter: "फ़िल्टर {filter} हटाएँ",
     clearFilters: "फ़िल्टर साफ़ करें",

@@ -43,6 +43,8 @@ const labels = {
     filters: "عوامل التصفية",
     filterColumn: "تصفية…",
     filterChip: "{column}: {value}",
+    filterEmpty: "فارغ",
+    filterNotEmpty: "غير فارغ",
     activeFilters: "عوامل التصفية النشطة",
     removeFilter: "إزالة عامل التصفية {filter}",
     clearFilters: "مسح عوامل التصفية",
