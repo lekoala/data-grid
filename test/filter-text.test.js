@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { filterControlText, filterDisplayText } from "../src/filter-query.js";
+import { filterControlCanRepresent, filterControlText, filterDisplayText } from "../src/filter-query.js";
 
 const labels = { booleanTrue: "Yes", booleanFalse: "No", filterEmpty: "empty", filterNotEmpty: "not empty" };
 const options = [
@@ -38,6 +38,18 @@ test("a chip keeps a non-default operator explicit instead of presenting it as e
     expect(filterDisplayText({ operator: "contains", value: "act" }, context({ type: "select", options }))).toBe(
         "contains act",
     );
+});
+
+test("a grid-owned control only represents the filter states it can emit", () => {
+    expect(filterControlCanRepresent("text", { operator: "contains", value: "Ad" })).toBe(true);
+    expect(filterControlCanRepresent("text", { operator: "empty" })).toBe(false);
+    expect(filterControlCanRepresent("text", { operator: "in", value: ["a"] })).toBe(false);
+    expect(filterControlCanRepresent("select", { operator: "eq", value: "active" })).toBe(true);
+    expect(filterControlCanRepresent("select", { operator: "neq", value: "active" })).toBe(false);
+    expect(filterControlCanRepresent("multi", { operator: "in", value: ["active"] })).toBe(true);
+    expect(filterControlCanRepresent("multi", { operator: "eq", value: "active" })).toBe(false);
+    expect(filterControlCanRepresent("date", { operator: "between", value: ["2024-01-01", "2024-12-31"] })).toBe(true);
+    expect(filterControlCanRepresent("date", { operator: "between", value: ["2024-01-02", "2024-12-30"] })).toBe(false);
 });
 
 test("a chip shows ranges and emptiness, and the row syntax for the other types", () => {

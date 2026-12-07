@@ -876,6 +876,21 @@ var DATE_COMPARISON_RULES = {
   lt: { bound: "start", upper: false },
   lte: { bound: "end", upper: true }
 };
+var CONTROL_TEXT_OPERATORS = new Set([
+  "eq",
+  "neq",
+  "contains",
+  "notContains",
+  "startsWith",
+  "notStartsWith",
+  "endsWith",
+  "notEndsWith",
+  "lt",
+  "lte",
+  "gt",
+  "gte"
+]);
+var CONTROL_DATE_OPERATORS = new Set([...CONTROL_TEXT_OPERATORS, "between"]);
 var LEADING_QUERY_CHARS = "!=<>%";
 function isEscapedAt(value, index) {
   let slashes = 0;
@@ -1125,6 +1140,20 @@ function filterControlText(mode, percent, filter) {
     return formatDateFilterQuery(filter);
   }
   return String(visibleNumber(filter.value, percent) ?? "");
+}
+function filterControlCanRepresent(mode, filter) {
+  const value = filter.value;
+  const scalar = value !== undefined && value !== null && value !== "" && !Array.isArray(value);
+  if (mode === "multi") {
+    return filter.operator === "in" && Array.isArray(value) && value.length > 0;
+  }
+  if (mode === "select" || mode === "boolean") {
+    return filter.operator === "eq" && scalar;
+  }
+  if (mode === "date") {
+    return CONTROL_DATE_OPERATORS.has(filter.operator) && formatDateFilterQuery(filter) !== "";
+  }
+  return CONTROL_TEXT_OPERATORS.has(filter.operator) && scalar;
 }
 function visibleNumber(value, percent) {
   const number = Number(value);
@@ -3728,6 +3757,17 @@ class DataGrid extends base_element_default {
       }
     }
   }
+  #rowControlRepresentsFilter(column, state) {
+    if (column.attr || !this.isColumnFilterable(column) || isColumnHidden(column)) {
+      return false;
+    }
+    if (column.renderFilterCell) {
+      return true;
+    }
+    const type = getColumnFilterType(column);
+    const mode = type === "select" && column.filterMultiple && supportsPopover() ? "multi" : type;
+    return filterControlCanRepresent(mode, state);
+  }
   #filterChipItems(all) {
     if (!this.options.filterable) {
       return [];
@@ -3741,7 +3781,7 @@ class DataGrid extends base_element_default {
     }
     for (const [field, state] of Object.entries(this.#query.filters ?? {})) {
       const column = columnsByField.get(field) ?? null;
-      if (!all && column && this.isColumnFilterable(column) && !isColumnHidden(column)) {
+      if (!all && column && this.#rowControlRepresentsFilter(column, state)) {
         continue;
       }
       const type = column ? getColumnFilterType(column) : "text";

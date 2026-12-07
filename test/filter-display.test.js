@@ -97,6 +97,43 @@ test("the filter row stays the default: no Filters button, no chip for a filter 
     expect(panel(grid)).toBeNull();
 });
 
+test("row mode keeps chips for filters its visible controls cannot represent", async () => {
+    class SelectColumn {
+        extendColumns(columns) {
+            columns.push({
+                field: "kind",
+                title: "Kind",
+                filterType: "select",
+                filterList: [{ value: "a", text: "Alpha" }],
+            });
+        }
+    }
+    DataGrid.unregisterPlugins();
+    DataGrid.registerPlugins({ SelectColumn });
+    const grid = new DataGrid({
+        columns: [
+            { field: "name", title: "Name" },
+            { field: "state", title: "State", attr: "data-state" },
+        ],
+        dataSource: new ArrayDataSource(rows),
+        filterable: true,
+        initialQuery: {
+            filters: {
+                name: { operator: "empty" },
+                state: { operator: "contains", value: "x" },
+                kind: { operator: "neq", value: "a" },
+            },
+        },
+    });
+    DataGrid.unregisterPlugins();
+    grids.push(grid);
+    document.body.appendChild(grid);
+    await new Promise((resolve) => grid.addEventListener("connected", resolve, { once: true }));
+
+    expect(rowControl(grid, "name").value).toBe("");
+    expect(chips(grid)).toEqual(["Name: empty", "State: x", "Kind: !=Alpha"]);
+});
+
 test("with the filter row, a hidden column's filter shows as a chip until it is visible again", async () => {
     const grid = await makeGrid({ initialQuery: { filters: { status: { operator: "eq", value: "active" } } } });
     grid.hideColumn("status");

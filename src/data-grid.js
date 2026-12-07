@@ -22,7 +22,13 @@ import {
     parseDeclarativeTable,
     rowsFromTable,
 } from "./declarative-table.js";
-import { filterControlText, filterDisplayText, parseDateFilterQuery, parseTextFilterQuery } from "./filter-query.js";
+import {
+    filterControlCanRepresent,
+    filterControlText,
+    filterDisplayText,
+    parseDateFilterQuery,
+    parseTextFilterQuery,
+} from "./filter-query.js";
 import { DEFAULT_LABELS } from "./labels.js";
 import { normalizeQuery, sameQuery } from "./query-state.js";
 import { readStateBlock } from "./state-block.js";
@@ -2691,6 +2697,26 @@ class DataGrid extends BaseElement {
     }
 
     /**
+     * Whether the visible filter row can represent this query filter. Custom
+     * renderers own their representation contract; grid-owned controls only
+     * cover the operators and values they can emit.
+     * @param {Column} column
+     * @param {FilterState} state
+     * @returns {Boolean}
+     */
+    #rowControlRepresentsFilter(column, state) {
+        if (column.attr || !this.isColumnFilterable(column) || isColumnHidden(column)) {
+            return false;
+        }
+        if (column.renderFilterCell) {
+            return true;
+        }
+        const type = getColumnFilterType(column);
+        const mode = type === "select" && column.filterMultiple && supportsPopover() ? "multi" : type;
+        return filterControlCanRepresent(mode, state);
+    }
+
+    /**
      * @param {Boolean} all Every active filter, or only those the row cannot show
      * @returns {Array<{ field: String, text: String }>}
      */
@@ -2708,7 +2734,7 @@ class DataGrid extends BaseElement {
         }
         for (const [field, state] of Object.entries(this.#query.filters ?? {})) {
             const column = columnsByField.get(field) ?? null;
-            if (!all && column && this.isColumnFilterable(column) && !isColumnHidden(column)) {
+            if (!all && column && this.#rowControlRepresentsFilter(column, /** @type {FilterState} */ (state))) {
                 continue;
             }
             const type = column ? getColumnFilterType(column) : "text";

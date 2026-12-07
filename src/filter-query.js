@@ -22,6 +22,22 @@ const DATE_COMPARISON_RULES = {
     lte: { bound: "end", upper: true },
 };
 
+const CONTROL_TEXT_OPERATORS = new Set([
+    "eq",
+    "neq",
+    "contains",
+    "notContains",
+    "startsWith",
+    "notStartsWith",
+    "endsWith",
+    "notEndsWith",
+    "lt",
+    "lte",
+    "gt",
+    "gte",
+]);
+const CONTROL_DATE_OPERATORS = new Set([...CONTROL_TEXT_OPERATORS, "between"]);
+
 const LEADING_QUERY_CHARS = "!=<>%";
 
 /**
@@ -393,6 +409,28 @@ export function filterControlText(mode, percent, filter) {
         return formatDateFilterQuery(filter);
     }
     return String(visibleNumber(filter.value, percent) ?? "");
+}
+
+/**
+ * Whether the grid-owned control for a mode can faithfully show a canonical
+ * filter. Custom renderers are the caller's contract, not part of this rule.
+ * @param {String} mode The control's resolved filter mode
+ * @param {FilterState} filter
+ * @returns {Boolean}
+ */
+export function filterControlCanRepresent(mode, filter) {
+    const value = filter.value;
+    const scalar = value !== undefined && value !== null && value !== "" && !Array.isArray(value);
+    if (mode === "multi") {
+        return filter.operator === "in" && Array.isArray(value) && value.length > 0;
+    }
+    if (mode === "select" || mode === "boolean") {
+        return filter.operator === "eq" && scalar;
+    }
+    if (mode === "date") {
+        return CONTROL_DATE_OPERATORS.has(filter.operator) && formatDateFilterQuery(filter) !== "";
+    }
+    return CONTROL_TEXT_OPERATORS.has(filter.operator) && scalar;
 }
 
 /**
