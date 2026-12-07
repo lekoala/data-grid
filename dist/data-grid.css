@@ -1486,6 +1486,12 @@ data-grid[dir="rtl"] .dg-footer .dg-page-nav > .dg-select-field:not(.dg-host-sel
   padding: 0 .5em 0 calc(18px + .5em);
 }
 
+@container dg-footer (width <= 19rem) {
+  data-grid[dir="rtl"] .dg-footer .dg-page-nav > .dg-select-field:not(.dg-host-select) {
+    padding: 0;
+  }
+}
+
 data-grid[dir="rtl"] .dg-footer .dg-meta {
   text-align: right;
   margin-left: auto;

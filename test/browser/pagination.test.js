@@ -49,6 +49,41 @@ test.skipIf(IS_WINDOWS)(
 );
 
 test.skipIf(IS_WINDOWS)(
+    "the compact RTL page-size caret stays on the select",
+    async () => {
+        await using v = view();
+        await v.navigate(`${ensureServer()}/test/browser/fixtures/grid.html`);
+        await v.evaluate(`(async () => {
+            const { default: DataGrid, ArrayDataSource } = await import('/dist/data-grid.js');
+            const grid = new DataGrid({
+                columns: [{ field: 'name' }],
+                dataSource: new ArrayDataSource(Array.from({ length: 30 }, (_, i) => ({ id: i, name: 'Row ' + i }))),
+                dir: 'rtl',
+            });
+            grid.style.width = '280px';
+            document.body.prepend(grid);
+            window.rtlPaginationGrid = grid;
+        })()`);
+        const grid = "window.rtlPaginationGrid";
+        await waitFor(
+            v,
+            `${grid}?.rows.length === 10 && !${grid}.loading && ${grid}.footerEl.querySelector('.dg-page-range').getClientRects().length === 0`,
+        );
+        expect(
+            await read(
+                v,
+                `(() => {
+                    const field = ${grid}.footerEl.querySelector('.dg-page-nav > .dg-select-field');
+                    const rect = field.getBoundingClientRect();
+                    return document.elementFromPoint(rect.left + 15, rect.top + rect.height / 2)?.className ?? '';
+                })()`,
+            ),
+        ).toContain("dg-select-per-page");
+    },
+    15000,
+);
+
+test.skipIf(IS_WINDOWS)(
     "a compact footer preserves the results window and progressive loaded count",
     async () => {
         await using v = view();
