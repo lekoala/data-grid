@@ -1050,7 +1050,9 @@ declare class DataGrid extends BaseElement {
     singleSelectChanged(): void;
     searchPlaceholderChanged(): void;
     /**
-     * Populate the page size select according to options
+     * Populate the page size select according to options. The current size is
+     * included even when absent from the configured choices, so the control
+     * can always represent the canonical query state.
      */
     populatePageSizes(): void;
     /**

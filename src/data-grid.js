@@ -1675,6 +1675,9 @@ class DataGrid extends BaseElement {
         const previous = this.#query;
         this.#query = this.#normalizeRuntimeQuery(query);
         if (JSON.stringify(this.#query) !== JSON.stringify(previous)) {
+            if (previous?.pageSize !== this.#query.pageSize) {
+                this.populatePageSizes();
+            }
             this.#syncSortHeaders();
             this.#syncFilterControls(previous?.filters ?? {});
             this.#renderFilterChrome();
@@ -1811,7 +1814,11 @@ class DataGrid extends BaseElement {
      * @param {?QueryState} query
      */
     restoreQuery(query) {
+        const previous = this.#query;
         this.#query = this.#normalizeRuntimeQuery(query);
+        if (previous.pageSize !== this.#query.pageSize) {
+            this.populatePageSizes();
+        }
     }
 
     /**
@@ -2324,7 +2331,9 @@ class DataGrid extends BaseElement {
     }
 
     /**
-     * Populate the page size select according to options
+     * Populate the page size select according to options. The current size is
+     * included even when absent from the configured choices, so the control
+     * can always represent the canonical query state.
      */
     populatePageSizes() {
         if (!this.selectPerPage) {
@@ -2333,8 +2342,14 @@ class DataGrid extends BaseElement {
         while (this.selectPerPage.lastChild) {
             this.selectPerPage.removeChild(this.selectPerPage.lastChild);
         }
-        for (const v of this.options.pageSizes) {
-            addSelectOption(this.selectPerPage, v, v, v === this.#query.pageSize);
+        const current = this.#query.pageSize;
+        const sizes = [...this.options.pageSizes];
+        if (!sizes.includes(current)) {
+            const before = sizes.findIndex((value) => value > current);
+            sizes.splice(before === -1 ? sizes.length : before, 0, current);
+        }
+        for (const v of sizes) {
+            addSelectOption(this.selectPerPage, v, v, v === current);
         }
     }
 
