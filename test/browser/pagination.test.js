@@ -26,12 +26,19 @@ test.skipIf(IS_WINDOWS)(
 
         // The jump field is already sized to the page count: a narrower
         // footer drops first / last instead of shrinking it.
-        for (const width of [392, 322]) {
-            await v.evaluate(`${frame}.style.width = '${width}px'`);
-            await waitFor(v, compact);
-            await waitFor(v, oneLine);
-            expect(await read(v, inputWidth)).toBe(regularWidth);
-        }
+        await v.evaluate(`${frame}.style.width = '392px'`);
+        await waitFor(v, compact);
+        await waitFor(v, oneLine);
+        expect(await read(v, inputWidth)).toBe(regularWidth);
+
+        // Narrower still, the optional range folds away: the actual page-size
+        // value becomes visible, while the jump field stays available.
+        await v.evaluate(`${frame}.style.width = '322px'`);
+        await waitFor(v, `${footer}.querySelector('.dg-page-range').getClientRects().length === 0`);
+        expect(await read(v, `getComputedStyle(${footer}.querySelector('.dg-select-per-page')).opacity`)).toBe("1");
+        expect(await read(v, `${footer}.querySelector('.dg-btn-prev').getClientRects().length`)).toBe(1);
+        expect(await read(v, `${footer}.querySelector('.dg-btn-next').getClientRects().length`)).toBe(1);
+        expect(await read(v, `${footer}.querySelector('.dg-input-page').getClientRects().length`)).toBe(1);
 
         await v.evaluate(`${frame}.style.removeProperty('width')`);
         await waitFor(v, `!${compact}`);
@@ -79,6 +86,7 @@ test.skipIf(IS_WINDOWS)(
         expect(await read(v, visibleMeta)).toBe(true);
         expect(await read(v, `${grid}.querySelector('.dg-meta').textContent`)).toBe("11–20 of 30");
 
+        await v.evaluate(`${grid}.style.width = '800px'`);
         await v.evaluate(`${grid}.setAttribute('show-page-size', 'true')`);
         await waitFor(v, `${grid}.querySelector('.dg-page-range').getClientRects().length > 0`);
         expect(await read(v, `${grid}.querySelector('.dg-meta').getClientRects().length`)).toBe(0);

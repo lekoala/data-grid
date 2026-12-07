@@ -317,7 +317,8 @@ The search keeps a usable field rather than folding into an icon: it starts at
 8rem next to the other controls and grows into the free room, up to 24rem.
 When even 8rem does not fit, it moves onto its own row and takes it whole. In
 the footer, a grid narrower than about 22rem drops the first / last page
-buttons; previous, next and the page field stay. Both follow the grid width,
+buttons; below about 19rem the results window folds back to the page-size
+value. Previous, next and the page field stay. Both follow the grid width,
 not the viewport, on every grid.
 
 `demo/controls.html` shows each capability set at 320, 600 and 1200px.

@@ -2412,6 +2412,7 @@ var DEFAULT_OPTIONS = {
   density: "default",
   pageSizes: [10, 25, 50, 100, 250],
   showPageSize: true,
+  showPageInput: true,
   columns: [],
   actions: [],
   rowActions: false,
@@ -2507,6 +2508,7 @@ var OPTION_ATTRIBUTES = {
     parse: (value) => parseEnumAttribute(value, ["floating", "inline"], "floating")
   },
   "show-page-size": { option: "showPageSize", type: "boolean" },
+  "show-page-input": { option: "showPageInput", type: "boolean" },
   debug: { type: "boolean" },
   dir: { type: "string" },
   density: { parse: (value) => parseEnumAttribute(value, ["compact", "default", "comfortable"], "default") }
@@ -3460,6 +3462,9 @@ class DataGrid extends base_element_default {
       case "show-page-size":
         this.showPageSizeChanged();
         break;
+      case "show-page-input":
+        this.showPageInputChanged();
+        break;
     }
   }
   srcChanged() {
@@ -3473,6 +3478,9 @@ class DataGrid extends base_element_default {
     this.selectPerPage?.closest(".dg-select-field")?.toggleAttribute("hidden", hidden);
     this.selectPerPage?.closest(".dg-page-nav")?.toggleAttribute("hidden", hidden);
     this.updateMetaLabel();
+  }
+  showPageInputChanged() {
+    this.inputPage?.toggleAttribute("hidden", !this.options.showPageInput);
   }
   responsiveChanged() {
     this.runPlugins("responsiveChanged", this.options.responsive);
@@ -4043,6 +4051,7 @@ class DataGrid extends base_element_default {
     this.#syncSelectionOptions();
     on(this, CORE_EVENTS, this);
     this.showPageSizeChanged();
+    this.showPageInputChanged();
     this.setupDataSource();
     this.setupInitialState();
     const cycle = this.#cycle;

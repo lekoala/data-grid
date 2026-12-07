@@ -55,6 +55,19 @@ test("the page-size select and its caret wrapper toggle together", async () => {
     removeGrid(inst);
 });
 
+test("showPageInput omits the jump field without removing page navigation", async () => {
+    const inst = await makeReadyGrid({ showPageInput: false });
+    expect(inst.inputPage.hidden).toBe(true);
+    expect(inst.btnPrev.hidden).toBe(false);
+    expect(inst.btnNext.hidden).toBe(false);
+
+    inst.setAttribute("show-page-input", "true");
+    expect(inst.inputPage.hidden).toBe(false);
+    inst.setAttribute("show-page-input", "false");
+    expect(inst.inputPage.hidden).toBe(true);
+    removeGrid(inst);
+});
+
 test("the results window stays visible when page size is hidden and restored", async () => {
     const inst = await makeReadyGrid();
     const meta = inst.querySelector(".dg-meta");

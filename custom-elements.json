@@ -133,6 +133,9 @@
               "name": "show-page-size"
             },
             {
+              "name": "show-page-input"
+            },
+            {
               "name": "debug"
             },
             {

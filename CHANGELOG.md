@@ -15,8 +15,9 @@ not documented.
   selectors to `data-grid > .dg-topbar`. Overrides that removed the frame chrome to fake a detached toolbar can go.
 - The search field starts at 8rem next to the other topbar controls and grows up to 24rem, so a narrow grid keeps
   it on the same row more often. When it does not fit, it takes its own row whole.
-- The compact footer (first / last page buttons hidden) applies to every grid narrower than about 22rem, through a
-  container query: it no longer needs the `responsive` plugin, which drops its footer measurement.
+- The compact footer applies to every grid through container queries: first / last page buttons are hidden below
+  about 22rem, and the results window folds back to the page-size value below about 19rem. It no longer needs the
+  `responsive` plugin, which drops its footer measurement.
 - `loadedCountUnknown` (`pager: "more"` without a total) now names what it counts: "20 loaded" instead of a bare
   "20", in the footer and in the status announcement. All locales are updated; apps that set this label keep theirs.
 - The page input is sized to the digits of the last page (a square like the pager buttons up to 9 pages) and drops
@@ -61,6 +62,8 @@ not documented.
 
 ### Added
 
+- `showPageInput` (attribute `show-page-input`) can omit the active-page jump field while keeping previous / next
+  navigation.
 - `filterDisplay: "menu"` (attribute `filter-display`) presents the filters without the filter row: a Filters
   icon button (tooltip, active count badge) opens a panel of the same filter controls (built from the query on
   opening; the filter row renders none), each filterable column menu

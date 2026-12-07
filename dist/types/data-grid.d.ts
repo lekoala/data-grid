@@ -386,6 +386,10 @@ export type Options = {
      */
     showPageSize: boolean;
     /**
+     * Shows the active page jump field
+     */
+    showPageInput: boolean;
+    /**
      * Available columns
      */
     columns: Column[];
@@ -1039,6 +1043,7 @@ declare class DataGrid extends BaseElement {
      */
     srcChanged(): Promise<void>;
     showPageSizeChanged(): void;
+    showPageInputChanged(): void;
     responsiveChanged(): void;
     snapColumnsChanged(): void;
     selectableChanged(): void;
