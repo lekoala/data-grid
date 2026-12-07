@@ -224,6 +224,45 @@ test("a custom filter cell keeps the accessible row instead of the menu presenta
     expect(grid.querySelector("#dg-filter-custom-status")).not.toBeNull();
 });
 
+test("a custom filter control joins filterData() and clearFilters() only through the id contract", async () => {
+    const grid = await makeGrid({
+        columns: [
+            {
+                field: "name",
+                title: "Name",
+                renderFilterCell(th) {
+                    const control = document.createElement("input");
+                    control.id = "dg-filter-custom-name";
+                    control.dataset.name = "name";
+                    th.appendChild(control);
+                },
+            },
+            {
+                field: "status",
+                title: "Status",
+                renderFilterCell(th) {
+                    const control = document.createElement("input");
+                    control.className = "app-status";
+                    th.appendChild(control);
+                },
+            },
+        ],
+    });
+    const named = /** @type {HTMLInputElement} */ (grid.querySelector("#dg-filter-custom-name"));
+    const owned = /** @type {HTMLInputElement} */ (grid.querySelector(".app-status"));
+    named.value = "Ad";
+    owned.value = "blocked";
+    await grid.filterData();
+    expect(grid.query.filters).toEqual({ name: { operator: "contains", value: "Ad" } });
+
+    // The application-owned control applies its own filter and keeps its value.
+    await grid.setQuery({ filters: { ...grid.query.filters, status: { operator: "eq", value: "blocked" } } });
+    await grid.clearFilters();
+    expect(grid.query.filters).toEqual({});
+    expect(named.value).toBe("");
+    expect(owned.value).toBe("blocked");
+});
+
 test("the menu presentation renders no filter row control: the panel builds them from the query", async () => {
     const grid = await makeGrid({ filterDisplay: "menu", initialQuery: { filters: { name: "Ad" } } });
     expect(filterRow(grid).hidden).toBe(true);

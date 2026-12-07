@@ -1,4 +1,6 @@
 import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
+import DataGrid from "../data-grid.js";
+import { ArrayDataSource } from "../src/data-source.js";
 import { anchorPopover, attachPopoverPositioning, releasePopovers } from "../src/utils/positionPopover.js";
 
 // The test DOM fires no popover toggle: dispatch the events the browser
@@ -132,6 +134,30 @@ test("another panel's button used as an anchor keeps describing its own panel", 
     expect(document.activeElement).toBe(other);
 });
 
+test("an anchor gone before closing hands the focus to the panel's single invoker", () => {
+    const { host, panel, item } = setup();
+    const toggleButton = invoker(host, panel);
+    // A chip anchors the opening, then clearing its filter removes it.
+    const chip = document.createElement("button");
+    host.appendChild(chip);
+    anchorPopover(panel, chip, { focus: true });
+    toggle(panel, "open");
+    expect(document.activeElement).toBe(item);
+    chip.remove();
+    toggle(panel, "closed");
+    expect(document.activeElement).toBe(toggleButton);
+
+    // Many invokers: no guess, the focus is not moved.
+    invoker(host, panel);
+    const other = document.createElement("button");
+    host.appendChild(other);
+    anchorPopover(panel, other, { focus: true });
+    toggle(panel, "open");
+    other.remove();
+    toggle(panel, "closed");
+    expect(document.activeElement).toBe(item);
+});
+
 test("a close and an open coalesced into one event release the previous anchor", () => {
     const { host, panel } = setup();
     const first = invoker(host, panel);
@@ -152,8 +178,11 @@ test("a removed grid stops tracking its open panels once released", () => {
     toggle(panel, "open");
     expect(tracked(panel)).toBe(true);
 
-    // Removing the grid hides the panel without a toggle event, and the
-    // engine skips a detached panel without calling back: it stays tracked.
+    // A connected open panel is left alone. Removing the grid hides it
+    // without a toggle event, and the engine skips a detached panel without
+    // calling back: it stays tracked until released.
+    releasePopovers(host);
+    expect(tracked(panel)).toBe(true);
     host.remove();
     expect(tracked(panel)).toBe(true);
     releasePopovers(host);
@@ -176,8 +205,35 @@ test("a grid nested in another handles its own panels alone", () => {
     expect(button.getAttribute("aria-expanded")).toBe("true");
     // Subscribed once, by the inner grid only.
     expect(subscriptions.get(panel)).toBe(1);
+    // Only the inner grid releases its detached panel.
+    inner.remove();
     releasePopovers(outer);
     expect(tracked(panel)).toBe(true);
     releasePopovers(inner);
+    expect(tracked(panel)).toBe(false);
+});
+
+test("a rerender removing an open panel stops tracking it while the grid stays", async () => {
+    DataGrid.unregisterPlugins();
+    const grid = new DataGrid({
+        columns: [{ field: "country", filterType: "select", filterMultiple: true }],
+        filterable: true,
+        dataSource: new ArrayDataSource([{ country: "BE" }, { country: "FR" }]),
+    });
+    hosts.push(grid);
+    const connected = new Promise((resolve) => grid.addEventListener("connected", resolve, { once: true }));
+    document.body.appendChild(grid);
+    await connected;
+
+    const panel = /** @type {HTMLElement} */ (grid.querySelector(".dg-head-filters .dg-multiselect-panel"));
+    click(/** @type {HTMLElement} */ (grid.querySelector(".dg-multiselect-trigger")), 1);
+    toggle(panel, "open");
+    expect(tracked(panel)).toBe(true);
+
+    // Rebuilding the header replaces the filter row: the open panel leaves
+    // the document without a toggle event, the grid stays connected.
+    grid.setAttribute("sortable", "false");
+    expect(panel.isConnected).toBe(false);
+    expect(grid.isConnected).toBe(true);
     expect(tracked(panel)).toBe(false);
 });

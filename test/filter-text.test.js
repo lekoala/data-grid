@@ -45,4 +45,8 @@ test("a chip shows ranges and emptiness, and the row syntax for the other types"
     expect(filterDisplayText({ operator: "empty", value: null }, context())).toBe("empty");
     expect(filterDisplayText({ operator: "notEmpty", value: null }, context())).toBe("notEmpty");
     expect(filterDisplayText({ operator: "gte", value: 0.1 }, context({ type: "number", percent: true }))).toBe(">=10");
+    // A percent range shows both ends on the visible scale, like a scalar.
+    expect(
+        filterDisplayText({ operator: "between", value: [0.1, 0.5] }, context({ type: "number", percent: true })),
+    ).toBe("10–50");
 });

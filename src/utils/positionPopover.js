@@ -25,8 +25,8 @@ import { closePopover } from "./popover.js";
  * only handles its own panels and invokers, never those of a grid nested in
  * it (a grid in a row detail has its own wiring). Anchors are held per panel
  * only until it closes, so a rerender never leaves the grid holding detached
- * buttons; removing the grid drops the events that would close its panels,
- * so `releasePopovers()` stops what they still track.
+ * buttons; removing a grid or one of its panels drops the event that would
+ * close it, so `releasePopovers()` stops what detached panels still track.
  *
  * @typedef {HTMLElement|{x: Number, y: Number}} PopoverAnchor
  *
@@ -109,19 +109,22 @@ function owns(grid, element) {
 }
 
 /**
- * Stop tracking every panel of `grid` still open. Removing a grid closes its
- * popovers without a `toggle` event, and the positioning engine skips a
- * detached panel without calling back: call this when the grid disconnects.
+ * Stop tracking the open panels of `grid` that left the document. Removing an
+ * open popover hides it without a `toggle` event, and the positioning engine
+ * skips a detached panel without calling back: call this when the grid
+ * disconnects, and after a rerender that replaces panels (the filter row).
  * @param {Element} grid
  */
 export function releasePopovers(grid) {
     const state = GRIDS.get(grid);
     for (const panel of state?.open ?? []) {
-        OPEN.get(panel)?.stop?.();
-        OPEN.delete(panel);
-        PENDING.delete(panel);
+        if (!panel.isConnected) {
+            OPEN.get(panel)?.stop?.();
+            OPEN.delete(panel);
+            PENDING.delete(panel);
+            state?.open.delete(panel);
+        }
     }
-    state?.open.clear();
 }
 
 /**
@@ -182,7 +185,7 @@ function onToggle(grid, panel, event, config) {
     GRIDS.get(grid)?.open.delete(panel);
     previous?.stop?.();
     if (previous?.anchor instanceof HTMLElement) {
-        release(panel, previous.anchor);
+        release(grid, panel, previous.anchor);
     }
 }
 
@@ -248,17 +251,24 @@ function open(grid, panel, config) {
 
 /**
  * The panel closed: its invoker collapses, and the focus the browser left
- * nowhere (or inside the hidden panel) returns to the anchor.
+ * nowhere (or inside the hidden panel) returns to the anchor. An anchor gone
+ * meanwhile (a chip removed by clearing its filter) hands the focus to the
+ * panel's native invoker when it has a single one (the Filters button); a
+ * panel shared by many buttons (the column menu) has no fallback to guess.
+ * @param {Element} grid
  * @param {HTMLElement} panel
  * @param {HTMLElement} anchor
  */
-function release(panel, anchor) {
+function release(grid, panel, anchor) {
     expand(panel, anchor, false);
     const doc = panel.ownerDocument;
     const active = doc.activeElement;
-    if (anchor.isConnected && (!active || active === doc.body || panel.contains(active))) {
-        anchor.focus();
+    if (active && active !== doc.body && !panel.contains(active)) {
+        return;
     }
+    const invokers = grid.querySelectorAll(`[popovertarget="${panel.id}"]`);
+    const target = anchor.isConnected ? anchor : invokers.length === 1 ? invokers[0] : null;
+    /** @type {HTMLElement|null} */ (target)?.focus();
 }
 
 /**

@@ -1119,21 +1119,23 @@ function filterControlText(mode, percent, filter) {
     return formatTextFilterQuery(filter);
   }
   if (mode === "number") {
-    const number = Number(filter.value);
-    const value = percent && Number.isFinite(number) ? number * 100 : filter.value;
-    return formatTextFilterQuery({ operator: filter.operator, value });
+    return formatTextFilterQuery({ operator: filter.operator, value: visibleNumber(filter.value, percent) });
   }
   if (mode === "date") {
     return formatDateFilterQuery(filter);
   }
-  return percent ? String(Number(filter.value) * 100) : String(filter.value ?? "");
+  return String(visibleNumber(filter.value, percent) ?? "");
+}
+function visibleNumber(value, percent) {
+  const number = Number(value);
+  return percent && value !== null && value !== "" && Number.isFinite(number) ? number * 100 : value;
 }
 function filterDisplayText(filter, { type, percent, options, labels }) {
   if (filter.operator === "empty" || filter.operator === "notEmpty") {
     return filter.operator;
   }
   if (filter.operator === "between" && Array.isArray(filter.value)) {
-    return filter.value.join("–");
+    return filter.value.map((value) => visibleNumber(value, percent)).join("–");
   }
   if (type !== "boolean" && type !== "select") {
     return filterControlText(type, percent, filter);
@@ -2047,11 +2049,13 @@ function owns(grid, element) {
 function releasePopovers(grid) {
   const state = GRIDS.get(grid);
   for (const panel of state?.open ?? []) {
-    OPEN.get(panel)?.stop?.();
-    OPEN.delete(panel);
-    PENDING.delete(panel);
+    if (!panel.isConnected) {
+      OPEN.get(panel)?.stop?.();
+      OPEN.delete(panel);
+      PENDING.delete(panel);
+      state?.open.delete(panel);
+    }
   }
-  state?.open.clear();
 }
 function attachPopoverPositioning(grid, options) {
   let state = GRIDS.get(grid);
@@ -2095,7 +2099,7 @@ function onToggle(grid, panel, event, config) {
   GRIDS.get(grid)?.open.delete(panel);
   previous?.stop?.();
   if (previous?.anchor instanceof HTMLElement) {
-    release(panel, previous.anchor);
+    release(grid, panel, previous.anchor);
   }
 }
 function open(grid, panel, config) {
@@ -2146,13 +2150,16 @@ function open(grid, panel, config) {
     panel.querySelector(FOCUSABLE)?.focus();
   }
 }
-function release(panel, anchor) {
+function release(grid, panel, anchor) {
   expand(panel, anchor, false);
   const doc = panel.ownerDocument;
   const active = doc.activeElement;
-  if (anchor.isConnected && (!active || active === doc.body || panel.contains(active))) {
-    anchor.focus();
+  if (active && active !== doc.body && !panel.contains(active)) {
+    return;
   }
+  const invokers = grid.querySelectorAll(`[popovertarget="${panel.id}"]`);
+  const target = anchor.isConnected ? anchor : invokers.length === 1 ? invokers[0] : null;
+  target?.focus();
 }
 function expand(panel, anchor, expanded) {
   if (anchor.hasAttribute("aria-expanded") && anchor.getAttribute("popovertarget") === panel.id) {
@@ -5062,6 +5069,7 @@ class DataGrid extends base_element_default {
     }
     if (thead && oldRow) {
       thead.replaceChild(tr, oldRow);
+      releasePopovers(this);
     } else if (thead && !tr.parentNode) {
       thead.appendChild(tr);
     }

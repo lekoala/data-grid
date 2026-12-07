@@ -387,14 +387,23 @@ export function filterControlText(mode, percent, filter) {
         return formatTextFilterQuery(filter);
     }
     if (mode === "number") {
-        const number = Number(filter.value);
-        const value = percent && Number.isFinite(number) ? number * 100 : filter.value;
-        return formatTextFilterQuery({ operator: filter.operator, value });
+        return formatTextFilterQuery({ operator: filter.operator, value: visibleNumber(filter.value, percent) });
     }
     if (mode === "date") {
         return formatDateFilterQuery(filter);
     }
-    return percent ? String(Number(filter.value) * 100) : String(filter.value ?? "");
+    return String(visibleNumber(filter.value, percent) ?? "");
+}
+
+/**
+ * Percents are stored as fractions and shown on their visible scale.
+ * @param {any} value
+ * @param {Boolean} percent
+ * @returns {any}
+ */
+function visibleNumber(value, percent) {
+    const number = Number(value);
+    return percent && value !== null && value !== "" && Number.isFinite(number) ? number * 100 : value;
 }
 
 /**
@@ -415,7 +424,7 @@ export function filterDisplayText(filter, { type, percent, options, labels }) {
         return filter.operator;
     }
     if (filter.operator === "between" && Array.isArray(filter.value)) {
-        return filter.value.join("–");
+        return filter.value.map((value) => visibleNumber(value, percent)).join("–");
     }
     if (type !== "boolean" && type !== "select") {
         return filterControlText(type, percent, filter);

@@ -40,9 +40,10 @@ export declare function anchorPopover(panel: HTMLElement, anchor: PopoverAnchor 
     placement?: import("@lekoala/floating").Placement;
 }): boolean;
 /**
- * Stop tracking every panel of `grid` still open. Removing a grid closes its
- * popovers without a `toggle` event, and the positioning engine skips a
- * detached panel without calling back: call this when the grid disconnects.
+ * Stop tracking the open panels of `grid` that left the document. Removing an
+ * open popover hides it without a `toggle` event, and the positioning engine
+ * skips a detached panel without calling back: call this when the grid
+ * disconnects, and after a rerender that replaces panels (the filter row).
  * @param {Element} grid
  */
 export declare function releasePopovers(grid: Element): void;

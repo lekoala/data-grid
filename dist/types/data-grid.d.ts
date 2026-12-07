@@ -176,7 +176,11 @@ export type Column = {
      */
     renderHeaderCell?: (th: HTMLTableCellElement, ctx: CellContext) => void;
     /**
-     * - optional custom filter cell renderer (the core creates the <th>)
+     * - optional custom filter cell renderer
+     * (the core creates the <th>). The grid reads a control only when it is an `<input>` or `<select>` whose id starts with
+     * `dg-filter` and whose `data-name` is the column field: an input applies `contains` after `filterDelay`, a select `eq`
+     * on change, and `filterData()` / `clearFilters()` read and empty it. Any other control is application-owned: it
+     * applies its filter through `setQuery()` and follows the query on its own, `clearFilters()` does not reset it
      */
     renderFilterCell?: (th: HTMLTableCellElement, ctx: CellContext) => void;
     /**
@@ -1389,7 +1393,8 @@ declare class DataGrid extends BaseElement {
     /**
      * Remove every column filter from the query. The rendered controls are
      * emptied and their pending typing dropped, so a late debounce cannot
-     * restore a filter.
+     * restore a filter. A `renderFilterCell` control is one of them only with
+     * an id starting with `dg-filter` and a `data-name` (see Column).
      * @public
      * @returns {Promise<void>}
      */
@@ -1413,7 +1418,8 @@ declare class DataGrid extends BaseElement {
      * control's resolved mode (data-filter-mode) decides how its value maps
      * onto a query operator. The query stays the authority: a filter without
      * a rendered control (the Filters panel closed, a column without a
-     * filter) is kept as it is.
+     * filter) is kept as it is. A `renderFilterCell` control is read only
+     * with an id starting with `dg-filter` and a `data-name` (see Column).
      * @public
      * @returns {Promise<void>}
      */

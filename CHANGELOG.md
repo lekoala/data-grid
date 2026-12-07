@@ -53,6 +53,8 @@ not documented.
   follow `grid.query`, whichever API changed it; text being typed in a filter is kept across unrelated changes.
 - `showPageSize: false` hid the page size select only in the DOM: its field stayed visible, so the range was shown
   twice. The empty page navigation no longer pushes the range text to the middle of the footer either.
+- An open `filterMultiple` panel removed by a header rerender, or by removing the grid, kept its positioning
+  listeners alive; they are now released.
 
 ### Added
 
