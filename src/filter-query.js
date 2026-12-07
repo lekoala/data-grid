@@ -36,7 +36,17 @@ const CONTROL_TEXT_OPERATORS = new Set([
     "gt",
     "gte",
 ]);
-const CONTROL_DATE_OPERATORS = new Set([...CONTROL_TEXT_OPERATORS, "between"]);
+const CONTROL_DATE_OPERATORS = new Set([
+    "eq",
+    "neq",
+    "startsWith",
+    "notStartsWith",
+    "lt",
+    "lte",
+    "gt",
+    "gte",
+    "between",
+]);
 
 const LEADING_QUERY_CHARS = "!=<>%";
 
@@ -415,17 +425,29 @@ export function filterControlText(mode, percent, filter) {
  * Whether the grid-owned control for a mode can faithfully show a canonical
  * filter. Custom renderers are the caller's contract, not part of this rule.
  * @param {String} mode The control's resolved filter mode
+ * @param {Boolean} percent
  * @param {FilterState} filter
+ * @param {Array<import("./data-source.js").FilterOption>} [options]
  * @returns {Boolean}
  */
-export function filterControlCanRepresent(mode, filter) {
+export function filterControlCanRepresent(mode, percent, filter, options = []) {
     const value = filter.value;
     const scalar = value !== undefined && value !== null && value !== "" && !Array.isArray(value);
     if (mode === "multi") {
-        return filter.operator === "in" && Array.isArray(value) && value.length > 0;
+        return (
+            filter.operator === "in" &&
+            Array.isArray(value) &&
+            value.length > 0 &&
+            value.every((item) => options.some((option) => String(option.value) === String(item)))
+        );
     }
-    if (mode === "select" || mode === "boolean") {
-        return filter.operator === "eq" && scalar;
+    if (mode === "boolean") {
+        const controlValue = filterControlText(mode, percent, filter);
+        return filter.operator === "eq" && (controlValue === "true" || controlValue === "false");
+    }
+    if (mode === "select") {
+        const controlValue = filterControlText(mode, percent, filter);
+        return filter.operator === "eq" && scalar && options.some((option) => String(option.value) === controlValue);
     }
     if (mode === "date") {
         return CONTROL_DATE_OPERATORS.has(filter.operator) && formatDateFilterQuery(filter) !== "";

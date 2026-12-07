@@ -113,6 +113,12 @@ test("row mode keeps chips for filters its visible controls cannot represent", a
     const grid = new DataGrid({
         columns: [
             { field: "name", title: "Name" },
+            {
+                field: "status",
+                title: "Status",
+                filterType: "select",
+                filterList: [{ value: "active", text: "Active" }],
+            },
             { field: "state", title: "State", attr: "data-state" },
         ],
         dataSource: new ArrayDataSource(rows),
@@ -120,6 +126,7 @@ test("row mode keeps chips for filters its visible controls cannot represent", a
         initialQuery: {
             filters: {
                 name: { operator: "empty" },
+                status: { operator: "eq", value: "missing" },
                 state: { operator: "contains", value: "x" },
                 kind: { operator: "neq", value: "a" },
             },
@@ -131,7 +138,7 @@ test("row mode keeps chips for filters its visible controls cannot represent", a
     await new Promise((resolve) => grid.addEventListener("connected", resolve, { once: true }));
 
     expect(rowControl(grid, "name").value).toBe("");
-    expect(chips(grid)).toEqual(["Name: empty", "State: x", "Kind: !=Alpha"]);
+    expect(chips(grid)).toEqual(["Name: empty", "Status: missing", "State: x", "Kind: !=Alpha"]);
 });
 
 test("with the filter row, a hidden column's filter shows as a chip until it is visible again", async () => {

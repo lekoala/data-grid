@@ -44,10 +44,12 @@ export declare function filterControlText(mode: string, percent: boolean, filter
  * Whether the grid-owned control for a mode can faithfully show a canonical
  * filter. Custom renderers are the caller's contract, not part of this rule.
  * @param {String} mode The control's resolved filter mode
+ * @param {Boolean} percent
  * @param {FilterState} filter
+ * @param {Array<import("./data-source.js").FilterOption>} [options]
  * @returns {Boolean}
  */
-export declare function filterControlCanRepresent(mode: string, filter: FilterState): boolean;
+export declare function filterControlCanRepresent(mode: string, percent: boolean, filter: FilterState, options?: Array<import("./data-source.js").FilterOption>): boolean;
 /**
  * The readable value of a filter, as an active filter chip shows it: option
  * labels for selects and booleans, the filter row syntax for the others.

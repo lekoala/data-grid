@@ -2713,7 +2713,8 @@ class DataGrid extends BaseElement {
         }
         const type = getColumnFilterType(column);
         const mode = type === "select" && column.filterMultiple && supportsPopover() ? "multi" : type;
-        return filterControlCanRepresent(mode, state);
+        const options = type === "select" ? this.getFilterOptions(column) : [];
+        return filterControlCanRepresent(mode, Boolean(isPercentColumn(column)), state, options);
     }
 
     /**

@@ -890,7 +890,17 @@ var CONTROL_TEXT_OPERATORS = new Set([
   "gt",
   "gte"
 ]);
-var CONTROL_DATE_OPERATORS = new Set([...CONTROL_TEXT_OPERATORS, "between"]);
+var CONTROL_DATE_OPERATORS = new Set([
+  "eq",
+  "neq",
+  "startsWith",
+  "notStartsWith",
+  "lt",
+  "lte",
+  "gt",
+  "gte",
+  "between"
+]);
 var LEADING_QUERY_CHARS = "!=<>%";
 function isEscapedAt(value, index) {
   let slashes = 0;
@@ -1141,14 +1151,19 @@ function filterControlText(mode, percent, filter) {
   }
   return String(visibleNumber(filter.value, percent) ?? "");
 }
-function filterControlCanRepresent(mode, filter) {
+function filterControlCanRepresent(mode, percent, filter, options = []) {
   const value = filter.value;
   const scalar = value !== undefined && value !== null && value !== "" && !Array.isArray(value);
   if (mode === "multi") {
-    return filter.operator === "in" && Array.isArray(value) && value.length > 0;
+    return filter.operator === "in" && Array.isArray(value) && value.length > 0 && value.every((item) => options.some((option) => String(option.value) === String(item)));
   }
-  if (mode === "select" || mode === "boolean") {
-    return filter.operator === "eq" && scalar;
+  if (mode === "boolean") {
+    const controlValue = filterControlText(mode, percent, filter);
+    return filter.operator === "eq" && (controlValue === "true" || controlValue === "false");
+  }
+  if (mode === "select") {
+    const controlValue = filterControlText(mode, percent, filter);
+    return filter.operator === "eq" && scalar && options.some((option) => String(option.value) === controlValue);
   }
   if (mode === "date") {
     return CONTROL_DATE_OPERATORS.has(filter.operator) && formatDateFilterQuery(filter) !== "";
@@ -3766,7 +3781,8 @@ class DataGrid extends base_element_default {
     }
     const type = getColumnFilterType(column);
     const mode = type === "select" && column.filterMultiple && supportsPopover() ? "multi" : type;
-    return filterControlCanRepresent(mode, state);
+    const options = type === "select" ? this.getFilterOptions(column) : [];
+    return filterControlCanRepresent(mode, Boolean(isPercentColumn(column)), state, options);
   }
   #filterChipItems(all) {
     if (!this.options.filterable) {
