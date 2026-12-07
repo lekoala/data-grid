@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { filterControlText, filterDisplayText } from "../src/filter-query.js";
 
-const labels = { booleanTrue: "Yes", booleanFalse: "No" };
+const labels = { booleanTrue: "Yes", booleanFalse: "No", filterEmpty: "empty", filterNotEmpty: "not empty" };
 const options = [
     { value: "active", text: "Active" },
     { value: "blocked", text: "Blocked" },
@@ -43,7 +43,7 @@ test("a chip keeps a non-default operator explicit instead of presenting it as e
 test("a chip shows ranges and emptiness, and the row syntax for the other types", () => {
     expect(filterDisplayText({ operator: "between", value: [1, 5] }, context({ type: "number" }))).toBe("1–5");
     expect(filterDisplayText({ operator: "empty", value: null }, context())).toBe("empty");
-    expect(filterDisplayText({ operator: "notEmpty", value: null }, context())).toBe("notEmpty");
+    expect(filterDisplayText({ operator: "notEmpty", value: null }, context())).toBe("not empty");
     expect(filterDisplayText({ operator: "gte", value: 0.1 }, context({ type: "number", percent: true }))).toBe(">=10");
     // A percent range shows both ends on the visible scale, like a scalar.
     expect(

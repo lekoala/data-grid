@@ -43,6 +43,8 @@ const labels = {
     filters: "필터",
     filterColumn: "필터…",
     filterChip: "{column}: {value}",
+    filterEmpty: "비어 있음",
+    filterNotEmpty: "비어 있지 않음",
     activeFilters: "적용된 필터",
     removeFilter: "{filter} 필터 제거",
     clearFilters: "필터 지우기",

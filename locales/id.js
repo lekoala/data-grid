@@ -43,6 +43,8 @@ const labels = {
     filters: "Filter",
     filterColumn: "Filter…",
     filterChip: "{column}: {value}",
+    filterEmpty: "kosong",
+    filterNotEmpty: "tidak kosong",
     activeFilters: "Filter aktif",
     removeFilter: "Hapus filter {filter}",
     clearFilters: "Hapus semua filter",

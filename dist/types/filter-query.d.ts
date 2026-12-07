@@ -50,7 +50,7 @@ export declare function filterControlText(mode: string, percent: boolean, filter
  * @param {String} context.type The column's filter type
  * @param {Boolean} context.percent
  * @param {Array<import("./data-source.js").FilterOption>} context.options Select options
- * @param {{ booleanTrue: String, booleanFalse: String }} context.labels
+ * @param {{ booleanTrue: String, booleanFalse: String, filterEmpty: String, filterNotEmpty: String }} context.labels
  * @returns {String}
  */
 export declare function filterDisplayText(filter: FilterState, { type, percent, options, labels }: {
@@ -60,6 +60,8 @@ export declare function filterDisplayText(filter: FilterState, { type, percent, 
     labels: {
         booleanTrue: string;
         booleanFalse: string;
+        filterEmpty: string;
+        filterNotEmpty: string;
     };
 }): string;
 //# sourceMappingURL=filter-query.d.ts.map

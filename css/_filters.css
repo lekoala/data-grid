@@ -6,7 +6,8 @@
 
 /* Filters and Columns are square icon buttons named by their tooltip and a
    visually hidden label. The active filter count sits on the icon's corner. */
-data-grid :is(.dg-filters-toggle, .dg-columns-toggle) {
+data-grid .dg-filters-toggle,
+data-grid .dg-columns-toggle {
   flex: none;
   inline-size: var(--dg-control-height);
   padding: 0;
@@ -81,8 +82,13 @@ data-grid .dg-filter-panel-field > label {
   font-weight: 500;
 }
 
-data-grid .dg-filter-panel-field > :is(.dg-text-field, .dg-select-field, .dg-multiselect),
-data-grid .dg-filter-panel-field :is(.dg-text-field, .dg-select-field) > :is(input, select) {
+data-grid .dg-filter-panel-field > .dg-text-field,
+data-grid .dg-filter-panel-field > .dg-select-field,
+data-grid .dg-filter-panel-field > .dg-multiselect,
+data-grid .dg-filter-panel-field .dg-text-field > input,
+data-grid .dg-filter-panel-field .dg-text-field > select,
+data-grid .dg-filter-panel-field .dg-select-field > input,
+data-grid .dg-filter-panel-field .dg-select-field > select {
   box-sizing: border-box;
   inline-size: 100%;
 }
@@ -192,7 +198,8 @@ data-grid .dg-filter-chip-label:focus-visible {
   outline: 0;
 }
 
-data-grid :is(.dg-filter-chip-remove, .dg-filters-clear):focus-visible {
+data-grid .dg-filter-chip-remove:focus-visible,
+data-grid .dg-filters-clear:focus-visible {
   outline: var(--dg-focus-width) solid var(--dg-focus-color);
   outline-offset: calc(var(--dg-focus-width) * -1);
 }

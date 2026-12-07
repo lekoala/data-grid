@@ -43,6 +43,8 @@ const labels = {
     filters: "筛选",
     filterColumn: "筛选…",
     filterChip: "{column}：{value}",
+    filterEmpty: "空",
+    filterNotEmpty: "非空",
     activeFilters: "已应用的筛选",
     removeFilter: "移除筛选 {filter}",
     clearFilters: "清除筛选",

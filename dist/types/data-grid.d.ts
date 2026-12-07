@@ -659,6 +659,14 @@ export type Labels = {
      */
     filterChip: string;
     /**
+     * - readable value of an `empty` filter
+     */
+    filterEmpty: string;
+    /**
+     * - readable value of a `notEmpty` filter
+     */
+    filterNotEmpty: string;
+    /**
      * - accessible name of the active filter chips group
      */
     activeFilters: string;

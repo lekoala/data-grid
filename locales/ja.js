@@ -43,6 +43,8 @@ const labels = {
     filters: "フィルター",
     filterColumn: "フィルター…",
     filterChip: "{column}: {value}",
+    filterEmpty: "空",
+    filterNotEmpty: "空ではない",
     activeFilters: "適用中のフィルター",
     removeFilter: "フィルター {filter} を削除",
     clearFilters: "フィルターをクリア",

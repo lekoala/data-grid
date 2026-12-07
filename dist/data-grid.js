@@ -1131,8 +1131,11 @@ function visibleNumber(value, percent) {
   return percent && value !== null && value !== "" && Number.isFinite(number) ? Number((number * 100).toPrecision(15)) : value;
 }
 function filterDisplayText(filter, { type, percent, options, labels }) {
-  if (filter.operator === "empty" || filter.operator === "notEmpty") {
-    return filter.operator;
+  if (filter.operator === "empty") {
+    return labels.filterEmpty;
+  }
+  if (filter.operator === "notEmpty") {
+    return labels.filterNotEmpty;
   }
   if (filter.operator === "between" && Array.isArray(filter.value)) {
     return filter.value.map((value) => visibleNumber(value, percent)).join("–");
@@ -1210,6 +1213,8 @@ var DEFAULT_LABELS = {
   filters: "Filters",
   filterColumn: "Filter…",
   filterChip: "{column}: {value}",
+  filterEmpty: "empty",
+  filterNotEmpty: "not empty",
   activeFilters: "Active filters",
   removeFilter: "Remove filter {filter}",
   clearFilters: "Clear filters",
@@ -2892,6 +2897,12 @@ class DataGrid extends base_element_default {
   getColumns() {
     return this.#columns;
   }
+  #ensureColumnProjection() {
+    if (!this.#columns.length) {
+      this.#columns = this.buildColumns();
+    }
+    return this.#columns;
+  }
   getPlugin(name) {
     return this.#plugins[name];
   }
@@ -3310,6 +3321,7 @@ class DataGrid extends base_element_default {
     if (inferredColumns) {
       const fields = Object.keys(this.rows[0]).filter((field) => field !== "$actions");
       this.options.columns = this.convertColumns(fields);
+      this.#columns = [];
     } else {
       this.options.columns = this.convertColumns(this.options.columns);
     }
@@ -3557,7 +3569,7 @@ class DataGrid extends base_element_default {
     if (!this.options.filterable || this.options.filterDisplay !== "menu" || !supportsPopover()) {
       return false;
     }
-    return !this.convertColumns(this.options.columns).some((column) => column.field && column.renderFilterCell && this.isColumnFilterable(column));
+    return !this.#ensureColumnProjection().some((column) => column.field && column.renderFilterCell && this.isColumnFilterable(column));
   }
   showFilters(field = null, anchor = null) {
     if (!this.hasFilterPanel() || !this.isConnected) {
@@ -3574,7 +3586,7 @@ class DataGrid extends base_element_default {
     return true;
   }
   #renderFilterChrome() {
-    if (!this.thead || !this.isConnected) {
+    if (!this.thead || !this.isConnected || !this.headerRow) {
       return;
     }
     const toggle = this.querySelector(":scope > .dg-topbar .dg-filters-toggle");
@@ -3721,8 +3733,14 @@ class DataGrid extends base_element_default {
       return [];
     }
     const items = [];
+    const columnsByField = new Map;
+    for (const column of this.#ensureColumnProjection()) {
+      if (column.field && !columnsByField.has(column.field)) {
+        columnsByField.set(column.field, column);
+      }
+    }
     for (const [field, state] of Object.entries(this.#query.filters ?? {})) {
-      const column = this.getCol(field);
+      const column = columnsByField.get(field) ?? null;
       if (!all && column && this.isColumnFilterable(column) && !isColumnHidden(column)) {
         continue;
       }
@@ -3763,7 +3781,7 @@ class DataGrid extends base_element_default {
     this.#releaseFilterPanel();
     panel.setAttribute("aria-label", this.labels.filters);
     const filters = this.#query.filters ?? {};
-    const columns = this.buildColumns().filter((column) => column.field && !column.attr && !column.renderFilterCell && this.isColumnFilterable(column) && (field ? column.field === field : !column.hidden || filters[column.field] !== undefined));
+    const columns = this.#ensureColumnProjection().filter((column) => column.field && !column.attr && !column.renderFilterCell && this.isColumnFilterable(column) && (field ? column.field === field : !column.hidden || filters[column.field] !== undefined));
     for (const column of columns) {
       const row = document.createElement("div");
       row.className = "dg-filter-panel-field";
@@ -5207,7 +5225,7 @@ class DataGrid extends base_element_default {
   }
   renderBody() {
     this.log("render body");
-    this.#columns = this.buildColumns();
+    this.#ensureColumnProjection();
     this.runPlugins("beforeRender");
     const tbody = document.createElement("tbody");
     const prev = this.tbody;

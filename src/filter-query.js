@@ -419,12 +419,15 @@ function visibleNumber(value, percent) {
  * @param {String} context.type The column's filter type
  * @param {Boolean} context.percent
  * @param {Array<import("./data-source.js").FilterOption>} context.options Select options
- * @param {{ booleanTrue: String, booleanFalse: String }} context.labels
+ * @param {{ booleanTrue: String, booleanFalse: String, filterEmpty: String, filterNotEmpty: String }} context.labels
  * @returns {String}
  */
 export function filterDisplayText(filter, { type, percent, options, labels }) {
-    if (filter.operator === "empty" || filter.operator === "notEmpty") {
-        return filter.operator;
+    if (filter.operator === "empty") {
+        return labels.filterEmpty;
+    }
+    if (filter.operator === "notEmpty") {
+        return labels.filterNotEmpty;
     }
     if (filter.operator === "between" && Array.isArray(filter.value)) {
         return filter.value.map((value) => visibleNumber(value, percent)).join("–");
