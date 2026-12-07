@@ -8,8 +8,6 @@ declare class RowActions extends BasePlugin {
     menu: HTMLUListElement | null;
     /** @type {HTMLElement|null} */
     activeInvoker: HTMLElement | null;
-    /** @type {Boolean} */
-    _keyboardOpen: boolean;
     /**
      * @param {import("../data-grid.js").default} grid
      */
@@ -19,20 +17,12 @@ declare class RowActions extends BasePlugin {
      * Delegate the collapsed actions popover toggle. The row is resolved from
      * the DOM (`data-row-index`) through the model (`grid.rows`), so the
      * toggle keeps working across body rerenders without re-attaching
-     * anything. The toggle is memorized as `activeInvoker` so focus can move
-     * into the shared popover on keyboard opening and back on activation.
+     * anything. The toggle is memorized as `activeInvoker` so focus can go
+     * back to it after an activation; the shared popover wiring handles the
+     * keyboard opening and the dismissal (see positionPopover.js).
      * @param {MouseEvent} event
      */
     onclick(event: MouseEvent): void;
-    /**
-     * Focus handoff for the shared collapsed actions popover: an ordinary
-     * action list popover, not an ARIA menu (no roving tabindex, arrows or
-     * typeahead — Tab / Shift+Tab / Enter / Space / Escape are enough).
-     * @param {Event & { newState?: "open" | "closed" }} event
-     */
-    ontoggle(event: Event & {
-        newState?: "open" | "closed";
-    }): void;
     /**
      * Whether the actions column is active: static `options.actions`, the
      * `rowActions` capability or a declarative `<th data-actions>`.
@@ -64,7 +54,7 @@ declare class RowActions extends BasePlugin {
      * Fill the shared collapsed actions popover before the toggle's native
      * default action opens it. The browser owns opening, dismissal and
      * placement; focus moves into the popover on keyboard opening (see
-     * ontoggle) and back to the invoker after a button activation.
+     * positionPopover.js) and back to the invoker after a button activation.
      * @param {Record<string, any>} row
      * @param {Number} [rowIndex]
      */

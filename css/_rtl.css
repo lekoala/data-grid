@@ -121,26 +121,8 @@ data-grid[dir="rtl"] .dg-details-title {
   padding-right: 0;
 }
 
-/* Column menu: the header button and the item end marks sit at the
-   inline end, mirrored here from _menu.css. */
-data-grid[dir="rtl"] th.dg-has-menu {
-  padding-left: calc(1.25rem + var(--dg-space-1));
-  padding-right: var(--dg-padding-x);
-}
-
-data-grid[dir="rtl"] th.dg-sortable.dg-has-menu {
-  padding-left: max(0px, calc(1.25rem + var(--dg-space-1) - var(--dg-cell-padding-inline)));
-  padding-right: 0;
-}
-
-data-grid[dir="rtl"] th > .dg-column-menu-toggle,
-data-grid[dir="rtl"] th > .dg-column-menu-toggle:hover,
-data-grid[dir="rtl"] th > .dg-column-menu-toggle:active,
-data-grid[dir="rtl"] th > .dg-column-menu-toggle:focus {
-  left: var(--dg-space-1);
-  right: auto;
-}
-
+/* Column menu: the item end marks sit at the inline end, mirrored here
+   from _menu.css. */
 data-grid[dir="rtl"] .dg-column-menu button {
   text-align: right;
 }
@@ -148,31 +130,6 @@ data-grid[dir="rtl"] .dg-column-menu button {
 data-grid[dir="rtl"] .dg-column-menu button[aria-pressed="true"]::after {
   margin-left: 0;
   margin-right: auto;
-}
-
-@container dg-table (max-width: 30rem) {
-  data-grid[dir="rtl"] th > .dg-column-menu-toggle,
-  data-grid[dir="rtl"] th > .dg-column-menu-toggle:hover,
-  data-grid[dir="rtl"] th > .dg-column-menu-toggle:active,
-  data-grid[dir="rtl"] th > .dg-column-menu-toggle:focus {
-    left: 0;
-    right: auto;
-  }
-
-  data-grid[dir="rtl"] th.dg-has-menu {
-    padding-left: var(--dg-padding-x);
-  }
-
-  data-grid[dir="rtl"] th.dg-sortable.dg-has-menu {
-    padding-left: 0;
-  }
-}
-
-@media (pointer: coarse) {
-  data-grid[dir="rtl"] .dg-columns-control > .dg-columns-select {
-    left: auto;
-    right: 0;
-  }
 }
 
 data-grid[dir="rtl"] .dg-filter-chip > .dg-filter-chip-remove {

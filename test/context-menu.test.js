@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import DataGrid from "../data-grid.js";
 import { ArrayDataSource } from "../src/data-source.js";
+import ColumnResizer from "../src/plugins/column-resizer.js";
 import ContextMenu from "../src/plugins/context-menu.js";
 import SelectableRows from "../src/plugins/selectable-rows.js";
 import { change } from "./helpers.js";
@@ -38,9 +39,9 @@ const rows = [
     { id: 2, first_name: "Grace", last_name: "Hopper" },
 ];
 
-async function makeGrid(options = {}) {
+async function makeGrid(options = {}, plugins = { ContextMenu, SelectableRows }) {
     DataGrid.unregisterPlugins();
-    DataGrid.registerPlugins({ ContextMenu, SelectableRows });
+    DataGrid.registerPlugins(plugins);
     const grid = new DataGrid({
         columns: [
             { field: "first_name", title: "First" },
@@ -86,13 +87,8 @@ test("without Popover the headers stay plain and the right click stays native", 
         const grid = await makeGrid();
         expect(grid.querySelector(".dg-column-menu-toggle")).toBeNull();
         expect(grid.querySelector(".dg-column-menu")).toBeNull();
-        const control = grid.querySelector(".dg-columns-control");
-        expect(control.classList.contains("dg-no-popover")).toBe(true);
-        const presentation = control.querySelector(".dg-columns-toggle");
-        expect(presentation.getAttribute("aria-hidden")).toBe("true");
-        expect(presentation.tabIndex).toBe(-1);
-        expect(presentation.getAttribute("popovertarget")).toBeNull();
-        expect(control.querySelector(".dg-columns-select")).not.toBeNull();
+        // The Columns list is optional floating UI: no Popover, no control.
+        expect(grid.querySelector(".dg-columns-toggle")).toBeNull();
         const event = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
         header(grid, "first_name").dispatchEvent(event);
         expect(event.defaultPrevented).toBe(false);
@@ -103,24 +99,39 @@ test("without Popover the headers stay plain and the right click stays native", 
     }
 });
 
-test("a header button appears only for columns with an action nothing else offers", async () => {
+test("a header keeps one interaction: sorting, or the menu when the column offers more", async () => {
     const grid = await makeGrid({ selectable: true, sortable: true, filterable: true });
-    // Sort, filter and hide all have a direct control: no header button.
+    // Sort, filter and hide all have a direct control: the header sorts.
     expect(grid.querySelector(".dg-column-menu-toggle")).toBeNull();
+    expect(header(grid, "first_name").querySelectorAll("button")).toHaveLength(1);
+    expect(header(grid, "first_name").querySelector(".dg-sort")).not.toBeNull();
 
     grid.setAttribute("reorder", "");
     const toggles = [...grid.querySelectorAll(".dg-column-menu-toggle")];
     expect(toggles.map((button) => button.closest("th").getAttribute("field"))).toEqual(["first_name", "last_name"]);
-    expect(toggles[0].getAttribute("aria-label")).toBe("Actions for First");
+    // The sort button itself became the menu button: still one button, still
+    // named by the title, the tooltip saying what it opens.
+    expect(header(grid, "first_name").querySelectorAll("button")).toHaveLength(1);
+    expect(header(grid, "first_name").querySelector(".dg-sort")).toBeNull();
+    expect(toggles[0].textContent).toBe("First");
+    expect(toggles[0].hasAttribute("aria-label")).toBe(false);
+    expect(toggles[0].title).toBe("Actions for First");
     expect(toggles[0].getAttribute("popovertarget")).toBe(grid.querySelector(".dg-column-menu").id);
-    expect(toggles[0].getAttribute("popovertargetaction")).toBe("show");
+    // The native toggle action: activating another column's button closes
+    // the shared menu first, a second activation opens it there.
+    expect(toggles[0].hasAttribute("popovertargetaction")).toBe(false);
     expect(header(grid, "first_name").classList.contains("dg-has-menu")).toBe(true);
-    // The button opens the same menu as the right click.
+    // The button opens the same menu as the right click, and no longer sorts:
+    // sorting moved into the menu.
     toggle(grid, "first_name").dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
     expect(grid.getPlugin("ContextMenu").field).toBe("first_name");
+    expect(grid.query.sort ?? []).toEqual([]);
+    clickItem(grid, "sortDescending");
+    expect(header(grid, "first_name").getAttribute("aria-sort")).toBe("descending");
 
     grid.removeAttribute("reorder");
     expect(grid.querySelector(".dg-column-menu-toggle")).toBeNull();
+    expect(header(grid, "first_name").querySelector(".dg-sort")).not.toBeNull();
     grid.setAttribute("resizable", "");
     expect(grid.querySelectorAll(".dg-column-menu-toggle")).toHaveLength(2);
 
@@ -128,6 +139,71 @@ test("a header button appears only for columns with an action nothing else offer
     grid.renderTable();
     expect(grid.querySelector(".dg-column-menu-toggle")).toBeNull();
 });
+
+test("a header that does not sort wraps its title in the menu button, its resize handle outside", async () => {
+    // The bundle's order: the resize handle is in the cell before the menu.
+    const grid = await makeGrid({ sortable: false, resizable: true }, { ColumnResizer, ContextMenu });
+    const th = header(grid, "first_name");
+    const button = th.querySelector(":scope > .dg-column-menu-toggle");
+    expect(button.textContent).toBe("First");
+    expect(th.querySelectorAll("button")).toHaveLength(1);
+    // Other plugins' chrome is not part of the title.
+    expect(th.querySelector(":scope > .dg-resizer")).not.toBeNull();
+    expect(button.querySelector(".dg-resizer")).toBeNull();
+});
+
+test("a header the application renders or fills with a control is never restructured", async () => {
+    const grid = await makeGrid({
+        reorder: true,
+        columns: [
+            {
+                field: "first_name",
+                title: "First",
+                renderHeaderCell(th) {
+                    const link = document.createElement("a");
+                    link.href = "#first";
+                    link.textContent = "First";
+                    th.appendChild(link);
+                },
+            },
+            { field: "last_name", title: "Last" },
+        ],
+    });
+    const custom = header(grid, "first_name");
+    expect(custom.querySelector(".dg-column-menu-toggle")).toBeNull();
+    expect(custom.querySelector(":scope > a[href]")).not.toBeNull();
+    expect(custom.classList.contains("dg-has-menu")).toBe(false);
+    // The menu stays one right click away.
+    expect(openMenu(grid, "first_name")).toContain("moveColumnRight");
+    expect(toggle(grid, "last_name")).not.toBeNull();
+});
+
+test.each([false, true])(
+    "a declarative title holding a link keeps it out of a header button (sortable: %p)",
+    async (sortable) => {
+        DataGrid.unregisterPlugins();
+        DataGrid.registerPlugins({ ContextMenu });
+        const grid = new DataGrid({ menu: true, reorder: true, sortable });
+        grid.innerHTML = `<table><thead><tr>
+        <th data-field="doc"><a href="#doc">Doc</a></th>
+        <th data-field="status"><span class="status-label">Status</span></th>
+    </tr></thead><tbody><tr><td>a</td><td>b</td></tr></tbody></table>`;
+        grids.push(grid);
+        document.body.appendChild(grid);
+        await new Promise((resolve) => {
+            grid.addEventListener("connected", resolve, { once: true });
+            setTimeout(resolve, 2000);
+        });
+        const doc = grid.querySelector('th[data-column-id="doc"]');
+        // Not even the sort button becomes a menu button around the link.
+        expect(doc.querySelector(".dg-column-menu-toggle")).toBeNull();
+        expect(doc.classList.contains("dg-has-menu")).toBe(false);
+        expect(doc.querySelector("a[href]")).not.toBeNull();
+        // A plain declarative title is wrapped, its markup kept.
+        const status = grid.querySelector('th[data-column-id="status"] > .dg-column-menu-toggle');
+        expect(status.querySelector(".dg-sort-label > .status-label")).not.toBeNull();
+    },
+);
 
 test("move and fit replace the header drags, from the menu", async () => {
     const grid = await makeGrid({ reorder: true, resizable: true });
@@ -246,21 +322,13 @@ test("menu items drive the query and the headers, filter row and visibility foll
     expect(grid.hiddenColumns()).toHaveLength(1);
 });
 
-test("the topbar Columns control offers a checkbox list and a native multiple select", async () => {
+test("the topbar Columns button opens a checkbox list", async () => {
     const grid = await makeGrid();
-    const control = grid.querySelector("data-grid > .dg-topbar .dg-columns-control");
-    expect(control).toBeTruthy();
-    const button = control.querySelector("button.dg-columns-toggle");
-    const select = control.querySelector("select.dg-columns-select");
+    const button = grid.querySelector("data-grid > .dg-topbar .dg-topbar-end > button.dg-columns-toggle");
     expect(button.textContent).toBe("Columns");
+    expect(button.title).toBe("Columns");
+    expect(button.getAttribute("aria-expanded")).toBe("false");
     expect(button.getAttribute("popovertarget")).toBe(grid.querySelector(".dg-columns-menu").id);
-    expect(select.multiple).toBe(true);
-    expect(select.getAttribute("aria-label")).toBe("Columns");
-    const options = () => [...select.options].map((option) => [option.value, option.selected]);
-    expect(options()).toEqual([
-        ["first_name", true],
-        ["last_name", true],
-    ]);
 
     // The list is filled when its button is used.
     button.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
@@ -269,36 +337,18 @@ test("the topbar Columns control offers a checkbox list and a native multiple se
     boxes()[1].checked = false;
     change(boxes()[1]);
     expect(grid.hiddenColumns().map((column) => column.field)).toEqual(["last_name"]);
-    // The select follows a change made elsewhere.
-    expect(options()).toEqual([
-        ["first_name", true],
-        ["last_name", false],
-    ]);
     // The last visible column stays.
     boxes()[0].checked = false;
     change(boxes()[0]);
     expect(boxes()[0].checked).toBe(true);
     expect(grid.hiddenColumns()).toHaveLength(1);
-
-    // The native select applies its whole selection on change; the list follows.
-    select.options[1].selected = true;
-    change(select);
-    expect(grid.hiddenColumns()).toEqual([]);
+    // The open list follows a change made elsewhere.
+    grid.showColumn("last_name");
     expect(boxes().map((box) => box.checked)).toEqual([true, true]);
-    // An empty selection keeps the first column.
-    for (const option of select.options) {
-        option.selected = false;
-    }
-    change(select);
-    expect(grid.hiddenColumns().map((column) => column.field)).toEqual(["last_name"]);
-    expect(options()).toEqual([
-        ["first_name", true],
-        ["last_name", false],
-    ]);
 
     grid.options.menu = false;
     grid.renderTable();
-    expect(grid.querySelector(".dg-columns-control")).toBeNull();
+    expect(grid.querySelector(".dg-columns-toggle")).toBeNull();
 });
 
 test("columns folded by the responsive layout are marked, never counted as hidden", async () => {
@@ -306,8 +356,9 @@ test("columns folded by the responsive layout are marked, never counted as hidde
     grid.setColProp("last_name", "responsiveHidden", true);
     grid.getPlugin("ContextMenu").renderColumnsMenu();
     grid.renderTable();
-    const select = grid.querySelector(".dg-columns-select");
-    expect([...select.options].map((option) => [option.textContent, option.selected])).toEqual([
+    grid.querySelector(".dg-columns-toggle").dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    const items = [...grid.querySelectorAll(".dg-columns-menu label")];
+    expect(items.map((label) => [label.textContent, label.querySelector("input").checked])).toEqual([
         ["First", true],
         ["Last (in details)", true],
     ]);

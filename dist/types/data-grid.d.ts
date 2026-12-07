@@ -176,7 +176,12 @@ export type Column = {
      */
     renderHeaderCell?: (th: HTMLTableCellElement, ctx: CellContext) => void;
     /**
-     * - optional custom filter cell renderer (the core creates the <th>)
+     * - optional custom filter cell renderer
+     * (the core creates the <th>). Any element whose id starts with `dg-filter` and whose `data-name` is the column field
+     * is a grid filter control, whatever its tag: a `<select>` applies `eq` on change, any other element `contains` from
+     * its `value` after `filterDelay`, and `filterData()` / `clearFilters()` read and empty it. An application-owned
+     * control avoids that id prefix (or omits `data-name`): it applies its filter through `setQuery()` and follows the
+     * query on its own, `clearFilters()` does not reset it
      */
     renderFilterCell?: (th: HTMLTableCellElement, ctx: CellContext) => void;
     /**
@@ -1387,6 +1392,10 @@ declare class DataGrid extends BaseElement {
      */
     sortNone(columnName: string): Promise<void>;
     /**
+     * Remove every column filter from the query. The rendered controls are
+     * emptied and their pending typing dropped, so a late debounce cannot
+     * restore a filter. A `renderFilterCell` control is one of them only with
+     * an id starting with `dg-filter` and a `data-name` (see Column).
      * @public
      * @returns {Promise<void>}
      */
@@ -1406,9 +1415,14 @@ declare class DataGrid extends BaseElement {
      */
     clearSearch(): Promise<void>;
     /**
-     * Collect current filter inputs into the query and reload. Each control's
-     * resolved mode (data-filter-mode) decides how its value maps onto a
-     * query operator.
+     * Commit the rendered filter controls into the query and reload. Each
+     * control's resolved mode (data-filter-mode) decides how its value maps
+     * onto a query operator. The query stays the authority: a filter without
+     * a rendered control (the Filters panel closed, a column without a
+     * filter) is kept as it is. A `renderFilterCell` control is read only
+     * with an id starting with `dg-filter` and a `data-name` (see Column).
+     * @public
+     * @returns {Promise<void>}
      */
     filterData(): Promise<void>;
     /**

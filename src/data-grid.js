@@ -3,7 +3,6 @@
  * https://github.com/lekoala/data-grid
  */
 
-import { autoUpdate, reposition } from "@lekoala/floating";
 import {
     applyColumnDefinition,
     getColumnAlign,
@@ -23,12 +22,7 @@ import {
     parseDeclarativeTable,
     rowsFromTable,
 } from "./declarative-table.js";
-import {
-    formatDateFilterQuery,
-    formatTextFilterQuery,
-    parseDateFilterQuery,
-    parseTextFilterQuery,
-} from "./filter-query.js";
+import { filterControlText, filterDisplayText, parseDateFilterQuery, parseTextFilterQuery } from "./filter-query.js";
 import { DEFAULT_LABELS } from "./labels.js";
 import { normalizeQuery, sameQuery } from "./query-state.js";
 import { readStateBlock } from "./state-block.js";
@@ -38,7 +32,7 @@ import { parseEnumAttribute, parseIntegerListAttribute } from "./utils/attribute
 import camelize from "./utils/camelize.js";
 import { applyCellTemplate, collectCellTemplates } from "./utils/cellTemplate.js";
 import { MIN_COLUMN_WIDTH } from "./utils/columnWidth.js";
-import { normalizeControlClasses, refreshControlClasses, styleControl } from "./utils/controlClasses.js";
+import { normalizeControlClasses, refreshControlClasses, setIconLabel, styleControl } from "./utils/controlClasses.js";
 import debounce from "./utils/debounce.js";
 import { dispatch } from "./utils/dispatch.js";
 import { off, on } from "./utils/events.js";
@@ -52,6 +46,7 @@ import {
     updateMultiSelectSummary,
 } from "./utils/multiSelectFilter.js";
 import { closePopover, supportsPopover } from "./utils/popover.js";
+import { anchorPopover, attachPopoverPositioning, releasePopovers } from "./utils/positionPopover.js";
 import randstr from "./utils/randstr.js";
 import { createSpanningRow } from "./utils/spanningRow.js";
 import { markGeneratedId } from "./utils/stableElementId.js";
@@ -136,7 +131,12 @@ const defaultControlClasses = { button: "", action: "", input: "", select: "", c
  * @property {Boolean} [filterMultiple] - supported select filters use a checkbox popover and emit `in`; older
  * browsers fall back to a single select emitting `eq`
  * @property {(th: HTMLTableCellElement, ctx: CellContext) => void} [renderHeaderCell] - optional custom header cell renderer (the core creates the <th>)
- * @property {(th: HTMLTableCellElement, ctx: CellContext) => void} [renderFilterCell] - optional custom filter cell renderer (the core creates the <th>)
+ * @property {(th: HTMLTableCellElement, ctx: CellContext) => void} [renderFilterCell] - optional custom filter cell renderer
+ * (the core creates the <th>). Any element whose id starts with `dg-filter` and whose `data-name` is the column field
+ * is a grid filter control, whatever its tag: a `<select>` applies `eq` on change, any other element `contains` from
+ * its `value` after `filterDelay`, and `filterData()` / `clearFilters()` read and empty it. An application-owned
+ * control avoids that id prefix (or omits `data-name`): it applies its filter through `setQuery()` and follows the
+ * query on its own, `clearFilters()` does not reset it
  * @property {(ctx: CellContext) => RenderContent} [renderCell] - optional custom cell renderer returning content (primitive -> textContent, Node -> append, { html } -> innerHTML)
  * @property {(ctx: EditorContext) => RenderContent} [renderEditor] - replace the built-in editable controls with an application-owned editor for this column (EditableColumn module). Only used when the column is `editable`; display stays `format`/`renderCell`. Content follows the same RenderContent protocol.
  */
@@ -394,55 +394,6 @@ let plugins = {};
  * @type {WeakMap<HTMLInputElement, TextInputState>}
  */
 const textInputState = new WeakMap();
-
-/**
- * The text a filter control shows for a query filter: the filter row syntax
- * (operators, partial dates), percents on their visible scale. Also the value
- * of an active filter chip.
- * @param {String} mode The control's resolved filter mode
- * @param {Boolean} percent
- * @param {FilterState} state
- * @returns {String}
- */
-function filterControlText(mode, percent, state) {
-    if (mode === "text") {
-        return formatTextFilterQuery(state);
-    }
-    if (mode === "number") {
-        const number = Number(state.value);
-        const value = percent && Number.isFinite(number) ? number * 100 : state.value;
-        return formatTextFilterQuery({ operator: state.operator, value });
-    }
-    if (mode === "date") {
-        return formatDateFilterQuery(state);
-    }
-    return percent ? String(Number(state.value) * 100) : String(state.value ?? "");
-}
-
-/**
- * Prefix a non-default equality-style operator using the filter row syntax.
- * Textual operators without a compact token stay explicit rather than being
- * silently presented as equality.
- * @param {import("./data-source.js").FilterOperator} operator
- * @param {String} text
- * @returns {String}
- */
-function prefixedFilterOperator(operator, text) {
-    switch (operator) {
-        case "neq":
-            return `!=${text}`;
-        case "lt":
-            return `<${text}`;
-        case "lte":
-            return `<=${text}`;
-        case "gt":
-            return `>${text}`;
-        case "gte":
-            return `>=${text}`;
-        default:
-            return `${operator} ${text}`;
-    }
-}
 
 /**
  * @type {Labels}
@@ -736,14 +687,6 @@ class DataGrid extends BaseElement {
     /** Filters panel (`filterDisplay: "menu"`), created on first use.
      * @type {HTMLDivElement|null} */
     #filterPanel;
-    /** What the open Filters panel is anchored to; null means the topbar button.
-     * @type {HTMLElement|null} */
-    #filterAnchor;
-    /** @type {(() => void)|null} */
-    #stopFilterPanel;
-    /** Move the focus into the panel as it opens: keyboard or single field.
-     * @type {Boolean} */
-    #focusFilterPanel;
     /** Rendered chips, to skip rebuilds (and focus loss) when nothing changed.
      * @type {String} */
     #chipsSignature;
@@ -822,9 +765,6 @@ class DataGrid extends BaseElement {
 
         this.#filterSelector = "[id^=dg-filter]";
         this.#filterPanel = null;
-        this.#filterAnchor = null;
-        this.#stopFilterPanel = null;
-        this.#focusFilterPanel = false;
         this.#chipsSignature = "";
         this.#excludedRowElementSelector =
             "a,button,input,select,textarea,[contenteditable]:not([contenteditable='false']),[data-row-click-ignore]";
@@ -1744,14 +1684,8 @@ class DataGrid extends BaseElement {
      */
     #syncFilterControls(previous) {
         const filters = this.#query.filters ?? {};
-        const inputs = /** @type {NodeListOf<HTMLInputElement|HTMLSelectElement|HTMLDivElement>} */ (
-            this.querySelectorAll(this.#filterSelector)
-        );
-        for (const input of inputs) {
-            const name = input.dataset.name;
-            if (!name || input.closest("data-grid") !== this) {
-                continue;
-            }
+        for (const input of this.#filterControls()) {
+            const name = /** @type {String} */ (input.dataset.name);
             const next = JSON.stringify(filters[name]);
             if (next === JSON.stringify(previous[name]) || next === JSON.stringify(this.#readFilterControl(input))) {
                 continue;
@@ -2551,9 +2485,13 @@ class DataGrid extends BaseElement {
         }
         const panel = this.#ensureFilterPanel();
         closePopover(panel);
-        this.#filterAnchor = anchor;
-        this.#focusFilterPanel = true;
         this.#fillFilterPanel(field);
+        // A chip opens its filter right under itself; the topbar button and
+        // the column headers sit at the end of their row.
+        anchorPopover(panel, anchor, {
+            focus: true,
+            placement: anchor?.closest(".dg-filter-chips") ? "bottom-start" : undefined,
+        });
         panel.showPopover();
         return true;
     }
@@ -2593,25 +2531,16 @@ class DataGrid extends BaseElement {
             }
         }
         button.setAttribute("popovertarget", this.#ensureFilterPanel().id);
-        // An icon button: the label is its tooltip and its hidden text, so
-        // the accessible name still carries the count ("Filters 2").
+        // The accessible name still carries the count ("Filters 2").
         const count = Object.keys(this.#query.filters ?? {}).length;
-        button.title = this.labels.filters;
-        const icon = document.createElement("span");
-        icon.className = "dg-control-icon";
-        icon.setAttribute("aria-hidden", "true");
-        const label = document.createElement("span");
-        label.className = "dg-visually-hidden";
-        label.textContent = this.labels.filters;
-        /** @type {Array<String|Node>} */
-        const content = [icon, label];
         if (count) {
             const badge = document.createElement("span");
             badge.className = "dg-filters-count";
             badge.textContent = String(count);
-            content.push(" ", badge);
+            setIconLabel(button, this.labels.filters, " ", badge);
+        } else {
+            setIconLabel(button, this.labels.filters);
         }
-        button.replaceChildren(...content);
     }
 
     /**
@@ -2753,47 +2682,19 @@ class DataGrid extends BaseElement {
             if (!all && column && this.isColumnFilterable(column) && !isColumnHidden(column)) {
                 continue;
             }
+            const type = column ? getColumnFilterType(column) : "text";
             const text = this.formatLabel(this.labels.filterChip, {
                 column: column?.title || field,
-                value: this.#filterValueText(column, /** @type {FilterState} */ (state)),
+                value: filterDisplayText(/** @type {FilterState} */ (state), {
+                    type,
+                    percent: Boolean(column && isPercentColumn(column)),
+                    options: column && type === "select" ? this.getFilterOptions(column) : [],
+                    labels: this.labels,
+                }),
             });
             items.push({ field, text });
         }
         return items;
-    }
-
-    /**
-     * The readable value of a filter: option labels for selects and booleans,
-     * the filter row syntax (operators, partial dates) for the others.
-     * @param {Column|null} column
-     * @param {FilterState} state
-     * @returns {String}
-     */
-    #filterValueText(column, state) {
-        if (state.operator === "empty" || state.operator === "notEmpty") {
-            return state.operator;
-        }
-        if (state.operator === "between" && Array.isArray(state.value)) {
-            return state.value.join("–");
-        }
-        const type = column ? getColumnFilterType(column) : "text";
-        if (type === "boolean" || type === "select") {
-            let text = "";
-            if (type === "boolean") {
-                text = String(state.value) === "true" ? this.labels.booleanTrue : this.labels.booleanFalse;
-            } else {
-                const options = column ? this.getFilterOptions(column) : [];
-                const values = Array.isArray(state.value) ? state.value : [state.value];
-                text = values
-                    .map((value) => `${options.find((option) => `${option.value}` === `${value}`)?.text ?? value}`)
-                    .join(", ");
-            }
-            if (state.operator === "eq" || state.operator === "in") {
-                return text;
-            }
-            return prefixedFilterOperator(state.operator, text);
-        }
-        return filterControlText(type, Boolean(column && isPercentColumn(column)), state);
     }
 
     /** @returns {HTMLDivElement} */
@@ -2811,7 +2712,7 @@ class DataGrid extends BaseElement {
         panel.popover = "auto";
         panel.setAttribute("role", "dialog");
         panel.addEventListener("beforetoggle", (event) => this.#filterPanelToggling(event));
-        panel.addEventListener("toggle", (event) => this.#filterPanelToggled(event));
+        attachPopoverPositioning(this, { selector: ".dg-filter-panel", placement: "bottom-end", distance: 2 });
         this.appendChild(panel);
         this.#filterPanel = panel;
         return panel;
@@ -2865,6 +2766,8 @@ class DataGrid extends BaseElement {
         }
         this.#cancelTextInputs(panel);
         panel.replaceChildren();
+        // A multi-select left open in the panel closes on a detached node.
+        releasePopovers(this);
     }
 
     /**
@@ -2879,61 +2782,12 @@ class DataGrid extends BaseElement {
     }
 
     /**
-     * Position the panel as it opens and follow its anchor; repair the focus
-     * when it closes.
-     * @param {Event & { newState?: String }} event
-     */
-    #filterPanelToggled(event) {
-        const panel = this.#filterPanel;
-        if (!panel) {
-            return;
-        }
-        const button = /** @type {HTMLElement|null} */ (this.querySelector(":scope > .dg-topbar .dg-filters-toggle"));
-        const anchor = this.#filterAnchor?.isConnected ? this.#filterAnchor : button;
-        if (event.newState !== "open") {
-            this.#stopFilterPanel?.();
-            this.#stopFilterPanel = null;
-            button?.setAttribute("aria-expanded", "false");
-            const active = document.activeElement;
-            if (anchor?.isConnected && (!active || active === document.body || panel.contains(active))) {
-                anchor.focus();
-            }
-            return;
-        }
-        if (anchor === button) {
-            button?.setAttribute("aria-expanded", "true");
-        }
-        if (anchor) {
-            const placement = anchor.closest(".dg-filter-chips") ? "bottom-start" : "bottom-end";
-            const update = () => {
-                if (!anchor.isConnected) {
-                    closePopover(panel);
-                    return false;
-                }
-                return reposition(anchor, panel, { placement, distance: 2 });
-            };
-            if (update()) {
-                this.#stopFilterPanel = autoUpdate(anchor, panel, update);
-            }
-        }
-        // Into the first field when the user asked for one filter or came
-        // with the keyboard. A pointer opening of every filter keeps the focus
-        // on the button (Tab enters the panel next): no on-screen keyboard
-        // popping over the panel on a phone.
-        if (this.#focusFilterPanel) {
-            this.#focusFilterPanel = false;
-            /** @type {HTMLElement|null} */ (panel.querySelector("input, select, button"))?.focus();
-        }
-    }
-
-    /**
      * Chips and the Filters button. The button's native popovertarget opens
      * the panel: fill it first.
-     * @param {Event} event
      * @param {Element} target
      * @returns {Boolean} Whether the click was handled
      */
-    #handleFilterChromeClick(event, target) {
+    #handleFilterChromeClick(target) {
         const button = target.closest(
             ".dg-filters-toggle, .dg-filter-chip-label, .dg-filter-chip-remove, .dg-filters-clear",
         );
@@ -2942,9 +2796,6 @@ class DataGrid extends BaseElement {
         }
         const field = button.dataset.name ?? "";
         if (button.classList.contains("dg-filters-toggle")) {
-            this.#filterAnchor = null;
-            // A keyboard activation reports detail 0.
-            this.#focusFilterPanel = /** @type {MouseEvent} */ (event).detail === 0;
             this.#fillFilterPanel(null);
         } else if (button.classList.contains("dg-filter-chip-label")) {
             this.showFilters(field, button);
@@ -2952,7 +2803,8 @@ class DataGrid extends BaseElement {
             const { [field]: _removed, ...filters } = this.#query.filters ?? {};
             this.setQuery({ filters });
         } else {
-            this.setQuery({ filters: {} });
+            // The same guarantees as the API: pending typing never restores a filter.
+            this.clearFilters();
         }
         return true;
     }
@@ -3233,17 +3085,14 @@ class DataGrid extends BaseElement {
             }
         }
 
-        // Removing the host closes an open panel without the close toggle that
-        // normally stops its positioning and releases its controls.
-        this.#stopFilterPanel?.();
-        this.#stopFilterPanel = null;
+        // Removing the host closes its open panels without the close toggle
+        // that normally stops their positioning and releases their controls.
+        releasePopovers(this);
         if (this.#filterPanel) {
             this.#cancelTextInputs(this.#filterPanel);
             closePopover(this.#filterPanel);
             this.#filterPanel.replaceChildren();
         }
-        this.#filterAnchor = null;
-        this.#focusFilterPanel = false;
         this.querySelector(":scope > .dg-topbar .dg-filters-toggle")?.setAttribute("aria-expanded", "false");
 
         off(this, CORE_EVENTS, this);
@@ -3368,7 +3217,7 @@ class DataGrid extends BaseElement {
             return this.loadMore();
         }
 
-        if (this.#handleFilterChromeClick(event, target)) {
+        if (this.#handleFilterChromeClick(target)) {
             return;
         }
 
@@ -4454,21 +4303,36 @@ class DataGrid extends BaseElement {
     }
 
     /**
+     * Remove every column filter from the query. The rendered controls are
+     * emptied and their pending typing dropped, so a late debounce cannot
+     * restore a filter. A `renderFilterCell` control is one of them only with
+     * an id starting with `dg-filter` and a `data-name` (see Column).
      * @public
      * @returns {Promise<void>}
      */
     clearFilters() {
-        const inputs = /** @type {NodeListOf<HTMLInputElement|HTMLSelectElement|HTMLDivElement>} */ (
-            this.querySelectorAll(this.#filterSelector)
-        );
-        for (const input of inputs) {
+        for (const input of this.#filterControls()) {
+            textInputState.get(/** @type {HTMLInputElement} */ (input))?.apply.cancel();
             if (input.dataset.filterMode === "multi") {
                 clearMultiSelect(input);
-                continue;
+            } else {
+                /** @type {HTMLInputElement|HTMLSelectElement} */ (input).value = "";
             }
-            /** @type {HTMLInputElement|HTMLSelectElement} */ (input).value = "";
         }
-        return this.filterData();
+        return this.setQuery({ filters: {} });
+    }
+
+    /**
+     * The filter controls rendered right now, in the filter row, an open
+     * Filters panel or a custom filter cell: projections of the query.
+     * @returns {Array<HTMLInputElement|HTMLSelectElement|HTMLDivElement>}
+     */
+    #filterControls() {
+        return /** @type {Array<HTMLInputElement|HTMLSelectElement|HTMLDivElement>} */ (
+            [...this.querySelectorAll(this.#filterSelector)].filter(
+                (input) => input instanceof HTMLElement && input.dataset.name && input.closest("data-grid") === this,
+            )
+        );
     }
 
     /**
@@ -4499,37 +4363,25 @@ class DataGrid extends BaseElement {
     }
 
     /**
-     * Collect current filter inputs into the query and reload. Each control's
-     * resolved mode (data-filter-mode) decides how its value maps onto a
-     * query operator.
+     * Commit the rendered filter controls into the query and reload. Each
+     * control's resolved mode (data-filter-mode) decides how its value maps
+     * onto a query operator. The query stays the authority: a filter without
+     * a rendered control (the Filters panel closed, a column without a
+     * filter) is kept as it is. A `renderFilterCell` control is read only
+     * with an id starting with `dg-filter` and a `data-name` (see Column).
+     * @public
+     * @returns {Promise<void>}
      */
     filterData() {
         this.log("filter data");
-
-        const current = this.#query.filters ?? {};
-        /** @type {Record<string, FilterState|undefined>} */
-        const read = {};
-        const inputs = /** @type {NodeListOf<HTMLInputElement|HTMLSelectElement|HTMLDivElement>} */ (
-            this.querySelectorAll(this.#filterSelector)
-        );
-        for (const input of inputs) {
-            const name = input.dataset.name;
-            if (!name) {
-                continue;
-            }
-            // A column can have two controls (the row and the Filters panel).
-            // Both project the query, so the one that differs from it is the
-            // one the user edited: it wins.
+        const filters = { ...(this.#query.filters ?? {}) };
+        for (const input of this.#filterControls()) {
+            const name = /** @type {String} */ (input.dataset.name);
             const filter = this.#readFilterControl(input);
-            if (!Object.hasOwn(read, name) || JSON.stringify(filter) !== JSON.stringify(current[name])) {
-                read[name] = filter;
-            }
-        }
-        /** @type {Record<string, FilterState>} */
-        const filters = {};
-        for (const [name, filter] of Object.entries(read)) {
             if (filter) {
                 filters[name] = filter;
+            } else {
+                delete filters[name];
             }
         }
         return this.setQuery({ filters });
@@ -4934,10 +4786,11 @@ class DataGrid extends BaseElement {
         // Create row for filters
         const tr = document.createElement("tr");
         tr.setAttribute("class", "dg-head-filters");
-        // The Filters panel presents the same controls on demand: the row
-        // stays in the DOM (hidden) so changing the presentation back to a row
-        // does not need a different control contract.
-        if (!this.options.filterable || this.hasFilterPanel()) {
+        // The Filters panel builds its controls on demand from the query: the
+        // row then stays as without filtering, hidden and without controls,
+        // so a column never has two projections of its filter.
+        const controls = this.options.filterable && !this.hasFilterPanel();
+        if (!controls) {
             tr.setAttribute("hidden", "");
         }
 
@@ -4959,7 +4812,7 @@ class DataGrid extends BaseElement {
 
             // A non-filterable column keeps its <th> so the filter row stays
             // aligned with the header, but renders no control.
-            if (this.isColumnFilterable(column)) {
+            if (controls && this.isColumnFilterable(column)) {
                 th.classList.add("dg-filter-cell");
                 const ctx = { grid: this, column };
                 if (column.renderFilterCell) {
@@ -4985,6 +4838,8 @@ class DataGrid extends BaseElement {
         }
         if (thead && oldRow) {
             thead.replaceChild(tr, oldRow);
+            // An open multi-select panel left with the old row.
+            releasePopovers(this);
         } else if (thead && !tr.parentNode) {
             thead.appendChild(tr);
         }

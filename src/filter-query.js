@@ -373,3 +373,98 @@ export function formatDateFilterQuery(filter) {
             return text;
     }
 }
+
+/**
+ * The text a filter control shows for a query filter: the filter row syntax
+ * (operators, partial dates), percents on their visible scale.
+ * @param {String} mode The control's resolved filter mode
+ * @param {Boolean} percent
+ * @param {FilterState} filter
+ * @returns {String}
+ */
+export function filterControlText(mode, percent, filter) {
+    if (mode === "text") {
+        return formatTextFilterQuery(filter);
+    }
+    if (mode === "number") {
+        return formatTextFilterQuery({ operator: filter.operator, value: visibleNumber(filter.value, percent) });
+    }
+    if (mode === "date") {
+        return formatDateFilterQuery(filter);
+    }
+    return String(visibleNumber(filter.value, percent) ?? "");
+}
+
+/**
+ * Percents are stored as fractions and shown on their visible scale, rounded
+ * to 15 significant digits so `0.29` reads `29`, not `28.999999999999996`.
+ * @param {any} value
+ * @param {Boolean} percent
+ * @returns {any}
+ */
+function visibleNumber(value, percent) {
+    const number = Number(value);
+    return percent && value !== null && value !== "" && Number.isFinite(number)
+        ? Number((number * 100).toPrecision(15))
+        : value;
+}
+
+/**
+ * The readable value of a filter, as an active filter chip shows it: option
+ * labels for selects and booleans, the filter row syntax for the others.
+ * Non-default operators keep their compact prefix ("!=Active"), so a `neq`
+ * is never presented as an `eq`.
+ * @param {FilterState} filter
+ * @param {Object} context
+ * @param {String} context.type The column's filter type
+ * @param {Boolean} context.percent
+ * @param {Array<import("./data-source.js").FilterOption>} context.options Select options
+ * @param {{ booleanTrue: String, booleanFalse: String }} context.labels
+ * @returns {String}
+ */
+export function filterDisplayText(filter, { type, percent, options, labels }) {
+    if (filter.operator === "empty" || filter.operator === "notEmpty") {
+        return filter.operator;
+    }
+    if (filter.operator === "between" && Array.isArray(filter.value)) {
+        return filter.value.map((value) => visibleNumber(value, percent)).join("–");
+    }
+    if (type !== "boolean" && type !== "select") {
+        return filterControlText(type, percent, filter);
+    }
+    let text = "";
+    if (type === "boolean") {
+        text = String(filter.value) === "true" ? labels.booleanTrue : labels.booleanFalse;
+    } else {
+        const values = Array.isArray(filter.value) ? filter.value : [filter.value];
+        text = values
+            .map((value) => `${options.find((option) => `${option.value}` === `${value}`)?.text ?? value}`)
+            .join(", ");
+    }
+    return filter.operator === "eq" || filter.operator === "in" ? text : prefixedOperator(filter.operator, text);
+}
+
+/**
+ * Prefix a non-default equality-style operator using the filter row syntax.
+ * Textual operators without a compact token stay explicit rather than being
+ * silently presented as equality.
+ * @param {FilterOperator} operator
+ * @param {String} text
+ * @returns {String}
+ */
+function prefixedOperator(operator, text) {
+    switch (operator) {
+        case "neq":
+            return `!=${text}`;
+        case "lt":
+            return `<${text}`;
+        case "lte":
+            return `<=${text}`;
+        case "gt":
+            return `>${text}`;
+        case "gte":
+            return `>=${text}`;
+        default:
+            return `${operator} ${text}`;
+    }
+}

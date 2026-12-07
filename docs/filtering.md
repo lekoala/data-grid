@@ -58,6 +58,13 @@ Notes:
   (`0.2` displays as `20`).
 - An explicit `filterType` always wins; custom `renderFilterCell` implementations
   remain the top escape hatch.
+- A `renderFilterCell` element joins the grid's filter controls when its id
+  starts with `dg-filter` and its `data-name` is the column field, whatever its
+  tag: a `<select>` applies `eq` on change, any other element applies
+  `contains` from its `value` after `filterDelay`, and `filterData()` /
+  `clearFilters()` read and empty it. An application-owned control avoids that
+  id prefix (or omits `data-name`): it applies its filter with `setQuery()` and
+  keeps itself in sync with the query; `clearFilters()` does not reset it.
 
 ## Text query syntax
 
@@ -274,8 +281,8 @@ With `"menu"`:
   tooltip), with a badge counting the active filters, opens a panel holding one labelled field per filterable column
   (a hidden column only when it is filtered);
 - with `menu`, each filterable column menu gets "Filter…", which opens the panel
-  for that column only. It is an action the header offers nothing else for, so it
-  brings the header menu button;
+  for that column only. It is an action the header offers nothing else for, so
+  the header opens the column menu;
 - the active filters show as chips on a row of their own under the topbar
   controls: "Status: Active", with option labels rather than raw values.
   Non-default structured operators keep their compact query prefix ("Status:
@@ -286,7 +293,8 @@ With `"menu"`:
 The panel fields are the filter row controls: same filter types, query syntax,
 debounce, select options and multiple select. They are built from `grid.query`
 when the panel opens and released when it closes, after applying any pending
-typing. Escape closes the panel and keeps the filter (in the filter row it clears
+typing. The filter row then renders no control at all: `grid.query` is the only
+state, and a filter is rendered by at most one control at a time. Escape closes the panel and keeps the filter (in the filter row it clears
 the field). `showFilters(field?, anchor?)` opens the panel from code.
 
 The panel needs the Popover API: older browsers keep the filter row. A custom
@@ -320,10 +328,12 @@ Clearing works precisely:
 
 ## API
 
-- `clearFilters()` - clears the filter inputs and resets the filters.
-- `filterData()` - collects the current filter inputs into the query and reloads. Built-in controls instead
-  commit their own field precisely, so editing one filter preserves structured operators set programmatically on
-  the others; keep `filterData()` for custom filter controls and compatibility.
+- `clearFilters()` - removes every column filter from the query, empties the rendered controls and drops their
+  pending typing.
+- `filterData()` - commits the rendered filter controls into the query and reloads. A filter without a rendered
+  control (Filters panel closed, column without a filter) is kept. Built-in controls instead commit their own
+  field precisely, so editing one filter preserves structured operators set programmatically on the others; keep
+  `filterData()` for custom filter controls and compatibility.
 - `showFilters(field?, anchor?)` - opens the Filters panel (`filterDisplay: "menu"`) for one column or all;
   returns `false` when there is no panel.
 - `setSearch(value)` / `clearSearch()` - set / clear the global search.

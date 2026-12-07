@@ -224,17 +224,64 @@ test("a custom filter cell keeps the accessible row instead of the menu presenta
     expect(grid.querySelector("#dg-filter-custom-status")).not.toBeNull();
 });
 
-test("a panel control drives the query; the row control follows, and wins back nothing", async () => {
+test("a custom filter control joins filterData() and clearFilters() only through the id contract", async () => {
+    const grid = await makeGrid({
+        columns: [
+            {
+                field: "name",
+                title: "Name",
+                renderFilterCell(th) {
+                    const control = document.createElement("input");
+                    control.id = "dg-filter-custom-name";
+                    control.dataset.name = "name";
+                    th.appendChild(control);
+                },
+            },
+            {
+                field: "status",
+                title: "Status",
+                renderFilterCell(th) {
+                    const control = document.createElement("input");
+                    control.className = "app-status";
+                    th.appendChild(control);
+                },
+            },
+        ],
+    });
+    const named = /** @type {HTMLInputElement} */ (grid.querySelector("#dg-filter-custom-name"));
+    const owned = /** @type {HTMLInputElement} */ (grid.querySelector(".app-status"));
+    named.value = "Ad";
+    owned.value = "blocked";
+    await grid.filterData();
+    expect(grid.query.filters).toEqual({ name: { operator: "contains", value: "Ad" } });
+
+    // The application-owned control applies its own filter and keeps its value.
+    await grid.setQuery({ filters: { ...grid.query.filters, status: { operator: "eq", value: "blocked" } } });
+    await grid.clearFilters();
+    expect(grid.query.filters).toEqual({});
+    expect(named.value).toBe("");
+    expect(owned.value).toBe("blocked");
+});
+
+test("the menu presentation renders no filter row control: the panel builds them from the query", async () => {
+    const grid = await makeGrid({ filterDisplay: "menu", initialQuery: { filters: { name: "Ad" } } });
+    expect(filterRow(grid).hidden).toBe(true);
+    expect(filterRow(grid).querySelector("[data-name]")).toBeNull();
+    expect(grid.querySelectorAll('[data-name="name"]:is(input, select, .dg-multiselect)')).toHaveLength(0);
+
+    grid.showFilters();
+    expect(panelControl(grid, "name").value).toBe("Ad");
+    expect(grid.querySelectorAll('input[data-name="name"]')).toHaveLength(1);
+});
+
+test("a panel control drives the query; the chips follow", async () => {
     const grid = await makeGrid({ filterDisplay: "menu", initialQuery: { filters: { name: "Ad" } } });
     grid.showFilters();
     input(panelControl(grid, "name"), "Al");
     await wait(60);
     expect(grid.query.filters).toEqual({ name: { operator: "contains", value: "Al" } });
-    expect(rowControl(grid, "name").value).toBe("Al");
     expect(chips(grid)).toEqual(["Name: Al"]);
 
-    // Emptying the panel control clears the filter although the row control
-    // (earlier in the DOM) still read the old value when the debounce fired.
     input(panelControl(grid, "name"), "");
     await wait(60);
     expect(grid.query.filters).toEqual({});
@@ -242,7 +289,70 @@ test("a panel control drives the query; the row control follows, and wins back n
     panelControl(grid, "status").value = "blocked";
     change(panelControl(grid, "status"));
     expect(grid.query.filters).toEqual({ status: { operator: "eq", value: "blocked" } });
-    expect(rowControl(grid, "status").value).toBe("blocked");
+    expect(chips(grid)).toEqual(["Status: Blocked"]);
+});
+
+test("filterData() commits the rendered controls and keeps the filters without one", async () => {
+    const grid = await makeGrid({
+        filterDisplay: "menu",
+        initialQuery: { filters: { name: "Ad", status: { operator: "neq", value: "blocked" } } },
+    });
+    const query = JSON.stringify(grid.query.filters);
+    // The panel is closed: nothing is rendered, nothing is lost.
+    await grid.filterData();
+    expect(JSON.stringify(grid.query.filters)).toBe(query);
+
+    // Only the open field is committed.
+    grid.showFilters("name");
+    panelControl(grid, "name").value = "Gr";
+    await grid.filterData();
+    expect(grid.query.filters).toEqual({
+        name: { operator: "contains", value: "Gr" },
+        status: { operator: "neq", value: "blocked" },
+    });
+    panelControl(grid, "name").value = "";
+    await grid.filterData();
+    expect(grid.query.filters).toEqual({ status: { operator: "neq", value: "blocked" } });
+});
+
+test("filterData() with the row keeps a filter that no control shows", async () => {
+    const grid = await makeGrid({
+        columns: [
+            { field: "name", title: "Name" },
+            { field: "status", title: "Status", filterable: false },
+        ],
+        initialQuery: { filters: { status: "active" } },
+    });
+    rowControl(grid, "name").value = "Al";
+    await grid.filterData();
+    expect(grid.query.filters).toEqual({
+        name: { operator: "contains", value: "Al" },
+        status: { operator: "contains", value: "active" },
+    });
+});
+
+test("clearFilters() clears the query, the open panel and its pending typing", async () => {
+    const grid = await makeGrid({
+        filterDisplay: "menu",
+        filterDelay: 30,
+        initialQuery: { filters: { status: { operator: "eq", value: "active" } } },
+    });
+    grid.showFilters();
+    input(panelControl(grid, "name"), "Gr");
+    await grid.clearFilters();
+    expect(grid.query.filters).toEqual({});
+    expect(panelControl(grid, "name").value).toBe("");
+    expect(panelControl(grid, "status").value).toBe("");
+    expect(chips(grid)).toEqual([]);
+    // The debounced typing never restores a filter.
+    await wait(60);
+    expect(grid.query.filters).toEqual({});
+
+    // Panel closed: the query alone holds the filters.
+    await grid.setQuery({ filters: { name: "a" } });
+    panel(grid).hidePopover();
+    await grid.clearFilters();
+    expect(grid.query.filters).toEqual({});
 });
 
 test("closing the panel applies the pending typing, then releases its controls", async () => {
@@ -254,7 +364,7 @@ test("closing the panel applies the pending typing, then releases its controls",
     panel(grid).hidePopover();
     expect(grid.query.filters).toEqual({ name: { operator: "contains", value: "Gr" } });
     expect(panel(grid).children.length).toBe(0);
-    expect(rowControl(grid, "name").value).toBe("Gr");
+    expect(chips(grid)).toEqual(["Name: Gr"]);
 });
 
 test("Escape in a panel field closes the panel but keeps the filter", async () => {
@@ -266,7 +376,7 @@ test("Escape in a panel field closes the panel but keeps the filter", async () =
     expect(grid.query.filters).toEqual({ name: { operator: "contains", value: "Ad" } });
 
     // The row keeps its clearing Escape.
-    filterRow(grid).hidden = false;
+    grid.setAttribute("filter-display", "row");
     rowControl(grid, "name").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     expect(grid.query.filters).toEqual({});
 });

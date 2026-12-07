@@ -25,17 +25,21 @@ not documented.
 - `menu: true` now separates column actions from column visibility:
   - a header right click opens a column menu listing what the column can do now: sort, clear its filter, move it
     left or right (`reorder`), fit it to its content (`resizable`), hide it. Moving and fitting are the keyboard and
-    touch alternatives to the header drags. A data column header gets a menu button (revealed on hover and keyboard
-    focus, always visible on touch) only when the column has such an action, which nothing else in the grid offers;
-    in a table narrower than 30rem the buttons go, so headers keep their room;
-  - visibility moves to a Columns control in the topbar, an icon button named by its tooltip: a checkbox list for a
-    fine pointer, a native `<select multiple>` (the phone's own picker) for a coarse pointer. Columns folded by
-    `responsive` are marked "(in details)".
+    touch alternatives to the header drags. A header keeps one interaction: it sorts on click, unless the column has
+    such an action, which nothing else in the grid offers; then the header itself opens the menu, marked with a
+    caret, and sorting moves into the menu. No second header button, nothing revealed on hover. A header rendered by
+    `renderHeaderCell` or holding its own control keeps its content; its menu opens on right click;
+  - visibility moves to a Columns icon button in the topbar, named by its tooltip, opening a checkbox list (it needs
+    Popover). Columns folded by `responsive` are marked "(in details)".
 
   The right click no longer opens the visibility list directly. `.dg-context-menu` is replaced by `.dg-column-menu`
   and `.dg-columns-menu`.
 - Hiding a filtered column no longer hides its filter: with the filter row, the filters of hidden or folded
   columns show as chips under the topbar controls, with a × to remove them.
+- `filterData()` commits the rendered filter controls into the query and keeps the filters that no control shows,
+  instead of rebuilding `query.filters` from the controls alone: a filter set from code on a column without a
+  filter control is no longer dropped. `clearFilters()` clears the query directly and drops the pending typing of
+  the rendered controls.
 - Header titles narrower than their column truncate with an ellipsis instead of overflowing from the start edge of
   end-aligned columns.
 
@@ -49,11 +53,14 @@ not documented.
   follow `grid.query`, whichever API changed it; text being typed in a filter is kept across unrelated changes.
 - `showPageSize: false` hid the page size select only in the DOM: its field stayed visible, so the range was shown
   twice. The empty page navigation no longer pushes the range text to the middle of the footer either.
+- An open `filterMultiple` panel removed by a header rerender, or by removing the grid, kept its positioning
+  listeners alive; they are now released.
 
 ### Added
 
 - `filterDisplay: "menu"` (attribute `filter-display`) presents the filters without the filter row: a Filters
-  icon button (tooltip, active count badge) opens a panel of the same filter controls, each filterable column menu
+  icon button (tooltip, active count badge) opens a panel of the same filter controls (built from the query on
+  opening; the filter row renders none), each filterable column menu
   gets "Filter…" for its own field, and the active filters show as chips (click to edit, × to remove, "Clear
   filters").
   It needs Popover; older browsers keep the row. `showFilters(field?, anchor?)` opens the panel from code. New
