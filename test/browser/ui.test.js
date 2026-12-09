@@ -769,7 +769,7 @@ test.skipIf(IS_WINDOWS || !IS_CHROME_BACKEND)(
         await v.press("Space");
         await waitFor(
             v,
-            `${menu}.matches(':popover-open') && window.grid.getPlugin('ContextMenu').field === 'company'`,
+            `${menu}.matches(':popover-open') && window.grid.getPlugin('ContextMenu').columnId === 'company'`,
         );
         await waitFor(v, `${active} === 'sortAscending'`);
         expect(await read(v, `${companyToggle}.getAttribute('aria-expanded')`)).toBe("true");
