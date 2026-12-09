@@ -1547,7 +1547,7 @@ function getColumnMinWidth(th) {
   return Math.max(MIN_COLUMN_WIDTH, Number.isFinite(renderedMin) ? renderedMin : 0);
 }
 function measureColumnContent(grid, column, min, max) {
-  if (!column.field || !grid.rows.length) {
+  if (max <= 0 || !column.field || !grid.rows.length) {
     return;
   }
   const id = grid.getColumnId(column);
@@ -1564,6 +1564,9 @@ function measureColumnContent(grid, column, min, max) {
   return Math.max(min, Math.min(max, width));
 }
 function commitColumnWidth(grid, th, width) {
+  if (!Number.isFinite(width)) {
+    return;
+  }
   th.setAttribute("width", String(width));
   const id = th.getAttribute("data-column-id");
   const column = grid.options.columns.find((c) => grid.getColumnId(c) === id);
@@ -1658,6 +1661,7 @@ function debounce(handler, timeout = 300) {
     lastArgs = null;
     handler(...args);
   };
+  fn.pending = () => timer !== null;
   return fn;
 }
 
@@ -2058,7 +2062,7 @@ function repositionAt(x, y, floating, options = {}) {
 
 // src/utils/popover.js
 function supportsPopover() {
-  return "popover" in HTMLElement.prototype;
+  return "popover" in HTMLElement.prototype && typeof HTMLElement.prototype.showPopover === "function" && typeof HTMLElement.prototype.hidePopover === "function";
 }
 function closePopover(surface) {
   try {
@@ -2162,6 +2166,9 @@ function open(grid, panel, config) {
   GRIDS.get(grid)?.open.delete(panel);
   previous?.stop?.();
   if (!panel.isConnected) {
+    if (previous?.anchor instanceof HTMLElement) {
+      expand(panel, previous.anchor, false);
+    }
     return;
   }
   const opening = pending ?? { anchor: null, focus: false };
@@ -2185,11 +2192,11 @@ function open(grid, panel, config) {
       if (config.matchWidth) {
         panel.style.inlineSize = `${anchor.getBoundingClientRect().width}px`;
       }
-      return reposition(anchor, panel, { placement, distance: config.distance ?? 0 });
+      reposition(anchor, panel, { placement, distance: config.distance ?? 0 });
+      return true;
     };
-    if (update()) {
-      stop = autoUpdate(anchor, panel, update);
-    }
+    update();
+    stop = autoUpdate(anchor, panel, update);
   } else if (anchor) {
     repositionAt(anchor.x, anchor.y, panel, {
       placement: opening.placement ?? "bottom-start",
@@ -3088,9 +3095,12 @@ class DataGrid extends base_element_default {
     }
     return next;
   }
-  #assignQuery(query) {
+  #assignQuery(query, projectSearch = false) {
     const previous = this.#query;
     this.#query = this.#normalizeRuntimeQuery(query);
+    if (projectSearch) {
+      this.#projectSearch();
+    }
     if (JSON.stringify(this.#query) !== JSON.stringify(previous)) {
       if (previous?.pageSize !== this.#query.pageSize) {
         this.populatePageSizes();
@@ -3099,6 +3109,17 @@ class DataGrid extends base_element_default {
       this.#syncFilterControls(previous?.filters ?? {});
       this.#renderFilterChrome();
       dispatch(this, "querychange", { query: this.query });
+    }
+  }
+  #projectSearch() {
+    const input = this.searchInput;
+    if (!input) {
+      return;
+    }
+    textInputState.get(input)?.apply.cancel();
+    const search = this.#query.search ?? "";
+    if (input.value !== search) {
+      input.value = search;
     }
   }
   #syncSortHeaders() {
@@ -3164,7 +3185,7 @@ class DataGrid extends base_element_default {
       next.page = 1;
     if (patch.page !== undefined)
       next.page = patch.page;
-    this.#assignQuery(next);
+    this.#assignQuery(next, patch.search !== undefined);
     if (changesPopulation) {
       this.#clearSelectionIfNeeded();
     }
@@ -3179,9 +3200,10 @@ class DataGrid extends base_element_default {
     if (previous.pageSize !== this.#query.pageSize) {
       this.populatePageSizes();
     }
+    this.#projectSearch();
   }
   resetQuery() {
-    this.#assignQuery(this.#initialQuery);
+    this.#assignQuery(this.#initialQuery, true);
     this.#clearSelectionIfNeeded();
     return this.refresh();
   }
@@ -3387,6 +3409,7 @@ class DataGrid extends base_element_default {
       this.renderTable();
     }
     this.renderBody();
+    this.#renderFilterChips();
     return false;
   }
   #optionChanged(name) {
@@ -3634,7 +3657,14 @@ class DataGrid extends base_element_default {
     if (!this.options.filterable || this.options.filterDisplay !== "menu" || !supportsPopover()) {
       return false;
     }
-    return !this.#ensureColumnProjection().some((column) => column.field && column.renderFilterCell && this.isColumnFilterable(column));
+    const columns = this.#ensureColumnProjection();
+    if (columns.some((column) => column.field && column.renderFilterCell && this.isColumnFilterable(column))) {
+      return false;
+    }
+    return columns.some((column) => this.#showsInFilterPanel(column));
+  }
+  #showsInFilterPanel(column) {
+    return Boolean(column.field && !column.attr && !column.renderFilterCell && this.isColumnFilterable(column));
   }
   showFilters(field = null, anchor = null) {
     if (!this.hasFilterPanel() || !this.isConnected) {
@@ -3643,6 +3673,9 @@ class DataGrid extends base_element_default {
     const panel = this.#ensureFilterPanel();
     closePopover(panel);
     this.#fillFilterPanel(field);
+    if (!panel.querySelector(".dg-filter-panel-field")) {
+      return false;
+    }
     anchorPopover(panel, anchor, {
       focus: true,
       placement: anchor?.closest(".dg-filter-chips") ? "bottom-start" : undefined
@@ -3727,10 +3760,10 @@ class DataGrid extends base_element_default {
       }
     }
     const ordered = [];
-    for (const { field, text } of items) {
+    for (const { field, text, editable: chipEditable } of items) {
       let chip = previous.get(field);
       previous.delete(field);
-      const labelTag = editable ? "button" : "span";
+      const labelTag = chipEditable ? "button" : "span";
       if (chip?.querySelector(".dg-filter-chip-label")?.tagName.toLowerCase() !== labelTag) {
         chip?.remove();
         chip = undefined;
@@ -3800,6 +3833,13 @@ class DataGrid extends base_element_default {
     if (column.renderFilterCell) {
       return true;
     }
+    const rendered = this.#filterControls().find((input) => input.closest("tr.dg-head-filters") && input.dataset.name === column.field);
+    if (rendered) {
+      return this.#controlRepresentsFilter(rendered, state);
+    }
+    return this.#columnControlRepresentsFilter(column, state);
+  }
+  #columnControlRepresentsFilter(column, state) {
     const type = getColumnFilterType(column);
     const mode = type === "select" && column.filterMultiple && supportsPopover() ? "multi" : type;
     const options = type === "select" ? this.getFilterOptions(column) : [];
@@ -3818,20 +3858,22 @@ class DataGrid extends base_element_default {
     }
     for (const [field, state] of Object.entries(this.#query.filters ?? {})) {
       const column = columnsByField.get(field) ?? null;
-      if (!all && column && this.#rowControlRepresentsFilter(column, state)) {
+      const filter = state;
+      if (!all && column && this.#rowControlRepresentsFilter(column, filter)) {
         continue;
       }
+      const editable = Boolean(all && column && this.#showsInFilterPanel(column) && this.#columnControlRepresentsFilter(column, filter));
       const type = column ? getColumnFilterType(column) : "text";
       const text = this.formatLabel(this.labels.filterChip, {
         column: column?.title || field,
-        value: filterDisplayText(state, {
+        value: filterDisplayText(filter, {
           type,
           percent: Boolean(column && isPercentColumn(column)),
           options: column && type === "select" ? this.getFilterOptions(column) : [],
           labels: this.labels
         })
       });
-      items.push({ field, text });
+      items.push({ field, text, editable });
     }
     return items;
   }
@@ -3858,7 +3900,7 @@ class DataGrid extends base_element_default {
     this.#releaseFilterPanel();
     panel.setAttribute("aria-label", this.labels.filters);
     const filters = this.#query.filters ?? {};
-    const columns = this.#ensureColumnProjection().filter((column) => column.field && !column.attr && !column.renderFilterCell && this.isColumnFilterable(column) && (field ? column.field === field : !column.hidden || filters[column.field] !== undefined));
+    const columns = this.#ensureColumnProjection().filter((column) => this.#showsInFilterPanel(column) && column.field && (field ? column.field === field : !column.hidden || filters[column.field] !== undefined));
     for (const column of columns) {
       const row = document.createElement("div");
       row.className = "dg-filter-panel-field";
@@ -3880,12 +3922,35 @@ class DataGrid extends base_element_default {
     if (!panel) {
       return;
     }
+    const filters = { ...this.#query.filters ?? {} };
+    let changed = false;
     for (const input of panel.querySelectorAll("input")) {
-      textInputState.get(input)?.apply.flush();
+      const state = textInputState.get(input);
+      if (!state?.apply.pending()) {
+        continue;
+      }
+      state.apply.cancel();
+      const name = input.dataset.name;
+      if (!name) {
+        continue;
+      }
+      const filter = this.#readFilterControl(input);
+      if (JSON.stringify(filter) === JSON.stringify(filters[name])) {
+        continue;
+      }
+      if (filter) {
+        filters[name] = filter;
+      } else {
+        delete filters[name];
+      }
+      changed = true;
     }
     this.#cancelTextInputs(panel);
     panel.replaceChildren();
     releasePopovers(this);
+    if (changed) {
+      this.setQuery({ filters });
+    }
   }
   #filterPanelToggling(event) {
     if (event.newState === "closed") {
@@ -4371,10 +4436,17 @@ class DataGrid extends base_element_default {
     return c ? c[prop] : null;
   }
   setColProp(field, prop, val) {
-    const c = this.getCol(field);
+    const c = this.#configuredColumn(field);
     if (c) {
       c[prop] = val;
     }
+  }
+  #configuredColumn(field) {
+    if (typeof field === "string") {
+      return this.getCol(field);
+    }
+    const id = this.getColumnId(field);
+    return this.options.columns.find((column) => this.getColumnId(column) === id) ?? null;
   }
   getColumnId(column) {
     return column.id ?? column.field ?? "";
@@ -4496,22 +4568,30 @@ class DataGrid extends base_element_default {
     this.queueFrozenSync();
   }
   showColumn(field, render = true) {
+    const column = this.#configuredColumn(field);
     this.setColProp(field, "hidden", false);
     if (render)
       this.syncColumnVisibility();
     dispatch(this, "columnVisibility", {
-      col: field,
+      ...this.#columnVisibilityDetail(field, column),
       visibility: "visible"
     });
   }
   hideColumn(field, render = true) {
+    const column = this.#configuredColumn(field);
     this.setColProp(field, "hidden", true);
     if (render)
       this.syncColumnVisibility();
     dispatch(this, "columnVisibility", {
-      col: field,
+      ...this.#columnVisibilityDetail(field, column),
       visibility: "hidden"
     });
+  }
+  #columnVisibilityDetail(field, column) {
+    return {
+      col: typeof field === "string" ? field : column?.field ?? field.field ?? "",
+      id: column ? this.getColumnId(column) : typeof field === "string" ? field : this.getColumnId(field)
+    };
   }
   columnsLength(visibleOnly = false) {
     let len = 0;
@@ -4838,23 +4918,20 @@ class DataGrid extends base_element_default {
     return [...this.querySelectorAll(this.#filterSelector)].filter((input) => input instanceof HTMLElement && input.dataset.name && input.closest("data-grid") === this);
   }
   setSearch(search) {
-    const value = typeof search === "string" ? search : `${search ?? ""}`;
-    if (this.searchInput) {
-      this.searchInput.value = value;
-    }
-    return this.setQuery({ search: value });
+    return this.setQuery({ search: typeof search === "string" ? search : `${search ?? ""}` });
   }
   clearSearch() {
-    if (this.searchInput) {
-      this.searchInput.value = "";
-    }
-    return this.setQuery({ search: "" });
+    return this.setSearch("");
   }
   filterData() {
     this.log("filter data");
     const filters = { ...this.#query.filters ?? {} };
     for (const input of this.#filterControls()) {
       const name = input.dataset.name;
+      const state = filters[name];
+      if (state && !this.#controlRepresentsFilter(input, state)) {
+        continue;
+      }
       const filter = this.#readFilterControl(input);
       if (filter) {
         filters[name] = filter;
@@ -4863,6 +4940,22 @@ class DataGrid extends base_element_default {
       }
     }
     return this.setQuery({ filters });
+  }
+  #controlRepresentsFilter(input, filter) {
+    if (!input.classList.contains("dg-filter-control")) {
+      return true;
+    }
+    const mode = input.dataset.filterMode ?? "";
+    let options = [];
+    if (mode === "multi") {
+      options = [...input.querySelectorAll(".dg-multiselect-panel input[data-value]")].map((box) => ({
+        value: box.dataset.value ?? "",
+        text: ""
+      }));
+    } else if (input instanceof HTMLSelectElement) {
+      options = [...input.options].map((option) => ({ value: option.value, text: option.text }));
+    }
+    return filterControlCanRepresent(mode, input.dataset.percent === "true", filter, options);
   }
   #commitFilterControl(input) {
     const name = input.dataset.name;
@@ -5664,7 +5757,7 @@ class ColumnResizer extends base_plugin_default {
     const startX = event.clientX;
     const startW = col.offsetWidth;
     const minWidth = getColumnMinWidth(col);
-    const resizeDirection = grid.options.dir === "rtl" ? -1 : 1;
+    const resizeDirection = grid.getAttribute("dir") === "rtl" ? -1 : 1;
     const initialWidths = visibleCols.map((cell) => cell.getAttribute("width"));
     const flexibleCols = new Set(visibleCols.filter((cell) => {
       const column = grid.getColumns().find((column) => grid.getColumnId(column) === cell.dataset.columnId);
@@ -5755,7 +5848,7 @@ class ContextMenu extends base_plugin_default {
     this.menu = null;
     this.columnsMenu = null;
     this.control = null;
-    this.field = null;
+    this.columnId = null;
     this.anchor = null;
   }
   connected() {
@@ -5775,7 +5868,7 @@ class ContextMenu extends base_plugin_default {
     this.columnsMenu?.remove();
     this.menu = null;
     this.columnsMenu = null;
-    this.field = null;
+    this.columnId = null;
     this.anchor = null;
   }
   get enabled() {
@@ -5826,7 +5919,7 @@ class ContextMenu extends base_plugin_default {
     }
     for (const th of this.grid.headerRow?.children ?? []) {
       const column = this.#columnOf(th);
-      if (!column || !this.#exclusiveActions(column, th).length || th.querySelector(":scope > .dg-column-menu-toggle")) {
+      if (!column || !this.#configuredColumn(this.grid.getColumnId(column)) || !this.#exclusiveActions(column, th).length || th.querySelector(":scope > .dg-column-menu-toggle")) {
         continue;
       }
       const toggle = this.#headerButton(th, column);
@@ -5835,6 +5928,7 @@ class ContextMenu extends base_plugin_default {
       }
       toggle.setAttribute("popovertarget", menu.id);
       toggle.setAttribute("aria-expanded", "false");
+      toggle.setAttribute("aria-controls", menu.id);
       this.#labelToggle(toggle, column);
       th.classList.add("dg-has-menu");
     }
@@ -5878,6 +5972,7 @@ class ContextMenu extends base_plugin_default {
       button.className = "dg-columns-toggle";
       button.setAttribute("popovertarget", columnsMenu.id);
       button.setAttribute("aria-expanded", "false");
+      button.setAttribute("aria-controls", columnsMenu.id);
       styleControl(grid, button, "action");
       grid.ensureTopbar().querySelector(":scope > .dg-topbar-end")?.appendChild(button);
       this.control = button;
@@ -5896,16 +5991,17 @@ class ContextMenu extends base_plugin_default {
     return grid.options.columns.filter((column) => !column.attr && column.field).map((column) => {
       const title = column.title || column.field || "";
       return {
-        field: column.field ?? "",
+        id: grid.getColumnId(column),
+        column,
         label: isColumnFolded(column) ? grid.formatLabel(grid.labels.columnFolded, { column: title }) : title,
         visible: !column.hidden
       };
     });
   }
   oncolumnVisibility() {
-    for (const { field, visible } of this.#choices()) {
+    for (const { id, visible } of this.#choices()) {
       for (const input of this.columnsMenu?.querySelectorAll("input[data-name]") ?? []) {
-        if (input.dataset.name === field) {
+        if (input.dataset.name === id) {
           input.checked = visible;
         }
       }
@@ -5931,6 +6027,9 @@ class ContextMenu extends base_plugin_default {
     return column && !column.virtual && column.field ? column : null;
   }
   onclick(event) {
+    if (!this.enabled) {
+      return;
+    }
     const target = event.target;
     if (!(target instanceof Element) || !this.grid.ownsControl(target)) {
       return;
@@ -5940,7 +6039,9 @@ class ContextMenu extends base_plugin_default {
       const column = this.#columnOf(toggle.closest("th"));
       if (column) {
         this.anchor = toggle;
-        this.#renderMenu(column.field ?? "");
+        if (!this.#renderMenu(this.grid.getColumnId(column))) {
+          this.anchor = null;
+        }
       }
       return;
     }
@@ -5963,21 +6064,25 @@ class ContextMenu extends base_plugin_default {
     if (!column || !menu) {
       return;
     }
-    event.preventDefault();
+    const columnId = this.grid.getColumnId(column);
     this.anchor = null;
-    this.#renderMenu(column.field ?? "");
+    if (!this.#renderMenu(columnId)) {
+      return;
+    }
+    event.preventDefault();
     if (!anchorPopover(menu, { x: event.clientX, y: event.clientY })) {
       menu.showPopover();
     }
   }
-  #renderMenu(field) {
+  #renderMenu(columnId) {
     const grid = this.grid;
+    const column = this.#configuredColumn(columnId);
     const menu = this.menu;
-    const column = grid.getCol(field);
     if (!menu || !column) {
-      return;
+      return false;
     }
-    this.field = field;
+    this.columnId = columnId;
+    const field = column.field ?? "";
     const labels = grid.labels;
     const items = [];
     const add = (action, { pressed, disabled, separated } = {}) => {
@@ -5997,7 +6102,8 @@ class ContextMenu extends base_plugin_default {
       items.push(li);
       return button;
     };
-    if (grid.isColumnSortable(column)) {
+    const queryColumn = grid.getCol(field) ?? column;
+    if (grid.isColumnSortable(queryColumn)) {
       const direction = grid.getColumnSortDirection(field);
       add("sortAscending", { pressed: direction === "asc" });
       add("sortDescending", { pressed: direction === "desc" });
@@ -6005,7 +6111,7 @@ class ContextMenu extends base_plugin_default {
         add("clearSort");
       }
     }
-    if (grid.isColumnFilterable(column) && grid.query.filters?.[field] !== undefined) {
+    if (grid.isColumnFilterable(queryColumn) && grid.query.filters?.[field] !== undefined) {
       add("clearFilter", { separated: true });
     }
     const th = this.#headerOf(column);
@@ -6019,14 +6125,23 @@ class ContextMenu extends base_plugin_default {
     }
     add("hideColumn", { separated: true, disabled: this.#shownCount() <= 1 });
     menu.replaceChildren(...items);
+    return true;
+  }
+  #configuredColumn(id) {
+    const grid = this.grid;
+    return grid.options.columns.find((column) => grid.getColumnId(column) === id) ?? null;
   }
   #run(action) {
     const grid = this.grid;
-    const field = this.field;
-    if (!field) {
+    const column = this.columnId ? this.#configuredColumn(this.columnId) : null;
+    if (!column) {
       return;
     }
+    const field = column.field ?? "";
     const anchor = this.anchor;
+    const doc = grid.ownerDocument;
+    const active = doc.activeElement;
+    const hadFocus = anchor instanceof HTMLElement && anchor === active || Boolean(this.menu?.contains(active));
     closePopover(this.menu);
     if (action === "sortAscending") {
       grid.sortAsc(field);
@@ -6038,38 +6153,45 @@ class ContextMenu extends base_plugin_default {
       const { [field]: _removed, ...filters } = grid.query.filters ?? {};
       grid.setQuery({ filters });
     } else if (action === "filterColumn") {
-      const column = grid.getCol(field);
-      if (grid.showFilters(field, anchor ?? (column ? this.#headerOf(column) : null))) {
+      if (grid.showFilters(field, anchor ?? this.#headerOf(column))) {
         return;
       }
     } else if (action === "moveColumnLeft" || action === "moveColumnRight") {
-      const column = grid.getCol(field);
-      const target = column ? this.#moveTarget(column, action) : null;
-      const refocus = anchor === grid.ownerDocument.activeElement;
-      if (column && target && moveColumn(grid, grid.getColumnId(column), target)) {
-        if (refocus) {
-          this.#headerOf(column)?.querySelector(":scope > .dg-column-menu-toggle")?.focus();
+      const target = this.#moveTarget(column, action);
+      if (target && moveColumn(grid, grid.getColumnId(column), target)) {
+        if (hadFocus) {
+          this.#focusColumn(grid.getColumnId(column));
         }
         return;
       }
     } else if (action === "fitColumn") {
-      const column = grid.getCol(field);
-      const th = column ? this.#headerOf(column) : null;
-      if (column && th) {
+      const th = this.#headerOf(column);
+      if (th) {
         const width = measureColumnContent(grid, column, getColumnMinWidth(th), grid.scrollEl.clientWidth);
         if (width !== undefined) {
           commitColumnWidth(grid, th, Math.round(width));
         }
       }
     } else if (action === "hideColumn" && this.#shownCount() > 1) {
-      const th = anchor?.closest("th");
-      grid.hideColumn(field);
-      if (th && anchor === grid.ownerDocument.activeElement) {
-        this.#nearestToggle(th)?.focus();
+      const next = this.#nearestToggle(this.#headerOf(column));
+      grid.hideColumn(column);
+      if (hadFocus) {
+        next?.focus();
       }
       return;
     }
-    anchor?.focus();
+    if (hadFocus) {
+      if (anchor?.isConnected) {
+        anchor.focus();
+      } else {
+        this.#focusColumn(grid.getColumnId(column));
+      }
+    }
+  }
+  #focusColumn(id) {
+    const column = this.#configuredColumn(id);
+    const th = column ? this.#headerOf(column) : null;
+    th?.querySelector(":scope > .dg-column-menu-toggle, :scope > .dg-sort")?.focus();
   }
   #exclusiveActions(column, th) {
     const options = this.grid.options;
@@ -6108,6 +6230,9 @@ class ContextMenu extends base_plugin_default {
     return this.#choices().filter((choice) => choice.visible).length;
   }
   #nearestToggle(th) {
+    if (!th) {
+      return null;
+    }
     const toggleOf = (cell) => cell && !cell.hasAttribute("hidden") ? cell.querySelector(":scope > .dg-column-menu-toggle") : null;
     for (const step of ["nextElementSibling", "previousElementSibling"]) {
       let cell = th[step];
@@ -6123,20 +6248,21 @@ class ContextMenu extends base_plugin_default {
   }
   onchange(event) {
     const target = event.target;
-    if (!(target instanceof HTMLInputElement) || !this.grid.ownsControl(target)) {
+    if (!this.enabled || !(target instanceof HTMLInputElement) || !this.grid.ownsControl(target)) {
       return;
     }
-    const field = target.dataset.name;
-    if (!field || !target.closest(".dg-columns-menu")) {
+    const id = target.dataset.name;
+    const column = id ? this.#configuredColumn(id) : null;
+    if (!column || !target.closest(".dg-columns-menu")) {
       return;
     }
     const grid = this.grid;
     if (target.checked) {
-      grid.showColumn(field);
+      grid.showColumn(column);
     } else if (this.#shownCount() <= 1) {
       target.checked = true;
     } else {
-      grid.hideColumn(field);
+      grid.hideColumn(column);
     }
   }
   renderColumnsMenu() {
@@ -6147,12 +6273,12 @@ class ContextMenu extends base_plugin_default {
     }
     menu.setAttribute("aria-label", grid.labels.columns);
     menu.replaceChildren();
-    for (const { field, label: text, visible } of this.#choices()) {
+    for (const { id, label: text, visible } of this.#choices()) {
       const li = grid.ownerDocument.createElement("li");
       const label = grid.ownerDocument.createElement("label");
       const checkbox = grid.ownerDocument.createElement("input");
       checkbox.type = "checkbox";
-      checkbox.dataset.name = field;
+      checkbox.dataset.name = id;
       styleControl(grid, checkbox, "check");
       checkbox.checked = visible;
       label.append(checkbox, text);

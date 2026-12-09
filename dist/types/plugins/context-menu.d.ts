@@ -28,8 +28,8 @@ declare class ContextMenu extends BasePlugin {
     columnsMenu: HTMLUListElement | null;
     /** @type {HTMLButtonElement|null} Topbar Columns button */
     control: HTMLButtonElement | null;
-    /** @type {String|null} Field of the column the actions menu was opened for */
-    field: string | null;
+    /** @type {String|null} Stable id of the column the actions menu was opened for */
+    columnId: string | null;
     /** @type {HTMLElement|null} Header button the actions menu was opened from, null after a right click */
     anchor: HTMLElement | null;
     /**

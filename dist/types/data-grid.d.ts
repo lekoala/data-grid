@@ -703,11 +703,12 @@ export type Labels = {
 export type TextInputState = {
     composing: boolean;
     /**
-     * The debounced update, with cancel()/flush() control
+     * The debounced update, with cancel()/flush()/pending() control
      */
     apply: ((...args: any[]) => void) & {
         cancel: () => void;
         flush: () => void;
+        pending: () => boolean;
     };
 };
 /**
@@ -1138,11 +1139,12 @@ declare class DataGrid extends BaseElement {
     /**
      * Update a configured column property before rebuilding the table.
      * @plugin
-     * @param {String} field
+     * @param {String|Column} field A field, or a column (from `getColumns()` or
+     * the configuration) targeted by its stable id.
      * @param {String} prop
      * @param {any} val
      */
-    setColProp(field: string, prop: string, val: any): void;
+    setColProp(field: string | Column, prop: string, val: any): void;
     /**
      * Stable structural identity of a column, used for the `data-column-id`
      * DOM convention shared by the core and the plugins.
@@ -1203,16 +1205,16 @@ declare class DataGrid extends BaseElement {
     oncolumnVisibility(): void;
     /**
      * @public
-     * @param {String} field
+     * @param {String|Column} field A field, or a column targeted by its id.
      * @param {Boolean} [render]
      */
-    showColumn(field: string, render?: boolean): void;
+    showColumn(field: string | Column, render?: boolean): void;
     /**
      * @public
-     * @param {String} field
+     * @param {String|Column} field A field, or a column targeted by its id.
      * @param {Boolean} [render]
      */
-    hideColumn(field: string, render?: boolean): void;
+    hideColumn(field: string | Column, render?: boolean): void;
     /**
      * Number of rendered columns of the current column list.
      * @plugin

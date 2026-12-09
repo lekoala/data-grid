@@ -17,7 +17,21 @@ not documented.
   it on the same row more often. When it does not fit, it takes its own row whole.
 - The compact footer applies to every grid through container queries: first / last page buttons are hidden below
   about 22rem, and the results window folds back to the page-size value below about 19rem. It no longer needs the
-  `responsive` plugin, which drops its footer measurement.
+  `responsive` plugin, which drops its footer measurement. Browsers before container queries (the documented JS
+  floor) ignore the queries: the footer keeps its controls and wraps.
+- Chips are editable filter by filter: a chip opens the panel only when a control can represent its state. A
+  programmatic filter the controls cannot show (`neq` on a select, a field without a filterable column) stays
+  removable, not editable. With the filter row, a filter keeps its chip until the rendered control can actually
+  show it: a response may add the option without the built select being rebuilt. "Clear filters" still appears only
+  with more than one active filter.
+- `filterData()` commits the rendered filter controls into the query and keeps the filters that no control shows,
+  instead of rebuilding `query.filters` from the controls alone: a programmatic state a control cannot represent
+  (an `empty` operator, a `neq` on a select) now survives a global collection, while an explicit edit of that
+  control still replaces it. `clearFilters()` clears the query directly and drops the pending typing of the rendered
+  controls.
+- Column identity drives structural actions: the column menu remembers the column id, so moving, fitting and hiding
+  target that exact column when two columns share one field. The rendered `dir` attribute stays the single RTL
+  authority for both the menu and the resizer.
 - `loadedCountUnknown` (`pager: "more"` without a total) now names what it counts: "20 loaded" instead of a bare
   "20", in the footer and in the status announcement. All locales are updated; apps that set this label keep theirs.
 - The page input is sized to the digits of the last page (a square like the pager buttons up to 9 pages) and drops
@@ -40,10 +54,6 @@ not documented.
 - Hiding a filtered column no longer hides its filter: with the filter row, the filters of hidden or folded
   columns, and the filter states their visible control cannot represent, show as chips under the topbar controls,
   with a × to remove them.
-- `filterData()` commits the rendered filter controls into the query and keeps the filters that no control shows,
-  instead of rebuilding `query.filters` from the controls alone: a filter set from code on a column without a
-  filter control is no longer dropped. `clearFilters()` clears the query directly and drops the pending typing of
-  the rendered controls.
 - Header titles narrower than their column truncate with an ellipsis instead of overflowing from the start edge of
   end-aligned columns.
 
@@ -55,6 +65,28 @@ not documented.
 - `sortAsc()`, `sortDesc()`, `sortNone()`, `setQuery()` and `resetQuery()` did not update the header sort state, and
   filters set through `setQuery()` or `resetQuery()` did not update the filter row. Headers and filter controls now
   follow `grid.query`, whichever API changed it; text being typed in a filter is kept across unrelated changes.
+- The search input is now a projection of `query.search`, driven by the mutation's intent: an explicit search
+  mutation (`setQuery({ search })`, `setSearch()`, `clearSearch()`, `resetQuery()`) replaces pending typing even when
+  the applied value equals the current query, and `restoreQuery()` projects silently. Sort, page and filter changes
+  leave pending typing alone.
+- Closing the Filters panel applies the inputs still waiting for their debounce as one query mutation: one request,
+  not one per edited field. A per-field debounce is dropped with the panel.
+- An open popover no longer stops following its anchor when the first positioning is unavailable (an anchor just
+  outside the viewport, a hidden surface): the next scroll or resize retries. Only a removed anchor or a closed panel
+  ends the tracking. An open panel that left the document also clears the `aria-expanded` of its former invoker.
+- Column menu actions keep the focus on the column they acted on: hiding hands it to the neighbouring column menu
+  instead of dropping it to the document, and moving follows the moved column. Fitting or autosizing a zero-width
+  grid no longer commits the minimum width as a user choice.
+- A right click on a column the menu cannot build actions for (a column the
+  grid does not configure, such as a plugin-projected one) keeps the browser context menu instead of opening the
+  previous column's actions.
+- Menu checkboxes (the Columns list, the multi-value filter) use the grid's 16px size and focus ring; the header menu
+  buttons expose `aria-controls` for the surface they open, and a live `menu: false` stops their clicks at once.
+- `setColProp()`, `showColumn()` and `hideColumn()` accept a column as well as a field, resolved back to the
+  configured column by its stable id: a projection object from `getColumns()` never replaces the configuration.
+  `columnVisibility` now also carries `id` next to `col`, so consumers can tell two columns sharing a field apart.
+- A response that supplies new `meta.filters` refreshes the filter chrome: a chip whose options just arrived becomes
+  editable without a rerender.
 - `showPageSize: false` hid the page size select only in the DOM: its field stayed visible, so the range was shown
   twice. The empty page navigation no longer pushes the range text to the middle of the footer either.
 - An open `filterMultiple` panel removed by a header rerender, or by removing the grid, kept its positioning

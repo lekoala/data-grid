@@ -396,7 +396,7 @@ let plugins = {};
  * input element so it never roots detached nodes.
  * @typedef {Object} TextInputState
  * @property {Boolean} composing
- * @property {((...args: any[]) => void) & { cancel: () => void, flush: () => void }} apply The debounced update, with cancel()/flush() control
+ * @property {((...args: any[]) => void) & { cancel: () => void, flush: () => void, pending: () => Boolean }} apply The debounced update, with cancel()/flush()/pending() control
  */
 
 /**
@@ -1670,10 +1670,18 @@ class DataGrid extends BaseElement {
      * the normalized state actually differs: the event means "the query
      * changed", so re-assigning the same state stays silent.
      * @param {?QueryState} query
+     * @param {Boolean} [projectSearch] The mutation explicitly sets the search:
+     * the input follows it even when the value does not change. Sort, page and
+     * filter changes never touch pending typing.
      */
-    #assignQuery(query) {
+    #assignQuery(query, projectSearch = false) {
         const previous = this.#query;
         this.#query = this.#normalizeRuntimeQuery(query);
+        // The projection follows the mutation's intent, not the value delta:
+        // `setQuery({ search: <same value> })` still replaces pending typing.
+        if (projectSearch) {
+            this.#projectSearch();
+        }
         if (JSON.stringify(this.#query) !== JSON.stringify(previous)) {
             if (previous?.pageSize !== this.#query.pageSize) {
                 this.populatePageSizes();
@@ -1682,6 +1690,22 @@ class DataGrid extends BaseElement {
             this.#syncFilterControls(previous?.filters ?? {});
             this.#renderFilterChrome();
             dispatch(this, "querychange", { query: this.query });
+        }
+    }
+
+    /**
+     * Project `query.search` into the rendered search input and drop pending
+     * typing: the input is a view of the query, never a second authority.
+     */
+    #projectSearch() {
+        const input = this.searchInput;
+        if (!input) {
+            return;
+        }
+        textInputState.get(input)?.apply.cancel();
+        const search = this.#query.search ?? "";
+        if (input.value !== search) {
+            input.value = search;
         }
     }
 
@@ -1794,7 +1818,7 @@ class DataGrid extends BaseElement {
         if (patch.filters !== undefined) next.filters = patch.filters;
         if (resetsPage && patch.page === undefined) next.page = 1;
         if (patch.page !== undefined) next.page = patch.page;
-        this.#assignQuery(next);
+        this.#assignQuery(next, patch.search !== undefined);
         if (changesPopulation) {
             this.#clearSelectionIfNeeded();
         }
@@ -1819,6 +1843,9 @@ class DataGrid extends BaseElement {
         if (previous.pageSize !== this.#query.pageSize) {
             this.populatePageSizes();
         }
+        // Silent (no event, no load), but the rendered search still reflects
+        // the restored query once the input exists.
+        this.#projectSearch();
     }
 
     /**
@@ -1830,7 +1857,7 @@ class DataGrid extends BaseElement {
      * @returns {Promise<void>}
      */
     resetQuery() {
-        this.#assignQuery(this.#initialQuery);
+        this.#assignQuery(this.#initialQuery, true);
         this.#clearSelectionIfNeeded();
         return this.refresh();
     }
@@ -2168,6 +2195,11 @@ class DataGrid extends BaseElement {
             this.renderTable();
         }
         this.renderBody();
+        // A response can supply the filter options a chip needs (meta.filters):
+        // recompute the chips so a newly representable filter becomes editable.
+        // The signature guard keeps it a no-op otherwise, and the toggle (whose
+        // focus must survive a load) is left alone.
+        this.#renderFilterChips();
         return false;
     }
 
@@ -2511,12 +2543,28 @@ class DataGrid extends BaseElement {
         if (!this.options.filterable || this.options.filterDisplay !== "menu" || !supportsPopover()) {
             return false;
         }
+        const columns = this.#ensureColumnProjection();
         // A custom filter renderer owns a filter-row cell. The panel has no
         // equivalent cell contract for it, so that combination keeps the row
         // instead of hiding the application's only control.
-        return !this.#ensureColumnProjection().some(
-            (column) => column.field && column.renderFilterCell && this.isColumnFilterable(column),
-        );
+        if (columns.some((column) => column.field && column.renderFilterCell && this.isColumnFilterable(column))) {
+            return false;
+        }
+        // A panel with no control is not worth a button (no columns yet, or
+        // nothing filterable): the query may still hold filters, but they are
+        // shown as removable chips only.
+        return columns.some((column) => this.#showsInFilterPanel(column));
+    }
+
+    /**
+     * Whether the Filters panel builds a control for this column. Hidden and
+     * folded columns qualify when they carry an active filter; the panel asks
+     * per opening.
+     * @param {Column} column
+     * @returns {Boolean}
+     */
+    #showsInFilterPanel(column) {
+        return Boolean(column.field && !column.attr && !column.renderFilterCell && this.isColumnFilterable(column));
     }
 
     /**
@@ -2536,6 +2584,11 @@ class DataGrid extends BaseElement {
         const panel = this.#ensureFilterPanel();
         closePopover(panel);
         this.#fillFilterPanel(field);
+        // No control to show (unknown field, non-filterable column): do not
+        // open an empty dialog. The chip of such a filter stays removable.
+        if (!panel.querySelector(".dg-filter-panel-field")) {
+            return false;
+        }
         // A chip opens its filter right under itself; the topbar button and
         // the column headers sit at the end of their row.
         anchorPopover(panel, anchor, {
@@ -2649,10 +2702,10 @@ class DataGrid extends BaseElement {
 
         /** @type {Array<HTMLElement>} */
         const ordered = [];
-        for (const { field, text } of items) {
+        for (const { field, text, editable: chipEditable } of items) {
             let chip = previous.get(field);
             previous.delete(field);
-            const labelTag = editable ? "button" : "span";
+            const labelTag = chipEditable ? "button" : "span";
             if (chip?.querySelector(".dg-filter-chip-label")?.tagName.toLowerCase() !== labelTag) {
                 chip?.remove();
                 chip = undefined;
@@ -2724,7 +2777,10 @@ class DataGrid extends BaseElement {
     /**
      * Whether the visible filter row can represent this query filter. Custom
      * renderers own their representation contract; grid-owned controls only
-     * cover the operators and values they can emit.
+     * cover the operators and values they can emit. The rendered control is
+     * the authority when it exists: a response can add options to the query
+     * without the already-built select being rebuilt, and the row must keep
+     * showing the filter (as a chip) until its control catches up.
      * @param {Column} column
      * @param {FilterState} state
      * @returns {Boolean}
@@ -2736,6 +2792,24 @@ class DataGrid extends BaseElement {
         if (column.renderFilterCell) {
             return true;
         }
+        const rendered = this.#filterControls().find(
+            (input) => input.closest("tr.dg-head-filters") && input.dataset.name === column.field,
+        );
+        if (rendered) {
+            return this.#controlRepresentsFilter(rendered, state);
+        }
+        return this.#columnControlRepresentsFilter(column, state);
+    }
+
+    /**
+     * Whether the grid-owned control of a filterable column can show a filter
+     * faithfully: the same rule as `filterControlCanRepresent()`, resolved
+     * with the column's control mode and options.
+     * @param {Column} column
+     * @param {FilterState} state
+     * @returns {Boolean}
+     */
+    #columnControlRepresentsFilter(column, state) {
         const type = getColumnFilterType(column);
         const mode = type === "select" && column.filterMultiple && supportsPopover() ? "multi" : type;
         const options = type === "select" ? this.getFilterOptions(column) : [];
@@ -2744,7 +2818,7 @@ class DataGrid extends BaseElement {
 
     /**
      * @param {Boolean} all Every active filter, or only those the row cannot show
-     * @returns {Array<{ field: String, text: String }>}
+     * @returns {Array<{ field: String, text: String, editable: Boolean }>}
      */
     #filterChipItems(all) {
         if (!this.options.filterable) {
@@ -2760,20 +2834,30 @@ class DataGrid extends BaseElement {
         }
         for (const [field, state] of Object.entries(this.#query.filters ?? {})) {
             const column = columnsByField.get(field) ?? null;
-            if (!all && column && this.#rowControlRepresentsFilter(column, /** @type {FilterState} */ (state))) {
+            const filter = /** @type {FilterState} */ (state);
+            if (!all && column && this.#rowControlRepresentsFilter(column, filter)) {
                 continue;
             }
+            // A chip is editable only when the panel can show a control for
+            // it. A programmatic state the control cannot represent (a `neq`
+            // on a select, an unknown field) stays removable, not editable.
+            const editable = Boolean(
+                all &&
+                    column &&
+                    this.#showsInFilterPanel(column) &&
+                    this.#columnControlRepresentsFilter(column, filter),
+            );
             const type = column ? getColumnFilterType(column) : "text";
             const text = this.formatLabel(this.labels.filterChip, {
                 column: column?.title || field,
-                value: filterDisplayText(/** @type {FilterState} */ (state), {
+                value: filterDisplayText(filter, {
                     type,
                     percent: Boolean(column && isPercentColumn(column)),
                     options: column && type === "select" ? this.getFilterOptions(column) : [],
                     labels: this.labels,
                 }),
             });
-            items.push({ field, text });
+            items.push({ field, text, editable });
         }
         return items;
     }
@@ -2810,10 +2894,8 @@ class DataGrid extends BaseElement {
         const filters = this.#query.filters ?? {};
         const columns = this.#ensureColumnProjection().filter(
             (column) =>
+                this.#showsInFilterPanel(column) &&
                 column.field &&
-                !column.attr &&
-                !column.renderFilterCell &&
-                this.isColumnFilterable(column) &&
                 (field ? column.field === field : !column.hidden || filters[column.field] !== undefined),
         );
         for (const column of columns) {
@@ -2834,21 +2916,46 @@ class DataGrid extends BaseElement {
     }
 
     /**
-     * Apply the typing still waiting in the panel, then forget its controls:
-     * once closed, the filter row alone holds the filter controls again.
+     * Apply the typing still waiting in the panel as one query mutation, then
+     * forget its controls: once closed, the filter row alone holds the filter
+     * controls again. Closing several edited fields costs one request, not one
+     * per field.
      */
     #releaseFilterPanel() {
         const panel = this.#filterPanel;
         if (!panel) {
             return;
         }
+        const filters = { ...(this.#query.filters ?? {}) };
+        let changed = false;
         for (const input of panel.querySelectorAll("input")) {
-            textInputState.get(input)?.apply.flush();
+            const state = textInputState.get(input);
+            if (!state?.apply.pending()) {
+                continue;
+            }
+            state.apply.cancel();
+            const name = input.dataset.name;
+            if (!name) {
+                continue;
+            }
+            const filter = this.#readFilterControl(input);
+            if (JSON.stringify(filter) === JSON.stringify(filters[name])) {
+                continue;
+            }
+            if (filter) {
+                filters[name] = filter;
+            } else {
+                delete filters[name];
+            }
+            changed = true;
         }
         this.#cancelTextInputs(panel);
         panel.replaceChildren();
         // A multi-select left open in the panel closes on a detached node.
         releasePopovers(this);
+        if (changed) {
+            this.setQuery({ filters });
+        }
     }
 
     /**
@@ -3588,15 +3695,32 @@ class DataGrid extends BaseElement {
     /**
      * Update a configured column property before rebuilding the table.
      * @plugin
-     * @param {String} field
+     * @param {String|Column} field A field, or a column (from `getColumns()` or
+     * the configuration) targeted by its stable id.
      * @param {String} prop
      * @param {any} val
      */
     setColProp(field, prop, val) {
-        const c = this.getCol(field);
+        const c = this.#configuredColumn(field);
         if (c) {
             /** @type {Record<string, any>} */ (c)[prop] = val;
         }
+    }
+
+    /**
+     * Resolve a field or a column to the configured column renders rebuild
+     * from. A column object may come from the rendered projection
+     * (`getColumns()`): mutating that copy would be lost on the next render,
+     * so it is resolved back to `options.columns` by its stable id.
+     * @param {String|Column} field
+     * @returns {Column|null}
+     */
+    #configuredColumn(field) {
+        if (typeof field === "string") {
+            return this.getCol(field);
+        }
+        const id = this.getColumnId(field);
+        return this.options.columns.find((column) => this.getColumnId(column) === id) ?? null;
     }
 
     /**
@@ -3810,34 +3934,51 @@ class DataGrid extends BaseElement {
 
     /**
      * @public
-     * @param {String} field
+     * @param {String|Column} field A field, or a column targeted by its id.
      * @param {Boolean} [render]
      */
     showColumn(field, render = true) {
+        const column = this.#configuredColumn(field);
         this.setColProp(field, "hidden", false);
 
         if (render) this.syncColumnVisibility();
 
         dispatch(this, "columnVisibility", {
-            col: field,
+            ...this.#columnVisibilityDetail(field, column),
             visibility: "visible",
         });
     }
 
     /**
      * @public
-     * @param {String} field
+     * @param {String|Column} field A field, or a column targeted by its id.
      * @param {Boolean} [render]
      */
     hideColumn(field, render = true) {
+        const column = this.#configuredColumn(field);
         this.setColProp(field, "hidden", true);
 
         if (render) this.syncColumnVisibility();
 
         dispatch(this, "columnVisibility", {
-            col: field,
+            ...this.#columnVisibilityDetail(field, column),
             visibility: "hidden",
         });
+    }
+
+    /**
+     * The identity a visibility event carries: the query-facing `col` field
+     * (compatibility) and the structural `id`, so consumers can tell two
+     * columns sharing one field apart (like `columnResized`).
+     * @param {String|Column} field
+     * @param {Column|null} column The configured column, when resolved
+     * @returns {{ col: String, id: String }}
+     */
+    #columnVisibilityDetail(field, column) {
+        return {
+            col: typeof field === "string" ? field : (column?.field ?? field.field ?? ""),
+            id: column ? this.getColumnId(column) : typeof field === "string" ? field : this.getColumnId(field),
+        };
     }
 
     /**
@@ -4425,11 +4566,7 @@ class DataGrid extends BaseElement {
      * @returns {Promise<void>}
      */
     setSearch(search) {
-        const value = typeof search === "string" ? search : `${search ?? ""}`;
-        if (this.searchInput) {
-            this.searchInput.value = value;
-        }
-        return this.setQuery({ search: value });
+        return this.setQuery({ search: typeof search === "string" ? search : `${search ?? ""}` });
     }
 
     /**
@@ -4438,10 +4575,7 @@ class DataGrid extends BaseElement {
      * @returns {Promise<void>}
      */
     clearSearch() {
-        if (this.searchInput) {
-            this.searchInput.value = "";
-        }
-        return this.setQuery({ search: "" });
+        return this.setSearch("");
     }
 
     /**
@@ -4459,6 +4593,14 @@ class DataGrid extends BaseElement {
         const filters = { ...(this.#query.filters ?? {}) };
         for (const input of this.#filterControls()) {
             const name = /** @type {String} */ (input.dataset.name);
+            // A global collection is not an edit: a control that cannot show
+            // the current filter (a `neq` on a select, an `empty` on a text
+            // field) leaves that programmatic state alone. An explicit edit
+            // goes through #commitFilterControl() and still replaces it.
+            const state = /** @type {FilterState|undefined} */ (filters[name]);
+            if (state && !this.#controlRepresentsFilter(input, state)) {
+                continue;
+            }
             const filter = this.#readFilterControl(input);
             if (filter) {
                 filters[name] = filter;
@@ -4467,6 +4609,33 @@ class DataGrid extends BaseElement {
             }
         }
         return this.setQuery({ filters });
+    }
+
+    /**
+     * Whether a rendered control can faithfully show a filter. Grid-owned
+     * controls answer from their own DOM contract (mode, percent, options);
+     * a custom renderer owns its semantics, as in filterData()'s compatibility
+     * path.
+     * @param {HTMLInputElement|HTMLSelectElement|HTMLDivElement} input
+     * @param {FilterState} filter
+     * @returns {Boolean}
+     */
+    #controlRepresentsFilter(input, filter) {
+        if (!input.classList.contains("dg-filter-control")) {
+            return true;
+        }
+        const mode = input.dataset.filterMode ?? "";
+        /** @type {Array<{ value: String, text: String }>} */
+        let options = [];
+        if (mode === "multi") {
+            options = [...input.querySelectorAll(".dg-multiselect-panel input[data-value]")].map((box) => ({
+                value: /** @type {HTMLInputElement} */ (box).dataset.value ?? "",
+                text: "",
+            }));
+        } else if (input instanceof HTMLSelectElement) {
+            options = [...input.options].map((option) => ({ value: option.value, text: option.text }));
+        }
+        return filterControlCanRepresent(mode, input.dataset.percent === "true", filter, options);
     }
 
     /**

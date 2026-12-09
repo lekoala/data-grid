@@ -6,7 +6,15 @@
  * @returns {Boolean}
  */
 export function supportsPopover() {
-    return "popover" in HTMLElement.prototype;
+    // The API ships atomically, but feature detection is cheap and the code
+    // calls showPopover() without a second guard. The `popover` property is
+    // part of the same check: a DOM stub or a partial implementation that only
+    // knows the attribute cannot actually open a surface.
+    return (
+        "popover" in HTMLElement.prototype &&
+        typeof HTMLElement.prototype.showPopover === "function" &&
+        typeof HTMLElement.prototype.hidePopover === "function"
+    );
 }
 
 /**

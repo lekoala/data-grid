@@ -94,8 +94,14 @@ open/close fallback.
 The `ContextMenu` plugin has the same single requirement. With Popover, each
 data column header gets a menu button whose native popover is aligned to it by
 the same positioning engine; a header right click opens that menu at the pointer
-coordinates instead. Browsers without Popover get no header button and keep the
-ordinary browser context menu.
+coordinates instead. Browsers without Popover get no header button, no Columns
+button in the topbar and keep the ordinary browser context menu.
+
+The compact footer (first / last buttons hidden below 22rem, results window
+folded to the page-size value below 19rem) is pure CSS container queries
+(Chromium 105+, Firefox 110+, Safari 16+). On the documented runtime floor the
+queries are ignored: the footer keeps its controls and wraps onto two lines.
+No JavaScript reproduces the breakpoints.
 
 ## Release
 

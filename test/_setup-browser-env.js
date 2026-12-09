@@ -17,3 +17,14 @@ HTMLCanvasElement.prototype.getContext = () => ({
         return { width: String(text).length * 8 };
     },
 });
+
+// Same for the Popover methods: happy-dom knows the `popover` attribute but
+// cannot open a surface. Inert defaults make capability detection match a
+// browser with Popover; behavior tests override them per test and restore
+// these, instead of deleting them for every later test file.
+if (typeof HTMLElement.prototype.showPopover !== "function") {
+    HTMLElement.prototype.showPopover = () => {};
+}
+if (typeof HTMLElement.prototype.hidePopover !== "function") {
+    HTMLElement.prototype.hidePopover = () => {};
+}

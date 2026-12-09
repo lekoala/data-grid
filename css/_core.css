@@ -597,6 +597,7 @@ data-grid .dg-selectable label {
 data-grid .dg-select-all:where(.dg-skin),
 data-grid .dg-selectable input:where(.dg-skin)[type="checkbox"],
 data-grid .dg-selectable input:where(.dg-skin)[type="radio"],
+data-grid .dg-menu input:where(.dg-skin)[type="checkbox"],
 data-grid input.dg-editable:where(.dg-skin)[type="checkbox"] {
   accent-color: var(--dg-accent);
   height: 16px;
@@ -1017,6 +1018,13 @@ data-grid tbody td input.dg-editable:where(.dg-skin)[type="checkbox"]:focus-visi
   outline-offset: 2px;
 }
 
+/* Menu checkboxes (Columns list, multi-value filter) live outside a cell: the
+   same outer ring marks them, and the row shows the focus as well. */
+data-grid .dg-menu input:where(.dg-skin)[type="checkbox"]:focus-visible {
+  outline: var(--dg-focus-width) solid var(--dg-focus-color);
+  outline-offset: 2px;
+}
+
 data-grid tbody td select.dg-editable:focus-visible {
   outline: var(--dg-focus-width) solid var(--dg-focus-color);
   outline-offset: calc(var(--dg-focus-width) * -1);
@@ -1313,7 +1321,8 @@ data-grid .dg-footer {
 }
 
 @container dg-footer (max-width: 22rem) {
-  data-grid .dg-footer .dg-pagination > button:is(.dg-btn-first, .dg-btn-last) {
+  data-grid .dg-footer .dg-pagination > button.dg-btn-first,
+  data-grid .dg-footer .dg-pagination > button.dg-btn-last {
     display: none;
   }
 }

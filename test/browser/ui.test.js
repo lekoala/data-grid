@@ -727,6 +727,16 @@ test.skipIf(IS_WINDOWS || !IS_CHROME_BACKEND)(
         await v.press("Space");
         await waitFor(v, `${fields} === 'id,name,company,age'`);
         await waitFor(v, `document.activeElement === ${toggle}`);
+
+        // Hiding from the keyboard hands the focus to the neighbouring column.
+        const companyToggle = `${grid}.querySelector('th[field="company"] .dg-column-menu-toggle')`;
+        await v.evaluate(`${toggle}.focus()`);
+        await v.press("Space");
+        await waitFor(v, `${menu}.matches(':popover-open')`);
+        await v.evaluate(`${menu}.querySelector('[data-action="hideColumn"]').focus()`);
+        await v.press("Space");
+        await waitFor(v, `${grid}.querySelector('th[field="age"]').hasAttribute('hidden')`);
+        await waitFor(v, `document.activeElement === ${companyToggle}`);
     },
     TIMEOUT,
 );
@@ -759,7 +769,7 @@ test.skipIf(IS_WINDOWS || !IS_CHROME_BACKEND)(
         await v.press("Space");
         await waitFor(
             v,
-            `${menu}.matches(':popover-open') && window.grid.getPlugin('ContextMenu').field === 'company'`,
+            `${menu}.matches(':popover-open') && window.grid.getPlugin('ContextMenu').columnId === 'company'`,
         );
         await waitFor(v, `${active} === 'sortAscending'`);
         expect(await read(v, `${companyToggle}.getAttribute('aria-expanded')`)).toBe("true");

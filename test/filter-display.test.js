@@ -7,6 +7,13 @@ const grids = [];
 /** @type {HTMLElement[]} */
 let opened = [];
 
+// Shared baseline from test/_setup-browser-env.js: restore it after each test
+// instead of deleting the prototype methods for every later test file.
+const baselinePopover = {
+    show: HTMLElement.prototype.showPopover,
+    hide: HTMLElement.prototype.hidePopover,
+};
+
 /** A toggle event as the browser fires it, with its new state. */
 function toggleEvent(type, newState) {
     return Object.assign(new Event(type), { newState });
@@ -36,8 +43,8 @@ afterEach(() => {
         grid.remove();
     }
     grids.length = 0;
-    Reflect.deleteProperty(HTMLElement.prototype, "showPopover");
-    Reflect.deleteProperty(HTMLElement.prototype, "hidePopover");
+    HTMLElement.prototype.showPopover = baselinePopover.show;
+    HTMLElement.prototype.hidePopover = baselinePopover.hide;
 });
 
 const rows = [
@@ -534,7 +541,10 @@ test("Escape in a panel field closes the panel but keeps the filter", async () =
 });
 
 test("one filter opens on its own, focused; a pointer opening of every filter keeps the focus", async () => {
-    const grid = await makeGrid({ filterDisplay: "menu", initialQuery: { filters: { status: "active" } } });
+    const grid = await makeGrid({
+        filterDisplay: "menu",
+        initialQuery: { filters: { status: { operator: "eq", value: "active" } } },
+    });
     click(grid.querySelector(".dg-filter-chip-label"));
     expect(panelLabels(grid)).toEqual(["Status"]);
     expect(document.activeElement).toBe(panelControl(grid, "status"));
@@ -629,4 +639,143 @@ test("a reconnected grid keeps one Filters button, one panel and one chips row",
     expect(grid.querySelectorAll(".dg-filter-panel").length).toBe(1);
     expect(grid.querySelectorAll(".dg-filter-chips").length).toBe(1);
     expect(chips(grid)).toEqual(["Name: a"]);
+});
+
+test("a global filter collection keeps a state its control cannot show; an explicit edit replaces it", async () => {
+    const grid = await makeGrid({
+        initialQuery: { filters: { status: { operator: "neq", value: "active" } } },
+    });
+    const select = /** @type {HTMLSelectElement} */ (rowControl(grid, "status"));
+    // The select can only show "Active" for `neq active`: it must not rewrite
+    // the query when it was not the thing that changed.
+    await grid.filterData();
+    expect(grid.query.filters.status).toEqual({ operator: "neq", value: "active" });
+
+    select.value = "blocked";
+    change(select);
+    expect(grid.query.filters.status).toEqual({ operator: "eq", value: "blocked" });
+});
+
+test("a chip is editable only when the panel can represent its filter", async () => {
+    const grid = await makeGrid({
+        filterDisplay: "menu",
+        initialQuery: {
+            filters: {
+                name: { operator: "eq", value: "Ada" },
+                status: { operator: "neq", value: "active" },
+                ghost: { operator: "eq", value: "x" },
+            },
+        },
+    });
+    const label = (field) => grid.querySelector(`.dg-filter-chip[data-field="${field}"] .dg-filter-chip-label`);
+    expect(label("name").tagName).toBe("BUTTON");
+    // Not representable by a select, and no filterable column at all: both
+    // stay removable, not editable.
+    expect(label("status").tagName).toBe("SPAN");
+    expect(label("ghost").tagName).toBe("SPAN");
+    expect(grid.querySelectorAll(".dg-filter-chip .dg-filter-chip-remove")).toHaveLength(3);
+});
+
+test("opening a filter the panel has no control for opens nothing", async () => {
+    const grid = await makeGrid({ filterDisplay: "menu" });
+    opened.length = 0;
+    expect(grid.showFilters("ghost")).toBe(false);
+    expect(opened).not.toContain(panel(grid));
+});
+
+test("closing the panel applies every pending input as one query mutation", async () => {
+    const grid = await makeGrid({ filterDisplay: "menu" });
+    grid.showFilters();
+    input(panelControl(grid, "name"), "Ada");
+    input(panelControl(grid, "amount"), ">10");
+    let events = 0;
+    grid.addEventListener("querychange", () => events++);
+
+    panel(grid).hidePopover();
+    expect(events).toBe(1);
+    expect(grid.query.filters.name).toEqual({ operator: "contains", value: "Ada" });
+    expect(grid.query.filters.amount).toEqual({ operator: "gt", value: 10 });
+    // The per-field debounces were dropped with the collected typing.
+    await wait(60);
+    expect(events).toBe(1);
+});
+
+test("a chip becomes editable when the response supplies the options its control lacked", async () => {
+    /** @type {(value: any) => void} */
+    let respond = () => {};
+    let loads = 0;
+    const grid = await makeGrid({
+        filterDisplay: "menu",
+        // A remote select has no filterList: its options can only come from
+        // the response, so the chip starts without a representation.
+        columns: [{ field: "status", title: "Status", filterType: "select" }],
+        initialQuery: { filters: { status: { operator: "eq", value: "active" } } },
+        dataSource: {
+            load: () => {
+                loads++;
+                return loads === 1
+                    ? Promise.resolve({ rows: [{ status: "active" }], total: 1 })
+                    : new Promise((resolve) => (respond = resolve));
+            },
+        },
+    });
+    const label = () => grid.querySelector('.dg-filter-chip[data-field="status"] .dg-filter-chip-label');
+    expect(grid.rows).toHaveLength(1);
+    expect(label().tagName).toBe("SPAN");
+
+    const refresh = grid.refresh();
+    await wait(10);
+    respond({
+        rows: [{ status: "active" }],
+        total: 1,
+        meta: { filters: { status: [{ value: "active", text: "Active" }] } },
+    });
+    await refresh;
+    // The same filter, now representable: no structural render happened.
+    expect(label().tagName).toBe("BUTTON");
+    click(label());
+    expect(panelLabels(grid)).toEqual(["Status"]);
+    expect(/** @type {HTMLSelectElement} */ (panelControl(grid, "status")).value).toBe("active");
+});
+
+test("with the filter row, a filter stays visible until its rendered select can show it", async () => {
+    /** @type {(value: any) => void} */
+    let respond = () => {};
+    let loads = 0;
+    const grid = await makeGrid({
+        columns: [{ field: "status", title: "Status", filterType: "select" }],
+        initialQuery: { filters: { status: { operator: "eq", value: "active" } } },
+        dataSource: {
+            load: () => {
+                loads++;
+                return loads === 1
+                    ? Promise.resolve({ rows: [{ status: "active" }], total: 1 })
+                    : new Promise((resolve) => (respond = resolve));
+            },
+        },
+    });
+    const chip = () => grid.querySelector('.dg-filter-chip[data-field="status"]');
+    const select = () => /** @type {HTMLSelectElement} */ (rowControl(grid, "status"));
+    // The select has no "active" option yet: the chip carries the filter.
+    expect([...select().options].some((option) => option.value === "active")).toBe(false);
+    expect(chip()).not.toBeNull();
+
+    const refresh = grid.refresh();
+    await wait(10);
+    respond({
+        rows: [{ status: "active" }],
+        total: 1,
+        meta: { filters: { status: [{ value: "active", text: "Active" }] } },
+    });
+    await refresh;
+    // The response supplies the option, but the declared column's select was
+    // not rebuilt: removing the chip now would hide the filter entirely.
+    expect([...select().options].some((option) => option.value === "active")).toBe(false);
+    expect(chip()).not.toBeNull();
+
+    // A structural render rebuilds the select; the chip is then redundant.
+    grid.renderTable();
+    expect([...select().options].some((option) => option.value === "active")).toBe(true);
+    expect(select().value).toBe("active");
+    expect(chip()).toBeNull();
 });

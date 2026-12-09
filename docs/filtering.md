@@ -286,9 +286,11 @@ With `"menu"`:
 - the active filters show as chips on a row of their own under the topbar
   controls: "Status: Active", with option labels rather than raw values.
   Non-default structured operators keep their compact query prefix ("Status:
-  !=Active"), so a programmatic `neq` is not presented as an `eq`. A click on a
-  chip opens its field; its × removes the filter; "Clear filters" removes them
-  all.
+  !=Active"), so a programmatic `neq` is not presented as an `eq`. A chip the
+  panel can represent opens its field; a programmatic state it cannot (a
+  `neq` on a select, a field without a filterable column) stays removable only.
+  Its × removes the filter; with more than one active filter, "Clear filters"
+  removes them all.
 
 The panel fields are the filter row controls: same filter types, query syntax,
 debounce, select options and multiple select. They are built from `grid.query`
@@ -331,9 +333,12 @@ Clearing works precisely:
 - `clearFilters()` - removes every column filter from the query, empties the rendered controls and drops their
   pending typing.
 - `filterData()` - commits the rendered filter controls into the query and reloads. A filter without a rendered
-  control (Filters panel closed, column without a filter) is kept. Built-in controls instead commit their own
-  field precisely, so editing one filter preserves structured operators set programmatically on the others; keep
-  `filterData()` for custom filter controls and compatibility.
+  control (Filters panel closed, column without a filter) is kept, and so is a programmatic state a control cannot
+  represent (an `empty` operator, a `neq` on a select): a global collection never rewrites it. Editing that control
+  through the UI (or the panel) still replaces it. Setting a control's DOM value from code and calling
+  `filterData()` therefore no longer replaces such a state; use `setQuery({ filters })` for programmatic filters.
+  Built-in controls commit their own field precisely, so editing one filter preserves structured operators set
+  programmatically on the others; keep `filterData()` for custom filter controls and compatibility.
 - `showFilters(field?, anchor?)` - opens the Filters panel (`filterDisplay: "menu"`) for one column or all;
   returns `false` when there is no panel.
 - `setSearch(value)` / `clearSearch()` - set / clear the global search.

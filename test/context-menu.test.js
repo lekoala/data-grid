@@ -12,6 +12,13 @@ let opened = [];
 /** @type {String[]} */
 let closed = [];
 
+// Shared baseline from test/_setup-browser-env.js: restore it after each test
+// instead of deleting the prototype methods for every later test file.
+const baselinePopover = {
+    show: HTMLElement.prototype.showPopover,
+    hide: HTMLElement.prototype.hidePopover,
+};
+
 // The test DOM knows the popover attribute but not its methods: record the
 // requests, the browser owns the real behavior (see test/browser/ui.test.js).
 beforeEach(() => {
@@ -30,8 +37,8 @@ afterEach(() => {
         grid.remove();
     }
     grids.length = 0;
-    Reflect.deleteProperty(HTMLElement.prototype, "showPopover");
-    Reflect.deleteProperty(HTMLElement.prototype, "hidePopover");
+    HTMLElement.prototype.showPopover = baselinePopover.show;
+    HTMLElement.prototype.hidePopover = baselinePopover.hide;
 });
 
 const rows = [
@@ -124,7 +131,7 @@ test("a header keeps one interaction: sorting, or the menu when the column offer
     // The button opens the same menu as the right click, and no longer sorts:
     // sorting moved into the menu.
     toggle(grid, "first_name").dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
-    expect(grid.getPlugin("ContextMenu").field).toBe("first_name");
+    expect(grid.getPlugin("ContextMenu").columnId).toBe("first_name");
     expect(grid.query.sort ?? []).toEqual([]);
     clickItem(grid, "sortDescending");
     expect(header(grid, "first_name").getAttribute("aria-sort")).toBe("descending");
@@ -228,6 +235,9 @@ test("move and fit replace the header drags, from the menu", async () => {
 
     const resized = [];
     grid.addEventListener("columnResized", (event) => resized.push(event.detail));
+    // happy-dom reports a zero width: a zero-width grid is not fitted, so give
+    // it room, like an on-screen table.
+    Object.defineProperty(grid.scrollEl, "clientWidth", { value: 800, configurable: true });
     openMenu(grid, "last_name");
     clickItem(grid, "fitColumn");
     expect(resized).toHaveLength(1);
@@ -372,7 +382,7 @@ test("a right click on a column header opens its menu, other header areas stay n
     header(grid, "last_name").dispatchEvent(event);
     expect(event.defaultPrevented).toBe(true);
     expect(opened).toEqual(["dg-menu dg-column-menu"]);
-    expect(grid.getPlugin("ContextMenu").field).toBe("last_name");
+    expect(grid.getPlugin("ContextMenu").columnId).toBe("last_name");
 
     const inFilter = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
     grid.querySelector('tr.dg-head-filters [data-name="last_name"]').dispatchEvent(inFilter);
@@ -398,4 +408,84 @@ test("disconnecting removes both menus and a reconnect rebuilds them once", asyn
     grid.renderTable();
     expect(grid.querySelectorAll(".dg-column-menu, .dg-columns-menu")).toHaveLength(2);
     expect(header(grid, "first_name").querySelectorAll(".dg-column-menu-toggle")).toHaveLength(1);
+});
+
+test("structural actions target the column id, not a shared field", async () => {
+    const grid = await makeGrid({
+        columns: [
+            { id: "amount", field: "amount", title: "Amount" },
+            { id: "amount-raw", field: "amount", title: "Raw" },
+        ],
+    });
+    const byId = (id) => grid.querySelector(`thead th[data-column-id="${id}"]`);
+    /** @type {any[]} */
+    const events = [];
+    grid.addEventListener("columnVisibility", (event) => events.push(event.detail));
+    byId("amount-raw").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+    expect(grid.getPlugin("ContextMenu").columnId).toBe("amount-raw");
+    clickItem(grid, "hideColumn");
+
+    expect(byId("amount").hasAttribute("hidden")).toBe(false);
+    expect(byId("amount-raw").hasAttribute("hidden")).toBe(true);
+    expect(grid.options.columns.find((column) => column.id === "amount-raw").hidden).toBe(true);
+    // Consumers keep the field and gain the structural id.
+    expect(events).toEqual([{ col: "amount", id: "amount-raw", visibility: "hidden" }]);
+});
+
+test("an action run from a focused menu item returns the focus to the column header", async () => {
+    const grid = await makeGrid({ reorder: true });
+    openMenu(grid, "first_name");
+    const item = /** @type {HTMLButtonElement} */ (
+        grid.querySelector('.dg-column-menu button[data-action="moveColumnRight"]')
+    );
+    item.focus();
+    expect(document.activeElement).toBe(item);
+    item.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+
+    expect([...grid.headerRow.children].map((th) => th.getAttribute("field")).slice(0, 2)).toEqual([
+        "last_name",
+        "first_name",
+    ]);
+    expect(document.activeElement).toBe(toggle(grid, "first_name"));
+});
+
+test("a column the menu cannot act on keeps the native right click and opens nothing", async () => {
+    class ExtraColumn {
+        extendColumns(columns) {
+            columns.push({ field: "extra", title: "Extra" });
+        }
+    }
+    const grid = await makeGrid({ reorder: true }, { ContextMenu, ExtraColumn });
+    const headerEl = grid.querySelector('thead th[data-column-id="extra"]');
+    expect(headerEl).not.toBeNull();
+    expect(headerEl.querySelector(".dg-column-menu-toggle")).toBeNull();
+
+    const event = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+    headerEl.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(false);
+    expect(opened).toEqual([]);
+});
+
+test("the menu offers sorting only when the sort API would accept it", async () => {
+    const grid = await makeGrid({
+        sortable: true,
+        reorder: true,
+        columns: [
+            { id: "amount", field: "amount", title: "Amount", sortable: false },
+            { id: "amount-raw", field: "amount", title: "Raw", sortable: true },
+        ],
+    });
+    // Sorting is a field operation: the API resolves the first column of the
+    // field, which opted out. The menu must not offer what the API rejects.
+    grid.querySelector('thead th[data-column-id="amount-raw"]').dispatchEvent(
+        new MouseEvent("contextmenu", { bubbles: true, cancelable: true }),
+    );
+    expect(
+        [...grid.querySelectorAll(".dg-column-menu button")].map(
+            (button) =>
+                button.dataset.action +
+                (button.getAttribute("aria-pressed") === "true" ? "*" : "") +
+                (button.disabled ? "!" : ""),
+        ),
+    ).toEqual(["moveColumnLeft", "moveColumnRight!", "hideColumn"]);
 });

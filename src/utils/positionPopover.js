@@ -218,6 +218,11 @@ function open(grid, panel, config) {
     GRIDS.get(grid)?.open.delete(panel);
     previous?.stop?.();
     if (!panel.isConnected) {
+        // The panel left the document: nothing to position, but its former
+        // invoker must not keep describing an open panel.
+        if (previous?.anchor instanceof HTMLElement) {
+            expand(panel, previous.anchor, false);
+        }
         return;
     }
     const opening = pending ?? { anchor: null, focus: false };
@@ -230,6 +235,13 @@ function open(grid, panel, config) {
     if (anchor instanceof HTMLElement) {
         expand(panel, anchor, true);
         const placement = opening.placement ?? config.placement;
+        /**
+         * Position once, and keep following while the panel is open. A
+         * geometry that is momentarily unavailable (`reposition()` returns
+         * false for an anchor outside the viewport or a hidden panel) is not a
+         * terminal state: the next scroll, resize or element resize retries.
+         * Only a removed anchor or a closed panel stops for good.
+         */
         const update = () => {
             if (!panel.isConnected) {
                 OPEN.get(panel)?.stop?.();
@@ -242,11 +254,11 @@ function open(grid, panel, config) {
             if (config.matchWidth) {
                 panel.style.inlineSize = `${anchor.getBoundingClientRect().width}px`;
             }
-            return reposition(anchor, panel, { placement, distance: config.distance ?? 0 });
+            reposition(anchor, panel, { placement, distance: config.distance ?? 0 });
+            return true;
         };
-        if (update()) {
-            stop = autoUpdate(anchor, panel, update);
-        }
+        update();
+        stop = autoUpdate(anchor, panel, update);
     } else if (anchor) {
         // A pointer position (right click): down from it, flipping above
         // when there is no room below, clamped inside the viewport.
