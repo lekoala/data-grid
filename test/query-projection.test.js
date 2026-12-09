@@ -114,3 +114,31 @@ test("an explicit search call wins over pending typing, even for the same value"
     await wait(60);
     expect(grid.query.search).toBe("");
 });
+
+test("setQuery with an unchanged search replaces pending typing", async () => {
+    const grid = await makeGrid({ searchable: true, searchDelay: 20 });
+    input(grid.searchInput, "row2");
+    // Same intent, expressed through the common mutation path.
+    await grid.setQuery({ search: "" });
+    expect(grid.searchInput.value).toBe("");
+    await wait(60);
+    expect(grid.query.search).toBe("");
+});
+
+test("resetQuery drops pending search typing", async () => {
+    const grid = await makeGrid({ searchable: true, searchDelay: 20 });
+    input(grid.searchInput, "row2");
+    await grid.resetQuery();
+    expect(grid.searchInput.value).toBe("");
+    await wait(60);
+    expect(grid.query.search).toBe("");
+});
+
+test("restoreQuery projects the restored search without emitting or loading", async () => {
+    const grid = await makeGrid({ searchable: true });
+    let changes = 0;
+    grid.addEventListener("querychange", () => changes++);
+    grid.restoreQuery({ ...grid.query, search: "row1" });
+    expect(grid.searchInput.value).toBe("row1");
+    expect(changes).toBe(0);
+});

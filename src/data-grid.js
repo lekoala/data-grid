@@ -1670,39 +1670,43 @@ class DataGrid extends BaseElement {
      * the normalized state actually differs: the event means "the query
      * changed", so re-assigning the same state stays silent.
      * @param {?QueryState} query
+     * @param {Boolean} [projectSearch] The mutation explicitly sets the search:
+     * the input follows it even when the value does not change. Sort, page and
+     * filter changes never touch pending typing.
      */
-    #assignQuery(query) {
+    #assignQuery(query, projectSearch = false) {
         const previous = this.#query;
         this.#query = this.#normalizeRuntimeQuery(query);
+        // The projection follows the mutation's intent, not the value delta:
+        // `setQuery({ search: <same value> })` still replaces pending typing.
+        if (projectSearch) {
+            this.#projectSearch();
+        }
         if (JSON.stringify(this.#query) !== JSON.stringify(previous)) {
             if (previous?.pageSize !== this.#query.pageSize) {
                 this.populatePageSizes();
             }
             this.#syncSortHeaders();
             this.#syncFilterControls(previous?.filters ?? {});
-            // The query owns the search text too. Only a search change moves
-            // it: sorting or paging must not overwrite what is being typed.
-            if ((previous?.search ?? "") !== (this.#query.search ?? "")) {
-                this.#projectSearch();
-            }
             this.#renderFilterChrome();
             dispatch(this, "querychange", { query: this.query });
         }
     }
 
     /**
-     * Project `query.search` into the rendered search input. The input is a
-     * view of the query, never a second authority: convenience methods and
-     * `setQuery()` both end here.
+     * Project `query.search` into the rendered search input and drop pending
+     * typing: the input is a view of the query, never a second authority.
      */
     #projectSearch() {
         const input = this.searchInput;
-        const search = this.#query.search ?? "";
-        if (!input || input.value === search) {
+        if (!input) {
             return;
         }
         textInputState.get(input)?.apply.cancel();
-        input.value = search;
+        const search = this.#query.search ?? "";
+        if (input.value !== search) {
+            input.value = search;
+        }
     }
 
     /**
@@ -1808,18 +1812,13 @@ class DataGrid extends BaseElement {
             patch.sort !== undefined ||
             patch.pageSize !== undefined;
         const changesPopulation = patch.search !== undefined || patch.filters !== undefined;
-        // An explicit search mutation supersedes typing that was not committed
-        // yet, even when the applied value equals the current query.
-        if (patch.search !== undefined && this.searchInput) {
-            textInputState.get(this.searchInput)?.apply.cancel();
-        }
         if (patch.pageSize !== undefined) next.pageSize = patch.pageSize;
         if (patch.search !== undefined) next.search = patch.search;
         if (patch.sort !== undefined) next.sort = patch.sort;
         if (patch.filters !== undefined) next.filters = patch.filters;
         if (resetsPage && patch.page === undefined) next.page = 1;
         if (patch.page !== undefined) next.page = patch.page;
-        this.#assignQuery(next);
+        this.#assignQuery(next, patch.search !== undefined);
         if (changesPopulation) {
             this.#clearSelectionIfNeeded();
         }
@@ -1844,6 +1843,9 @@ class DataGrid extends BaseElement {
         if (previous.pageSize !== this.#query.pageSize) {
             this.populatePageSizes();
         }
+        // Silent (no event, no load), but the rendered search still reflects
+        // the restored query once the input exists.
+        this.#projectSearch();
     }
 
     /**
@@ -1855,7 +1857,7 @@ class DataGrid extends BaseElement {
      * @returns {Promise<void>}
      */
     resetQuery() {
-        this.#assignQuery(this.#initialQuery);
+        this.#assignQuery(this.#initialQuery, true);
         this.#clearSelectionIfNeeded();
         return this.refresh();
     }
@@ -2193,6 +2195,11 @@ class DataGrid extends BaseElement {
             this.renderTable();
         }
         this.renderBody();
+        // A response can supply the filter options a chip needs (meta.filters):
+        // recompute the chips so a newly representable filter becomes editable.
+        // The signature guard keeps it a no-op otherwise, and the toggle (whose
+        // focus must survive a load) is left alone.
+        this.#renderFilterChips();
         return false;
     }
 
@@ -3679,16 +3686,32 @@ class DataGrid extends BaseElement {
     /**
      * Update a configured column property before rebuilding the table.
      * @plugin
-     * @param {String|Column} field A field, or the column itself when two
-     * columns share one field.
+     * @param {String|Column} field A field, or a column (from `getColumns()` or
+     * the configuration) targeted by its stable id.
      * @param {String} prop
      * @param {any} val
      */
     setColProp(field, prop, val) {
-        const c = typeof field === "string" ? this.getCol(field) : field;
+        const c = this.#configuredColumn(field);
         if (c) {
             /** @type {Record<string, any>} */ (c)[prop] = val;
         }
+    }
+
+    /**
+     * Resolve a field or a column to the configured column renders rebuild
+     * from. A column object may come from the rendered projection
+     * (`getColumns()`): mutating that copy would be lost on the next render,
+     * so it is resolved back to `options.columns` by its stable id.
+     * @param {String|Column} field
+     * @returns {Column|null}
+     */
+    #configuredColumn(field) {
+        if (typeof field === "string") {
+            return this.getCol(field);
+        }
+        const id = this.getColumnId(field);
+        return this.options.columns.find((column) => this.getColumnId(column) === id) ?? null;
     }
 
     /**
@@ -3902,36 +3925,51 @@ class DataGrid extends BaseElement {
 
     /**
      * @public
-     * @param {String|Column} field A field, or the column itself when two
-     * columns share one field.
+     * @param {String|Column} field A field, or a column targeted by its id.
      * @param {Boolean} [render]
      */
     showColumn(field, render = true) {
+        const column = this.#configuredColumn(field);
         this.setColProp(field, "hidden", false);
 
         if (render) this.syncColumnVisibility();
 
         dispatch(this, "columnVisibility", {
-            col: typeof field === "string" ? field : (field.field ?? ""),
+            ...this.#columnVisibilityDetail(field, column),
             visibility: "visible",
         });
     }
 
     /**
      * @public
-     * @param {String|Column} field A field, or the column itself when two
-     * columns share one field.
+     * @param {String|Column} field A field, or a column targeted by its id.
      * @param {Boolean} [render]
      */
     hideColumn(field, render = true) {
+        const column = this.#configuredColumn(field);
         this.setColProp(field, "hidden", true);
 
         if (render) this.syncColumnVisibility();
 
         dispatch(this, "columnVisibility", {
-            col: typeof field === "string" ? field : (field.field ?? ""),
+            ...this.#columnVisibilityDetail(field, column),
             visibility: "hidden",
         });
+    }
+
+    /**
+     * The identity a visibility event carries: the query-facing `col` field
+     * (compatibility) and the structural `id`, so consumers can tell two
+     * columns sharing one field apart (like `columnResized`).
+     * @param {String|Column} field
+     * @param {Column|null} column The configured column, when resolved
+     * @returns {{ col: String, id: String }}
+     */
+    #columnVisibilityDetail(field, column) {
+        return {
+            col: typeof field === "string" ? field : (column?.field ?? field.field ?? ""),
+            id: column ? this.getColumnId(column) : typeof field === "string" ? field : this.getColumnId(field),
+        };
     }
 
     /**
@@ -4519,12 +4557,7 @@ class DataGrid extends BaseElement {
      * @returns {Promise<void>}
      */
     setSearch(search) {
-        const value = typeof search === "string" ? search : `${search ?? ""}`;
-        const result = this.setQuery({ search: value });
-        // setQuery cancels pending typing and projects a changed search; an
-        // unchanged one leaves the input alone, so the explicit value wins.
-        this.#projectSearch();
-        return result;
+        return this.setQuery({ search: typeof search === "string" ? search : `${search ?? ""}` });
     }
 
     /**

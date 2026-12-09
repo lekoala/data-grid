@@ -699,3 +699,27 @@ test("closing the panel applies every pending input as one query mutation", asyn
     await wait(60);
     expect(events).toBe(1);
 });
+
+test("a chip becomes editable once the response supplies its filter options", async () => {
+    const grid = await makeGrid({
+        filterDisplay: "menu",
+        initialQuery: { filters: { status: { operator: "eq", value: "active" } } },
+        dataSource: {
+            load: () =>
+                Promise.resolve({
+                    rows: [{ status: "active" }],
+                    total: 1,
+                    meta: { filters: { status: [{ value: "active", text: "Active" }] } },
+                }),
+        },
+    });
+    for (let attempt = 0; attempt < 50 && !grid.rows.length; attempt++) {
+        await wait(10);
+    }
+    const label = grid.querySelector('.dg-filter-chip[data-field="status"] .dg-filter-chip-label');
+    // Before the response there was no option to represent `eq active`; the
+    // accepted meta makes the same filter editable without a structural render.
+    expect(label.tagName).toBe("BUTTON");
+    click(label);
+    expect(panelLabels(grid)).toEqual(["Status"]);
+});

@@ -255,6 +255,22 @@ test("a rerender removing an open panel stops tracking it while the grid stays",
     expect(tracked(panel)).toBe(false);
 });
 
+test("an open panel armed after an unavailable first positioning keeps following its anchor", () => {
+    const { host, panel } = setup();
+    const button = invoker(host, panel);
+    // A hidden surface cannot be measured: the first reposition() fails.
+    panel.hidden = true;
+    click(button, 1);
+    toggle(panel, "open");
+    // The subscription is armed regardless: a later geometry change retries.
+    expect(tracked(panel)).toBe(true);
+    expect(button.getAttribute("aria-expanded")).toBe("true");
+
+    panel.hidden = false;
+    toggle(panel, "closed");
+    expect(tracked(panel)).toBe(false);
+});
+
 test("closing the Filters panel stops tracking a multi-select left open in it", async () => {
     // The browser hides the nested panel first, but its toggle event fires
     // after the Filters panel released its controls: on a detached node.

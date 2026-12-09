@@ -333,9 +333,12 @@ Clearing works precisely:
 - `clearFilters()` - removes every column filter from the query, empties the rendered controls and drops their
   pending typing.
 - `filterData()` - commits the rendered filter controls into the query and reloads. A filter without a rendered
-  control (Filters panel closed, column without a filter) is kept. Built-in controls instead commit their own
-  field precisely, so editing one filter preserves structured operators set programmatically on the others; keep
-  `filterData()` for custom filter controls and compatibility.
+  control (Filters panel closed, column without a filter) is kept, and so is a programmatic state a control cannot
+  represent (an `empty` operator, a `neq` on a select): a global collection never rewrites it. Editing that control
+  through the UI (or the panel) still replaces it. Setting a control's DOM value from code and calling
+  `filterData()` therefore no longer replaces such a state; use `setQuery({ filters })` for programmatic filters.
+  Built-in controls commit their own field precisely, so editing one filter preserves structured operators set
+  programmatically on the others; keep `filterData()` for custom filter controls and compatibility.
 - `showFilters(field?, anchor?)` - opens the Filters panel (`filterDisplay: "menu"`) for one column or all;
   returns `false` when there is no panel.
 - `setSearch(value)` / `clearSearch()` - set / clear the global search.

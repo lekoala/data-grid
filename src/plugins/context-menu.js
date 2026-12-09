@@ -330,7 +330,9 @@ class ContextMenu extends BasePlugin {
             const column = this.#columnOf(toggle.closest("th"));
             if (column) {
                 this.anchor = toggle;
-                this.#renderMenu(this.grid.getColumnId(column));
+                if (!this.#renderMenu(this.grid.getColumnId(column))) {
+                    this.anchor = null;
+                }
             }
             return;
         }
@@ -358,9 +360,15 @@ class ContextMenu extends BasePlugin {
         if (!column || !menu) {
             return;
         }
-        event.preventDefault();
+        // Only intercept the native menu when a menu could actually be built:
+        // a column the plugin cannot act on keeps the browser context menu
+        // instead of opening the previous column's actions.
+        const columnId = this.grid.getColumnId(column);
         this.anchor = null;
-        this.#renderMenu(this.grid.getColumnId(column));
+        if (!this.#renderMenu(columnId)) {
+            return;
+        }
+        event.preventDefault();
         // An open menu moves to the pointer at once; a closed one opens there.
         if (!anchorPopover(menu, { x: event.clientX, y: event.clientY })) {
             menu.showPopover();
@@ -372,13 +380,14 @@ class ContextMenu extends BasePlugin {
      * The menu remembers the column id: structural actions target that exact
      * column even when another one shares its field.
      * @param {String} columnId
+     * @returns {Boolean} Whether the menu was rebuilt
      */
     #renderMenu(columnId) {
         const grid = this.grid;
         const column = this.#configuredColumn(columnId);
         const menu = this.menu;
         if (!menu || !column) {
-            return;
+            return false;
         }
         this.columnId = columnId;
         const field = column.field ?? "";
@@ -406,7 +415,11 @@ class ContextMenu extends BasePlugin {
             items.push(li);
             return button;
         };
-        if (grid.isColumnSortable(column)) {
+        // Sorting is a query operation identified by the field, not by one
+        // column: resolve its capability the same way the sort API does, so a
+        // menu never offers a sort the API would reject.
+        const queryColumn = grid.getCol(field) ?? column;
+        if (grid.isColumnSortable(queryColumn)) {
             const direction = grid.getColumnSortDirection(field);
             add("sortAscending", { pressed: direction === "asc" });
             add("sortDescending", { pressed: direction === "desc" });
@@ -414,7 +427,7 @@ class ContextMenu extends BasePlugin {
                 add("clearSort");
             }
         }
-        if (grid.isColumnFilterable(column) && grid.query.filters?.[field] !== undefined) {
+        if (grid.isColumnFilterable(queryColumn) && grid.query.filters?.[field] !== undefined) {
             add("clearFilter", { separated: true });
         }
         const th = this.#headerOf(column);
@@ -428,6 +441,7 @@ class ContextMenu extends BasePlugin {
         }
         add("hideColumn", { separated: true, disabled: this.#shownCount() <= 1 });
         menu.replaceChildren(...items);
+        return true;
     }
 
     /**
@@ -455,8 +469,11 @@ class ContextMenu extends BasePlugin {
         const anchor = this.anchor;
         const doc = grid.ownerDocument;
         // Capture the intent before closing and mutating: hiding the header
-        // already drops the focus, and a rerender replaces the button.
-        const hadFocus = anchor instanceof HTMLElement && anchor === doc.activeElement;
+        // already drops the focus, and a rerender replaces the button. A
+        // keyboard opening puts the focus inside the menu, not on its anchor,
+        // so the menu is part of the interaction just like the anchor.
+        const active = doc.activeElement;
+        const hadFocus = (anchor instanceof HTMLElement && anchor === active) || Boolean(this.menu?.contains(active));
         closePopover(this.menu);
         if (action === "sortAscending") {
             grid.sortAsc(field);
@@ -500,7 +517,13 @@ class ContextMenu extends BasePlugin {
             return;
         }
         if (hadFocus) {
-            anchor?.focus();
+            // After a right click there is no anchor: the column header itself
+            // is the logical place the focus returns to.
+            if (anchor?.isConnected) {
+                anchor.focus();
+            } else {
+                this.#focusColumn(grid.getColumnId(column));
+            }
         }
     }
 

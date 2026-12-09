@@ -418,6 +418,9 @@ test("structural actions target the column id, not a shared field", async () => 
         ],
     });
     const byId = (id) => grid.querySelector(`thead th[data-column-id="${id}"]`);
+    /** @type {any[]} */
+    const events = [];
+    grid.addEventListener("columnVisibility", (event) => events.push(event.detail));
     byId("amount-raw").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
     expect(grid.getPlugin("ContextMenu").columnId).toBe("amount-raw");
     clickItem(grid, "hideColumn");
@@ -425,4 +428,64 @@ test("structural actions target the column id, not a shared field", async () => 
     expect(byId("amount").hasAttribute("hidden")).toBe(false);
     expect(byId("amount-raw").hasAttribute("hidden")).toBe(true);
     expect(grid.options.columns.find((column) => column.id === "amount-raw").hidden).toBe(true);
+    // Consumers keep the field and gain the structural id.
+    expect(events).toEqual([{ col: "amount", id: "amount-raw", visibility: "hidden" }]);
+});
+
+test("an action run from a focused menu item returns the focus to the column header", async () => {
+    const grid = await makeGrid({ reorder: true });
+    openMenu(grid, "first_name");
+    const item = /** @type {HTMLButtonElement} */ (
+        grid.querySelector('.dg-column-menu button[data-action="moveColumnRight"]')
+    );
+    item.focus();
+    expect(document.activeElement).toBe(item);
+    item.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+
+    expect([...grid.headerRow.children].map((th) => th.getAttribute("field")).slice(0, 2)).toEqual([
+        "last_name",
+        "first_name",
+    ]);
+    expect(document.activeElement).toBe(toggle(grid, "first_name"));
+});
+
+test("a column the menu cannot act on keeps the native right click and opens nothing", async () => {
+    class ExtraColumn {
+        extendColumns(columns) {
+            columns.push({ field: "extra", title: "Extra" });
+        }
+    }
+    const grid = await makeGrid({ reorder: true }, { ContextMenu, ExtraColumn });
+    const headerEl = grid.querySelector('thead th[data-column-id="extra"]');
+    expect(headerEl).not.toBeNull();
+    expect(headerEl.querySelector(".dg-column-menu-toggle")).toBeNull();
+
+    const event = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+    headerEl.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(false);
+    expect(opened).toEqual([]);
+});
+
+test("the menu offers sorting only when the sort API would accept it", async () => {
+    const grid = await makeGrid({
+        sortable: true,
+        reorder: true,
+        columns: [
+            { id: "amount", field: "amount", title: "Amount", sortable: false },
+            { id: "amount-raw", field: "amount", title: "Raw", sortable: true },
+        ],
+    });
+    // Sorting is a field operation: the API resolves the first column of the
+    // field, which opted out. The menu must not offer what the API rejects.
+    grid.querySelector('thead th[data-column-id="amount-raw"]').dispatchEvent(
+        new MouseEvent("contextmenu", { bubbles: true, cancelable: true }),
+    );
+    expect(
+        [...grid.querySelectorAll(".dg-column-menu button")].map(
+            (button) =>
+                button.dataset.action +
+                (button.getAttribute("aria-pressed") === "true" ? "*" : "") +
+                (button.disabled ? "!" : ""),
+        ),
+    ).toEqual(["moveColumnLeft", "moveColumnRight!", "hideColumn"]);
 });

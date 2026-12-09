@@ -1139,8 +1139,8 @@ declare class DataGrid extends BaseElement {
     /**
      * Update a configured column property before rebuilding the table.
      * @plugin
-     * @param {String|Column} field A field, or the column itself when two
-     * columns share one field.
+     * @param {String|Column} field A field, or a column (from `getColumns()` or
+     * the configuration) targeted by its stable id.
      * @param {String} prop
      * @param {any} val
      */
@@ -1205,15 +1205,13 @@ declare class DataGrid extends BaseElement {
     oncolumnVisibility(): void;
     /**
      * @public
-     * @param {String|Column} field A field, or the column itself when two
-     * columns share one field.
+     * @param {String|Column} field A field, or a column targeted by its id.
      * @param {Boolean} [render]
      */
     showColumn(field: string | Column, render?: boolean): void;
     /**
      * @public
-     * @param {String|Column} field A field, or the column itself when two
-     * columns share one field.
+     * @param {String|Column} field A field, or a column targeted by its id.
      * @param {Boolean} [render]
      */
     hideColumn(field: string | Column, render?: boolean): void;

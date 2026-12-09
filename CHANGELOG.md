@@ -29,7 +29,8 @@ not documented.
   controls.
 - Column identity drives structural actions: the column menu remembers the column id, so moving, fitting and hiding
   target that exact column when two columns share one field. The rendered `dir` attribute stays the single RTL
-  authority for both the menu and the resizer.- `loadedCountUnknown` (`pager: "more"` without a total) now names what it counts: "20 loaded" instead of a bare
+  authority for both the menu and the resizer.
+- `loadedCountUnknown` (`pager: "more"` without a total) now names what it counts: "20 loaded" instead of a bare
   "20", in the footer and in the status announcement. All locales are updated; apps that set this label keep theirs.
 - The page input is sized to the digits of the last page (a square like the pager buttons up to 9 pages) and drops
   the native spinners, which shifted the number off-center. A narrow footer now stays on one line longer.
@@ -62,9 +63,10 @@ not documented.
 - `sortAsc()`, `sortDesc()`, `sortNone()`, `setQuery()` and `resetQuery()` did not update the header sort state, and
   filters set through `setQuery()` or `resetQuery()` did not update the filter row. Headers and filter controls now
   follow `grid.query`, whichever API changed it; text being typed in a filter is kept across unrelated changes.
-- The search input is now a projection of `query.search`: `setQuery({ search })`, `resetQuery()` and a restored query
-  update it, so the field and the authority never diverge. `setSearch()` and `clearSearch()` delegate to that common
-  path and cancel pending typing, even when the value they apply equals the current query.
+- The search input is now a projection of `query.search`, driven by the mutation's intent: an explicit search
+  mutation (`setQuery({ search })`, `setSearch()`, `clearSearch()`, `resetQuery()`) replaces pending typing even when
+  the applied value equals the current query, and `restoreQuery()` projects silently. Sort, page and filter changes
+  leave pending typing alone.
 - Closing the Filters panel applies the inputs still waiting for their debounce as one query mutation: one request,
   not one per edited field. A per-field debounce is dropped with the panel.
 - An open popover no longer stops following its anchor when the first positioning is unavailable (an anchor just
@@ -73,10 +75,16 @@ not documented.
 - Column menu actions keep the focus on the column they acted on: hiding hands it to the neighbouring column menu
   instead of dropping it to the document, and moving follows the moved column. Fitting or autosizing a zero-width
   grid no longer commits the minimum width as a user choice.
+- A right click on a column the menu cannot build actions for (a column the
+  grid does not configure, such as a plugin-projected one) keeps the browser context menu instead of opening the
+  previous column's actions.
 - Menu checkboxes (the Columns list, the multi-value filter) use the grid's 16px size and focus ring; the header menu
   buttons expose `aria-controls` for the surface they open, and a live `menu: false` stops their clicks at once.
-- `setColProp()`, `showColumn()` and `hideColumn()` accept a column as well as a field, so a caller holding the
-  column (the context menu) hides that exact column rather than the first one sharing its field.
+- `setColProp()`, `showColumn()` and `hideColumn()` accept a column as well as a field, resolved back to the
+  configured column by its stable id: a projection object from `getColumns()` never replaces the configuration.
+  `columnVisibility` now also carries `id` next to `col`, so consumers can tell two columns sharing a field apart.
+- A response that supplies new `meta.filters` refreshes the filter chrome: a chip whose options just arrived becomes
+  editable without a rerender.
 - `showPageSize: false` hid the page size select only in the DOM: its field stayed visible, so the range was shown
   twice. The empty page navigation no longer pushes the range text to the middle of the footer either.
 - An open `filterMultiple` panel removed by a header rerender, or by removing the grid, kept its positioning
