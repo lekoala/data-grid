@@ -78,3 +78,39 @@ test("text being typed survives unrelated query changes, a newer filter wins ove
     await wait(60);
     expect(grid.query.filters).toEqual({});
 });
+
+test("the search input follows query.search, whichever API changed it", async () => {
+    const grid = await makeGrid({ searchable: true });
+    await grid.setQuery({ search: "row1" });
+    expect(grid.searchInput.value).toBe("row1");
+
+    await grid.setSearch("row2");
+    expect(grid.searchInput.value).toBe("row2");
+
+    await grid.clearSearch();
+    expect(grid.searchInput.value).toBe("");
+
+    await grid.setSearch("row3");
+    await grid.resetQuery();
+    expect(grid.searchInput.value).toBe("");
+});
+
+test("a sort change does not overwrite a search being typed", async () => {
+    const grid = await makeGrid({ searchable: true, searchDelay: 20 });
+    input(grid.searchInput, "row2");
+    await grid.sortAsc("name");
+    expect(grid.searchInput.value).toBe("row2");
+    await wait(60);
+    expect(grid.query.search).toBe("row2");
+});
+
+test("an explicit search call wins over pending typing, even for the same value", async () => {
+    const grid = await makeGrid({ searchable: true, searchDelay: 20 });
+    input(grid.searchInput, "row2");
+    // The query still has no search: the API value equals it, and the pending
+    // debounce must not commit the stale text afterwards.
+    await grid.setSearch("");
+    expect(grid.searchInput.value).toBe("");
+    await wait(60);
+    expect(grid.query.search).toBe("");
+});

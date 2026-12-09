@@ -138,7 +138,10 @@ class ColumnResizer extends BasePlugin {
         const startX = event.clientX;
         const startW = col.offsetWidth;
         const minWidth = getColumnMinWidth(col);
-        const resizeDirection = grid.options.dir === "rtl" ? -1 : 1;
+        // The grid's `dir` attribute is the RTL contract (the core reflects
+        // `options.dir` onto it on connect): read one authority, not the
+        // option here and the attribute elsewhere.
+        const resizeDirection = grid.getAttribute("dir") === "rtl" ? -1 : 1;
         const initialWidths = visibleCols.map((cell) => cell.getAttribute("width"));
         const flexibleCols = new Set(
             visibleCols.filter((cell) => {

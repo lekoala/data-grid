@@ -286,9 +286,11 @@ With `"menu"`:
 - the active filters show as chips on a row of their own under the topbar
   controls: "Status: Active", with option labels rather than raw values.
   Non-default structured operators keep their compact query prefix ("Status:
-  !=Active"), so a programmatic `neq` is not presented as an `eq`. A click on a
-  chip opens its field; its × removes the filter; "Clear filters" removes them
-  all.
+  !=Active"), so a programmatic `neq` is not presented as an `eq`. A chip the
+  panel can represent opens its field; a programmatic state it cannot (a
+  `neq` on a select, a field without a filterable column) stays removable only.
+  Its × removes the filter; with more than one active filter, "Clear filters"
+  removes them all.
 
 The panel fields are the filter row controls: same filter types, query syntax,
 debounce, select options and multiple select. They are built from `grid.query`

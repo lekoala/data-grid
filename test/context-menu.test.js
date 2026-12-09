@@ -12,6 +12,13 @@ let opened = [];
 /** @type {String[]} */
 let closed = [];
 
+// Shared baseline from test/_setup-browser-env.js: restore it after each test
+// instead of deleting the prototype methods for every later test file.
+const baselinePopover = {
+    show: HTMLElement.prototype.showPopover,
+    hide: HTMLElement.prototype.hidePopover,
+};
+
 // The test DOM knows the popover attribute but not its methods: record the
 // requests, the browser owns the real behavior (see test/browser/ui.test.js).
 beforeEach(() => {
@@ -30,8 +37,8 @@ afterEach(() => {
         grid.remove();
     }
     grids.length = 0;
-    Reflect.deleteProperty(HTMLElement.prototype, "showPopover");
-    Reflect.deleteProperty(HTMLElement.prototype, "hidePopover");
+    HTMLElement.prototype.showPopover = baselinePopover.show;
+    HTMLElement.prototype.hidePopover = baselinePopover.hide;
 });
 
 const rows = [
@@ -124,7 +131,7 @@ test("a header keeps one interaction: sorting, or the menu when the column offer
     // The button opens the same menu as the right click, and no longer sorts:
     // sorting moved into the menu.
     toggle(grid, "first_name").dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
-    expect(grid.getPlugin("ContextMenu").field).toBe("first_name");
+    expect(grid.getPlugin("ContextMenu").columnId).toBe("first_name");
     expect(grid.query.sort ?? []).toEqual([]);
     clickItem(grid, "sortDescending");
     expect(header(grid, "first_name").getAttribute("aria-sort")).toBe("descending");
@@ -228,6 +235,9 @@ test("move and fit replace the header drags, from the menu", async () => {
 
     const resized = [];
     grid.addEventListener("columnResized", (event) => resized.push(event.detail));
+    // happy-dom reports a zero width: a zero-width grid is not fitted, so give
+    // it room, like an on-screen table.
+    Object.defineProperty(grid.scrollEl, "clientWidth", { value: 800, configurable: true });
     openMenu(grid, "last_name");
     clickItem(grid, "fitColumn");
     expect(resized).toHaveLength(1);
@@ -372,7 +382,7 @@ test("a right click on a column header opens its menu, other header areas stay n
     header(grid, "last_name").dispatchEvent(event);
     expect(event.defaultPrevented).toBe(true);
     expect(opened).toEqual(["dg-menu dg-column-menu"]);
-    expect(grid.getPlugin("ContextMenu").field).toBe("last_name");
+    expect(grid.getPlugin("ContextMenu").columnId).toBe("last_name");
 
     const inFilter = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
     grid.querySelector('tr.dg-head-filters [data-name="last_name"]').dispatchEvent(inFilter);
@@ -398,4 +408,21 @@ test("disconnecting removes both menus and a reconnect rebuilds them once", asyn
     grid.renderTable();
     expect(grid.querySelectorAll(".dg-column-menu, .dg-columns-menu")).toHaveLength(2);
     expect(header(grid, "first_name").querySelectorAll(".dg-column-menu-toggle")).toHaveLength(1);
+});
+
+test("structural actions target the column id, not a shared field", async () => {
+    const grid = await makeGrid({
+        columns: [
+            { id: "amount", field: "amount", title: "Amount" },
+            { id: "amount-raw", field: "amount", title: "Raw" },
+        ],
+    });
+    const byId = (id) => grid.querySelector(`thead th[data-column-id="${id}"]`);
+    byId("amount-raw").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+    expect(grid.getPlugin("ContextMenu").columnId).toBe("amount-raw");
+    clickItem(grid, "hideColumn");
+
+    expect(byId("amount").hasAttribute("hidden")).toBe(false);
+    expect(byId("amount-raw").hasAttribute("hidden")).toBe(true);
+    expect(grid.options.columns.find((column) => column.id === "amount-raw").hidden).toBe(true);
 });

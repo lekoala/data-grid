@@ -258,6 +258,10 @@ test("a rerender removing an open panel stops tracking it while the grid stays",
 test("closing the Filters panel stops tracking a multi-select left open in it", async () => {
     // The browser hides the nested panel first, but its toggle event fires
     // after the Filters panel released its controls: on a detached node.
+    const baseline = {
+        show: HTMLElement.prototype.showPopover,
+        hide: HTMLElement.prototype.hidePopover,
+    };
     HTMLElement.prototype.showPopover = function () {
         toggle(this, "open");
     };
@@ -291,7 +295,7 @@ test("closing the Filters panel stops tracking a multi-select left open in it", 
         expect(nested.isConnected).toBe(false);
         expect(tracked(nested)).toBe(false);
     } finally {
-        Reflect.deleteProperty(HTMLElement.prototype, "showPopover");
-        Reflect.deleteProperty(HTMLElement.prototype, "hidePopover");
+        HTMLElement.prototype.showPopover = baseline.show;
+        HTMLElement.prototype.hidePopover = baseline.hide;
     }
 });

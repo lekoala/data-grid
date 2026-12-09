@@ -27,7 +27,8 @@ data-grid .dg-menu label {
   padding: var(--dg-space-1);
 }
 
-data-grid .dg-menu label:hover {
+data-grid .dg-menu label:hover,
+data-grid .dg-menu label:focus-within {
   background-color: var(--dg-row-hover-bg);
 }
 
@@ -122,7 +123,9 @@ data-grid .dg-column-menu button:disabled {
   opacity: 0.45;
 }
 
-/* The current sort direction carries a check mark at the inline end. */
+/* The current sort direction carries a check mark at the inline end. It is a
+   state glyph, not a customizable pictogram: unlike --dg-icon-*, it does not
+   name an action and has no consumer-facing meaning to swap. */
 data-grid .dg-column-menu button[aria-pressed="true"]::after {
   background-color: currentColor;
   content: "";

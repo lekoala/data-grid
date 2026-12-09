@@ -26,7 +26,10 @@ export function getColumnMinWidth(th) {
  * @returns {number|undefined} undefined when no cell is rendered
  */
 export function measureColumnContent(grid, column, min, max) {
-    if (!column.field || !grid.rows.length) {
+    // No usable room (closed dialog, inactive tab, zero-width container):
+    // there is nothing to measure against, so the action stays unavailable
+    // instead of committing the minimum width as a user choice.
+    if (max <= 0 || !column.field || !grid.rows.length) {
         return;
     }
     const id = grid.getColumnId(column);
@@ -53,6 +56,9 @@ export function measureColumnContent(grid, column, min, max) {
  * @param {number} width
  */
 export function commitColumnWidth(grid, th, width) {
+    if (!Number.isFinite(width)) {
+        return;
+    }
     th.setAttribute("width", String(width));
     const id = th.getAttribute("data-column-id");
     const column = grid.options.columns.find((c) => grid.getColumnId(c) === id);

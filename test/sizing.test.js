@@ -129,9 +129,23 @@ test("the last compact column keeps its preferred width", async () => {
 
 test("autosize measures widthless text columns when enabled", async () => {
     const inst = await makeReadyGrid({ autosize: true, columns: [{ field: "name" }] }, [{ name: "Alice" }]);
+    // happy-dom reports clientWidth 0; a zero-width grid is not sized at all
+    // (the same guard as a closed dialog). Give it room and let the body
+    // render run autosize again.
+    Object.defineProperty(inst.scrollEl, "clientWidth", { value: 800, configurable: true });
+    inst.renderBody();
     const th = inst.querySelector('thead th[data-column-id="name"]');
     expect(th.hasAttribute("width")).toBe(true);
     expect(Number.isFinite(Number(th.getAttribute("width")))).toBe(true);
+    removeGrid(inst);
+});
+
+test("autosize leaves a zero-width grid unsized", async () => {
+    const inst = await makeReadyGrid({ autosize: true, columns: [{ field: "name" }] }, [{ name: "Alice" }]);
+    const th = inst.querySelector('thead th[data-column-id="name"]');
+    // No room (inactive tab, closed dialog): no width is committed from a
+    // meaningless measurement.
+    expect(th.hasAttribute("width")).toBe(false);
     removeGrid(inst);
 });
 

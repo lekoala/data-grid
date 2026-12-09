@@ -321,11 +321,13 @@
             },
             {
               "kind": "method",
-              "name": "showColumn"
+              "name": "showColumn",
+              "description": "columns share one field."
             },
             {
               "kind": "method",
-              "name": "hideColumn"
+              "name": "hideColumn",
+              "description": "columns share one field."
             },
             {
               "kind": "method",

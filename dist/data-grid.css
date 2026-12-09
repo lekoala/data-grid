@@ -526,6 +526,12 @@ data-grid .dg-selectable input:where(.dg-skin)[type="radio"] {
   height: 16px;
 }
 
+data-grid .dg-menu input:where(.dg-skin)[type="checkbox"] {
+  accent-color: var(--dg-accent);
+  width: 16px;
+  height: 16px;
+}
+
 data-grid input.dg-editable:where(.dg-skin)[type="checkbox"] {
   accent-color: var(--dg-accent);
   width: 16px;
@@ -995,6 +1001,11 @@ data-grid tbody td input.dg-editable:where(.dg-skin)[type="checkbox"]:focus-visi
   outline-offset: 2px;
 }
 
+data-grid .dg-menu input:where(.dg-skin)[type="checkbox"]:focus-visible {
+  outline: var(--dg-focus-width) solid var(--dg-focus-color);
+  outline-offset: 2px;
+}
+
 data-grid tbody td select.dg-editable:focus-visible {
   outline: var(--dg-focus-width) solid var(--dg-focus-color);
   outline-offset: calc(var(--dg-focus-width) * -1);
@@ -1249,15 +1260,7 @@ data-grid .dg-footer {
 }
 
 @container dg-footer (width <= 22rem) {
-  data-grid .dg-footer .dg-pagination > button:-webkit-any(.dg-btn-first, .dg-btn-last) {
-    display: none;
-  }
-
-  data-grid .dg-footer .dg-pagination > button:-moz-any(.dg-btn-first, .dg-btn-last) {
-    display: none;
-  }
-
-  data-grid .dg-footer .dg-pagination > button:is(.dg-btn-first, .dg-btn-last) {
+  data-grid .dg-footer .dg-pagination > button.dg-btn-first, data-grid .dg-footer .dg-pagination > button.dg-btn-last {
     display: none;
   }
 }
@@ -1640,7 +1643,7 @@ data-grid .dg-menu label {
   margin: 0;
 }
 
-data-grid .dg-menu label:hover {
+data-grid .dg-menu label:hover, data-grid .dg-menu label:focus-within {
   background-color: var(--dg-row-hover-bg);
 }
 

@@ -246,6 +246,22 @@ test("a manually hidden column stays hidden after shrink/grow", async () => {
     document.body.removeChild(inst);
 });
 
+test("hiding the last user-visible column lets the responsive layout unfold another", async () => {
+    const cols = COLS.map((c) => ({ ...c }));
+    const inst = await makeReadyGrid({ columns: cols });
+    forceResize(inst, 150);
+    const visible = () => inst.options.columns.filter((column) => !column.hidden && !column.responsiveHidden);
+    expect(visible().length).toBe(1);
+    expect(hiddenFields(inst).length).toBe(3);
+
+    inst.hideColumn(visible()[0]);
+    // The next observation refits: the freed room unfolds a folded column.
+    forceResize(inst, 150);
+    expect(visible().length).toBeGreaterThanOrEqual(1);
+    expect(inst.options.columns.filter((column) => column.hidden)).toHaveLength(1);
+    document.body.removeChild(inst);
+});
+
 test("fixed virtual columns consume width", async () => {
     const inst = await makeReadyGrid({ columns: COLS }, { ResponsiveGrid, SelectableRows });
     // Selection column (40px) counts against the available width

@@ -273,6 +273,7 @@ Some options only work if the proper plugin is loaded.
 | `snapColumns`         | `Boolean`            | `false`              | Snap horizontal scrolling near column starts                 |
 | `pageSizes`           | `Number[]`           | `[10,25,50,100,250]` | Available page size options                                  |
 | `showPageSize`        | `Boolean`            | `true`               | Show the page size select                                    |
+| `showPageInput`       | `Boolean`            | `true`               | Show the active-page jump field                              |
 | `filterDelay`         | `Number`             | `300`                | Debounce delay (ms) for text column filters                  |
 | `filterDisplay`       | `String`             | `"row"`              | `row` (filter row) / `menu` (Filters panel and chips)        |
 | `searchable`          | `Boolean`            | `false`              | Show the global search input                                 |
@@ -317,7 +318,7 @@ The main attributes are `src`, `loading`, `page`, `page-size`, `sortable`, `filt
 `select-visible-only`, `row-click`, `row-key`, `row-label`,
 `collapse-actions`, `save-state`, `no-data`, `error-message`, `page-sizes`, `row-actions`,
 `reorder`, `menu`, `wrap`, `snap-columns`, `autosize`, `enter-moves-down`, `resizable`, `autoheight`,
-`autohide-pager`, `pager`, `show-page-size`, `debug`, `dir`, `density`. Example:
+`autohide-pager`, `pager`, `show-page-size`, `show-page-input`, `debug`, `dir`, `density`. Example:
 
 ```html
 <data-grid
@@ -716,7 +717,10 @@ The core runtime targets modern evergreen browsers with native ES modules and
 these early-2022 floors: Chromium 99+, Firefox 98+ and Safari 15.4+. Newer platform features such as
 native Popover are used as progressive enhancements:
 `filterMultiple` falls back to a working single-select filter emitting `eq`,
-and the optional column menus only require Popover support. Floating
+`filterDisplay: "menu"` keeps the filter row, and the optional column menus
+(header menu and Columns button) are simply absent. The compact footer below
+22rem relies on container queries (Chromium 105+, Firefox 110+, Safari 16+): on
+the documented floor the footer keeps its controls and wraps instead. Floating
 panels are kept aligned by `@lekoala/floating`, the package's single runtime
 dependency. See
 `docs/development.md#browser-baseline` for the exact baseline and feature
