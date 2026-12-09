@@ -3833,6 +3833,10 @@ class DataGrid extends base_element_default {
     if (column.renderFilterCell) {
       return true;
     }
+    const rendered = this.#filterControls().find((input) => input.closest("tr.dg-head-filters") && input.dataset.name === column.field);
+    if (rendered) {
+      return this.#controlRepresentsFilter(rendered, state);
+    }
     return this.#columnControlRepresentsFilter(column, state);
   }
   #columnControlRepresentsFilter(column, state) {

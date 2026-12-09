@@ -21,7 +21,9 @@ not documented.
   floor) ignore the queries: the footer keeps its controls and wraps.
 - Chips are editable filter by filter: a chip opens the panel only when a control can represent its state. A
   programmatic filter the controls cannot show (`neq` on a select, a field without a filterable column) stays
-  removable, not editable. "Clear filters" still appears only with more than one active filter.
+  removable, not editable. With the filter row, a filter keeps its chip until the rendered control can actually
+  show it: a response may add the option without the built select being rebuilt. "Clear filters" still appears only
+  with more than one active filter.
 - `filterData()` commits the rendered filter controls into the query and keeps the filters that no control shows,
   instead of rebuilding `query.filters` from the controls alone: a programmatic state a control cannot represent
   (an `empty` operator, a `neq` on a select) now survives a global collection, while an explicit edit of that

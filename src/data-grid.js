@@ -2777,7 +2777,10 @@ class DataGrid extends BaseElement {
     /**
      * Whether the visible filter row can represent this query filter. Custom
      * renderers own their representation contract; grid-owned controls only
-     * cover the operators and values they can emit.
+     * cover the operators and values they can emit. The rendered control is
+     * the authority when it exists: a response can add options to the query
+     * without the already-built select being rebuilt, and the row must keep
+     * showing the filter (as a chip) until its control catches up.
      * @param {Column} column
      * @param {FilterState} state
      * @returns {Boolean}
@@ -2788,6 +2791,12 @@ class DataGrid extends BaseElement {
         }
         if (column.renderFilterCell) {
             return true;
+        }
+        const rendered = this.#filterControls().find(
+            (input) => input.closest("tr.dg-head-filters") && input.dataset.name === column.field,
+        );
+        if (rendered) {
+            return this.#controlRepresentsFilter(rendered, state);
         }
         return this.#columnControlRepresentsFilter(column, state);
     }
