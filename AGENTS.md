@@ -49,9 +49,9 @@ DataGrid drives RTL through `[dir="rtl"]` on the grid element
   properties compile unchanged and stay preferred where they fit;
 - `scripts/build.js` fails if generated CSS contains `:lang(`, and
   `check:baseline` rejects new inline-direction logicals in `css/`;
-- the same `target: "browser"` lowering expands each `:is()` into
-  `:-webkit-any()` / `:-moz-any()` copies of the whole rule: new rules use
-  explicit selector lists; existing `:is()` is tolerated, not linted.
+- Bun 1.5 preserves `:is()` in `target: "browser"` output instead of emitting
+  `:-webkit-any()` / `:-moz-any()` copies; use it where it keeps selectors
+  readable, subject to the documented browser floor.
 
 Revisit when Bun ships a CSS target option: migrating back to logical
 properties would then be optional, not automatic. The background is a known,
