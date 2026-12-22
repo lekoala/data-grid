@@ -294,6 +294,11 @@ test("generated css never downlevels logical properties into :lang() sets", () =
     expect(coreCss).not.toContain(":lang(");
 });
 
+test("generated media queries stay inside the documented browser floor", () => {
+    expect(coreCss).toContain("@media (max-width: 30rem)");
+    expect(coreCss).not.toMatch(/@media[^{]*\((?:width|height)\s*(?:<=?|>=?)/);
+});
+
 test("cell alignment stays logical in both text directions", () => {
     expect(coreCss).toMatch(/data-grid th,\s*data-grid td \{[\s\S]*?text-align: start;/);
     expect(coreCss).toMatch(

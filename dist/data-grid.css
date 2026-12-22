@@ -2238,7 +2238,7 @@ data-grid .dg-details-list + .dg-details-app {
   padding-top: var(--dg-space-3);
 }
 
-@media (width <= 30rem) {
+@media (max-width: 30rem) {
   data-grid .dg-details-list {
     grid-template-columns: 1fr;
     gap: 0;

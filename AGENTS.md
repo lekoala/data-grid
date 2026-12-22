@@ -28,37 +28,36 @@ APIs in `src/`).
   CEM generator and the docs rely on it. No `@deprecated` markers: v3 is a clean
   contract, legacy behavior is removed, not annotated.
 
-### Bun CSS workaround (circumstantial, not a CSS philosophy)
+### Bun CSS target and RTL authoring
 
-Bun's CSS bundler downlevels directional inline-axis logical properties
-(`margin-inline-start`, `padding-inline-end`, ...) into large generated
-`:lang()` selector sets, because its hardcoded CSS targets predate support
-(no user-facing CSS target option yet; upstream PR oven-sh/bun#40368).
-DataGrid drives RTL through `[dir="rtl"]` on the grid element
-(`css/_rtl.css`), so:
+Bun 1.5 exposes `cssTarget`. `scripts/build.js` compiles CSS for the documented
+browser floor (`chrome99,firefox98,safari15.4`); do not remove that target:
+without it Bun may normalize compatibility syntax for a newer default audience,
+for example legacy media queries into range queries the floor does not support.
+DataGrid drives RTL through `[dir="rtl"]` on the grid element (`css/_rtl.css`).
 
 - logical values that compile cleanly stay preferred: `text-align: start/end`
   backs `Column.align` and follows the reading direction natively — never
   replace them with physical declarations plus an RTL mirror;
-- directional layout properties (`margin/padding/inset/border-inline-*`) are
-  authored as physical LTR declarations plus a `[dir="rtl"]` mirror in
-  `_rtl.css` — a bundler constraint, not a CSS philosophy;
+- directional layout properties (`margin/padding/inset/border-inline-*`)
+  currently remain physical LTR declarations plus a `[dir="rtl"]` mirror in
+  `_rtl.css`. This is a legacy bundler workaround, not a CSS philosophy;
 - fixed pictogram geometry (check strokes, icon coordinates) stays
   intentionally physical: the drawing must not flip in RTL;
 - logical sizing (`inline-size`, `min-inline-size`, ...) and block-axis
   properties compile unchanged and stay preferred where they fit;
 - `scripts/build.js` fails if generated CSS contains `:lang(`, and
-  `check:baseline` rejects new inline-direction logicals in `css/`;
+  `check:baseline` rejects new inline-direction logicals in `css/` while the
+  legacy physical+mirror pattern remains in place;
 - Bun 1.5 preserves `:is()` in `target: "browser"` output instead of emitting
   `:-webkit-any()` / `:-moz-any()` copies; use it where it keeps selectors
   readable, subject to the documented browser floor.
 
-Revisit when Bun ships a CSS target option: migrating back to logical
-properties would then be optional, not automatic. The background is a known,
-documented Bun limitation, not something to re-investigate here: see
-[CSS bundling](https://github.com/lekoala/actual-css/blob/master/docs/design-notes/css-bundling.md)
-(what `target: "browser"` lowers, what `target: "bun"` keeps, the parser fix
-on canary, and the conditions to revisit).
+Migrating directional layout back to logical properties is now optional rather
+than automatic. If undertaken, migrate `_rtl.css`, `check:baseline`, tests and
+docs deliberately in one change. The background is a known, documented Bun
+limitation, not something to re-investigate here: see
+[CSS bundling](https://github.com/lekoala/actual-css/blob/master/docs/design-notes/css-bundling.md).
 
 ## Architecture rules
 
