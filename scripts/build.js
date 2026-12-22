@@ -1,4 +1,5 @@
 const BANNER = "/*** Data Grid Web Component * https://github.com/lekoala/data-grid ***/";
+const CSS_TARGET = "chrome99,firefox98,safari15.4";
 
 const targets = [
     { entry: "./data-grid.js", outfile: "dist/data-grid.js", minify: false },
@@ -44,7 +45,7 @@ async function bundle(options) {
         target: "browser",
         format: options.format ?? "esm",
         minify: options.minify,
-        ...(options.css ? { css: true } : {}),
+        ...(options.css ? { css: true, cssTarget: CSS_TARGET } : {}),
         ...(options.loader ? { loader: options.loader } : {}),
     });
     if (!result.success) {

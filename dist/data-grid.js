@@ -677,8 +677,8 @@ function normalizeData(v) {
 }
 
 // src/declarative-table.js
-var DECLARATIVE_CELLS = Symbol("dgDeclarativeCells");
-var DECLARATIVE_HEADER = Symbol("dgDeclarativeHeader");
+var DECLARATIVE_CELLS = /* @__PURE__ */ Symbol("dgDeclarativeCells");
+var DECLARATIVE_HEADER = /* @__PURE__ */ Symbol("dgDeclarativeHeader");
 function declarativeCells(row) {
   return row[DECLARATIVE_CELLS];
 }
@@ -3210,7 +3210,7 @@ class DataGrid extends base_element_default {
   refresh() {
     return this.load();
   }
-  async#fetchPage(query, controller) {
+  async #fetchPage(query, controller) {
     const ds = this.dataSource;
     if (!ds) {
       throw new Error("No data source");
@@ -3226,7 +3226,7 @@ class DataGrid extends base_element_default {
     this.#initialResult = null;
     return result && sameQuery(this.#query, this.#initialQuery) ? result : null;
   }
-  async#load(seed) {
+  async #load(seed) {
     this.#resetProgressiveState();
     if (this.#lazyPending) {
       this.#lazyPending = false;

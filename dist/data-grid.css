@@ -131,14 +131,6 @@ data-grid .dg-scroll::-webkit-scrollbar-thumb:hover {
   background: var(--dg-scroller-thumb-hover);
 }
 
-data-grid > .dg-frame > .dg-scroll > table tr.dg-head-columns:-webkit-any(:empty, :has( > :first-child:not([scope="col"]))) {
-  display: none;
-}
-
-data-grid > .dg-frame > .dg-scroll > table tr.dg-head-columns:-moz-any(:empty, :has( > :first-child:not([scope="col"]))) {
-  display: none;
-}
-
 data-grid > .dg-frame > .dg-scroll > table tr.dg-head-columns:is(:empty, :has( > :first-child:not([scope="col"]))) {
   display: none;
 }
@@ -293,7 +285,7 @@ data-grid > .dg-topbar {
   flex-wrap: wrap;
   flex: none;
   justify-content: space-between;
-  align-items:  center;
+  align-items: center;
   gap: .5rem;
   min-inline-size: 0;
 }
@@ -301,7 +293,7 @@ data-grid > .dg-topbar {
 data-grid .dg-topbar-start, data-grid .dg-topbar-end {
   display: flex;
   flex-wrap: wrap;
-  align-items:  center;
+  align-items: center;
   gap: .5rem;
 }
 
@@ -352,7 +344,7 @@ data-grid .dg-search-icon {
 data-grid .dg-bulk-actions {
   display: flex;
   flex-wrap: wrap;
-  align-items:  center;
+  align-items: center;
   gap: .5rem;
 }
 
@@ -363,7 +355,7 @@ data-grid .dg-selection-count {
   font-variant-numeric: tabular-nums;
   font-size: .875em;
   font-weight: 600;
-  line-height: calc(var(--dg-control-height)  - 2 * var(--dg-border-width));
+  line-height: calc(var(--dg-control-height) - 2 * var(--dg-border-width));
   text-align: center;
   border-radius: 999px;
   min-inline-size: 2.25rem;
@@ -393,7 +385,7 @@ data-grid > .dg-bulk-layer {
   box-sizing: border-box;
   pointer-events: none;
   justify-content: center;
-  align-self:  end;
+  align-self: end;
   padding: 0 .75rem;
   bottom: 12px;
 }
@@ -491,12 +483,7 @@ data-grid .dg-clear-selection:hover {
   background-color: #1f232814;
 }
 
-data-grid .dg-select-matching:focus-visible {
-  outline: var(--dg-focus-width) solid var(--dg-focus-color);
-  outline-offset: calc(var(--dg-focus-width) * -1);
-}
-
-data-grid .dg-clear-selection:focus-visible {
+data-grid .dg-select-matching:focus-visible, data-grid .dg-clear-selection:focus-visible {
   outline: var(--dg-focus-width) solid var(--dg-focus-color);
   outline-offset: calc(var(--dg-focus-width) * -1);
 }
@@ -504,35 +491,11 @@ data-grid .dg-clear-selection:focus-visible {
 data-grid .dg-selectable label {
   display: flex;
   justify-content: center;
-  align-items:  center;
+  align-items: center;
   margin: 0;
 }
 
-data-grid .dg-select-all:where(.dg-skin) {
-  accent-color: var(--dg-accent);
-  width: 16px;
-  height: 16px;
-}
-
-data-grid .dg-selectable input:where(.dg-skin)[type="checkbox"] {
-  accent-color: var(--dg-accent);
-  width: 16px;
-  height: 16px;
-}
-
-data-grid .dg-selectable input:where(.dg-skin)[type="radio"] {
-  accent-color: var(--dg-accent);
-  width: 16px;
-  height: 16px;
-}
-
-data-grid .dg-menu input:where(.dg-skin)[type="checkbox"] {
-  accent-color: var(--dg-accent);
-  width: 16px;
-  height: 16px;
-}
-
-data-grid input.dg-editable:where(.dg-skin)[type="checkbox"] {
+data-grid .dg-select-all:where(.dg-skin), data-grid .dg-selectable input:where(.dg-skin)[type="checkbox"], data-grid .dg-selectable input:where(.dg-skin)[type="radio"], data-grid .dg-menu input:where(.dg-skin)[type="checkbox"], data-grid input.dg-editable:where(.dg-skin)[type="checkbox"] {
   accent-color: var(--dg-accent);
   width: 16px;
   height: 16px;
@@ -543,7 +506,7 @@ data-grid .dg-clickable-cell {
   cursor: pointer;
   display: flex;
   justify-content: center;
-  align-items:  center;
+  align-items: center;
   width: 100%;
   height: 100%;
   margin: 0;
@@ -551,15 +514,7 @@ data-grid .dg-clickable-cell {
   left: 0;
 }
 
-data-grid button:where(.dg-skin) {
-  font: inherit;
-}
-
-data-grid input:where(.dg-skin) {
-  font: inherit;
-}
-
-data-grid select:where(.dg-skin) {
+data-grid button:where(.dg-skin), data-grid input:where(.dg-skin), data-grid select:where(.dg-skin) {
   font: inherit;
 }
 
@@ -568,7 +523,7 @@ data-grid .dg-scroll > table > thead {
   position: sticky;
   border: 0;
   margin: 0;
-  top: 0;
+  inset-block-start: 0;
 }
 
 data-grid .dg-nav-icon, data-grid .dg-skip-icon {
@@ -617,14 +572,6 @@ data-grid .dg-skip-icon:after {
   left: .3125em;
 }
 
-data-grid .dg-rotate > :-webkit-any(.dg-nav-icon, .dg-skip-icon) {
-  transform: translate(-50%, -50%) scale(var(--dg-icon-scale, 1)) rotate(180deg);
-}
-
-data-grid .dg-rotate > :-moz-any(.dg-nav-icon, .dg-skip-icon) {
-  transform: translate(-50%, -50%) scale(var(--dg-icon-scale, 1)) rotate(180deg);
-}
-
 data-grid .dg-rotate > :is(.dg-nav-icon, .dg-skip-icon) {
   transform: translate(-50%, -50%) scale(var(--dg-icon-scale, 1)) rotate(180deg);
 }
@@ -637,7 +584,7 @@ data-grid button:where(.dg-skin) {
   cursor: pointer;
   display: inline-flex;
   justify-content: center;
-  align-items:  center;
+  align-items: center;
   gap: var(--dg-space-1);
   height: var(--dg-control-height);
   padding: 0 var(--dg-control-padding-inline);
@@ -666,33 +613,7 @@ data-grid input:where(.dg-skin)[type="checkbox"] {
   padding: 0;
 }
 
-data-grid :where(input:where(.dg-skin):not(:-webkit-any([type="checkbox"], [type="radio"])), select:where(.dg-skin)) {
-  background-color: var(--dg-control-bg);
-  color: currentColor;
-  box-sizing: border-box;
-  border: var(--dg-border-width) solid var(--dg-control-border-color);
-  border-radius: var(--dg-radius);
-  height: var(--dg-control-height);
-  padding: 0 var(--dg-control-padding-inline);
-  max-width: none;
-  margin: 0;
-  transition: background-color .12s, border-color .12s, box-shadow .12s;
-}
-
-data-grid :where(input:where(.dg-skin):not(:-moz-any([type="checkbox"], [type="radio"])), select:where(.dg-skin)) {
-  background-color: var(--dg-control-bg);
-  color: currentColor;
-  box-sizing: border-box;
-  border: var(--dg-border-width) solid var(--dg-control-border-color);
-  border-radius: var(--dg-radius);
-  height: var(--dg-control-height);
-  padding: 0 var(--dg-control-padding-inline);
-  max-width: none;
-  margin: 0;
-  transition: background-color .12s, border-color .12s, box-shadow .12s;
-}
-
-data-grid :where(input:where(.dg-skin):not(:is([type="checkbox"], [type="radio"])), select:where(.dg-skin)) {
+data-grid :where(input:where(.dg-skin):not([type="checkbox"], [type="radio"]), select:where(.dg-skin)) {
   background-color: var(--dg-control-bg);
   color: currentColor;
   box-sizing: border-box;
@@ -720,26 +641,6 @@ data-grid .dg-select-field[hidden], data-grid .dg-footer .dg-page-nav[hidden] {
   display: none;
 }
 
-data-grid :-webkit-any(.dg-select-field:not(.dg-host-select), .dg-multiselect-trigger):after {
-  content: "";
-  opacity: .65;
-  border-bottom: 1.5px solid;
-  border-right: 1.5px solid;
-  width: 6px;
-  height: 6px;
-  transform: rotate(45deg);
-}
-
-data-grid :-moz-any(.dg-select-field:not(.dg-host-select), .dg-multiselect-trigger):after {
-  content: "";
-  opacity: .65;
-  border-bottom: 1.5px solid;
-  border-right: 1.5px solid;
-  width: 6px;
-  height: 6px;
-  transform: rotate(45deg);
-}
-
 data-grid :is(.dg-select-field:not(.dg-host-select), .dg-multiselect-trigger):after {
   content: "";
   opacity: .65;
@@ -759,25 +660,10 @@ data-grid .dg-select-field:not(.dg-host-select):after {
 }
 
 data-grid input:where(.dg-skin).dg-search {
-  padding-left: calc(var(--dg-control-padding-inline)  + 20px);
+  padding-left: calc(var(--dg-control-padding-inline) + 20px);
 }
 
-data-grid input:where(.dg-skin):not(:-webkit-any([type="checkbox"], [type="radio"])):focus-visible {
-  outline: var(--dg-focus-width) solid var(--dg-focus-color);
-  outline-offset: calc(var(--dg-focus-width) * -1);
-}
-
-data-grid input:where(.dg-skin):not(:-moz-any([type="checkbox"], [type="radio"])):focus-visible {
-  outline: var(--dg-focus-width) solid var(--dg-focus-color);
-  outline-offset: calc(var(--dg-focus-width) * -1);
-}
-
-data-grid input:where(.dg-skin):not(:is([type="checkbox"], [type="radio"])):focus-visible {
-  outline: var(--dg-focus-width) solid var(--dg-focus-color);
-  outline-offset: calc(var(--dg-focus-width) * -1);
-}
-
-data-grid select:where(.dg-skin):focus-visible {
+data-grid input:where(.dg-skin):not([type="checkbox"], [type="radio"]):focus-visible, data-grid select:where(.dg-skin):focus-visible {
   outline: var(--dg-focus-width) solid var(--dg-focus-color);
   outline-offset: calc(var(--dg-focus-width) * -1);
 }
@@ -787,67 +673,17 @@ data-grid button:where(.dg-skin):focus-visible {
   outline-offset: 2px;
 }
 
-data-grid .dg-actions button:where(.dg-skin):focus-visible {
+data-grid .dg-actions button:where(.dg-skin):focus-visible, data-grid .dg-pagination button:where(.dg-skin):focus-visible, data-grid .dg-disclosure.dg-skin:focus-visible {
   outline: var(--dg-focus-width) solid var(--dg-focus-color);
   outline-offset: calc(var(--dg-focus-width) * -1);
 }
 
-data-grid .dg-pagination button:where(.dg-skin):focus-visible {
-  outline: var(--dg-focus-width) solid var(--dg-focus-color);
-  outline-offset: calc(var(--dg-focus-width) * -1);
-}
-
-data-grid .dg-disclosure.dg-skin:focus-visible {
-  outline: var(--dg-focus-width) solid var(--dg-focus-color);
-  outline-offset: calc(var(--dg-focus-width) * -1);
-}
-
-data-grid input:where(.dg-skin):not(:-webkit-any([type="checkbox"], [type="radio"]))::placeholder {
+data-grid input:where(.dg-skin):not([type="checkbox"], [type="radio"])::placeholder {
   color: var(--dg-muted-color);
   opacity: 1;
 }
 
-data-grid input:where(.dg-skin):not(:-moz-any([type="checkbox"], [type="radio"]))::placeholder {
-  color: var(--dg-muted-color);
-  opacity: 1;
-}
-
-data-grid input:where(.dg-skin):not(:is([type="checkbox"], [type="radio"]))::placeholder {
-  color: var(--dg-muted-color);
-  opacity: 1;
-}
-
-data-grid input:where(.dg-skin):not([type="checkbox"])[disabled] {
-  cursor: default;
-  opacity: .45;
-  pointer-events: none;
-}
-
-data-grid input:where(.dg-skin):not([type="checkbox"]):disabled {
-  cursor: default;
-  opacity: .45;
-  pointer-events: none;
-}
-
-data-grid select:where(.dg-skin)[disabled] {
-  cursor: default;
-  opacity: .45;
-  pointer-events: none;
-}
-
-data-grid select:where(.dg-skin):disabled {
-  cursor: default;
-  opacity: .45;
-  pointer-events: none;
-}
-
-data-grid button:where(.dg-skin)[disabled] {
-  cursor: default;
-  opacity: .45;
-  pointer-events: none;
-}
-
-data-grid button:where(.dg-skin):disabled {
+data-grid input:where(.dg-skin):not([type="checkbox"])[disabled], data-grid input:where(.dg-skin):not([type="checkbox"]):disabled, data-grid select:where(.dg-skin)[disabled], data-grid select:where(.dg-skin):disabled, data-grid button:where(.dg-skin)[disabled], data-grid button:where(.dg-skin):disabled {
   cursor: default;
   opacity: .45;
   pointer-events: none;
@@ -868,16 +704,6 @@ data-grid thead tr.dg-head-filters th {
   border-bottom: var(--dg-border-width) solid var(--dg-border-color);
 }
 
-data-grid thead tr.dg-head-filters th.dg-filter-cell > :-webkit-any(.dg-text-field, .dg-select-field, .dg-multiselect) {
-  width: 100%;
-  margin: 0;
-}
-
-data-grid thead tr.dg-head-filters th.dg-filter-cell > :-moz-any(.dg-text-field, .dg-select-field, .dg-multiselect) {
-  width: 100%;
-  margin: 0;
-}
-
 data-grid thead tr.dg-head-filters th.dg-filter-cell > :is(.dg-text-field, .dg-select-field, .dg-multiselect) {
   width: 100%;
   margin: 0;
@@ -893,6 +719,7 @@ data-grid thead tr.dg-head-filters .dg-filter-control.dg-skin {
   color: var(--dg-color);
   display: block;
   font: inherit;
+  height: auto;
   min-height: var(--dg-control-height);
   outline: 0;
   padding: 4px var(--dg-padding-x);
@@ -901,7 +728,6 @@ data-grid thead tr.dg-head-filters .dg-filter-control.dg-skin {
   border: 0;
   border-radius: 0;
   width: 100%;
-  height: auto;
   margin: 0;
 }
 
@@ -996,12 +822,7 @@ data-grid tbody td input.dg-editable:not([type="checkbox"]):focus {
   outline-offset: calc(var(--dg-focus-width) * -1);
 }
 
-data-grid tbody td input.dg-editable:where(.dg-skin)[type="checkbox"]:focus-visible {
-  outline: var(--dg-focus-width) solid var(--dg-focus-color);
-  outline-offset: 2px;
-}
-
-data-grid .dg-menu input:where(.dg-skin)[type="checkbox"]:focus-visible {
+data-grid tbody td input.dg-editable:where(.dg-skin)[type="checkbox"]:focus-visible, data-grid .dg-menu input:where(.dg-skin)[type="checkbox"]:focus-visible {
   outline: var(--dg-focus-width) solid var(--dg-focus-color);
   outline-offset: 2px;
 }
@@ -1117,7 +938,7 @@ data-grid [data-frozen="end"][data-frozen-edge] {
 
 data-grid .dg-footer {
   display: flex;
-  align-items:  center;
+  align-items: center;
   gap: var(--dg-space-3);
   border-top: var(--dg-border-width) solid var(--dg-border-color);
   padding: var(--dg-space-2) var(--dg-padding-x);
@@ -1133,7 +954,7 @@ data-grid .dg-footer[hidden] {
 
 data-grid .dg-footer .dg-page-nav {
   display: flex;
-  align-items:  center;
+  align-items: center;
   gap: var(--dg-space-2);
 }
 
@@ -1147,12 +968,7 @@ data-grid .dg-footer .dg-input-page.dg-skin {
   padding: 0 .25em;
 }
 
-data-grid .dg-footer .dg-input-page.dg-skin::-webkit-inner-spin-button {
-  -webkit-appearance: none;
-  margin: 0;
-}
-
-data-grid .dg-footer .dg-input-page.dg-skin::-webkit-outer-spin-button {
+data-grid .dg-footer .dg-input-page.dg-skin::-webkit-inner-spin-button, data-grid .dg-footer .dg-input-page.dg-skin::-webkit-outer-spin-button {
   -webkit-appearance: none;
   margin: 0;
 }
@@ -1174,7 +990,7 @@ data-grid .dg-footer .dg-page-range {
 }
 
 data-grid .dg-footer .dg-page-nav > .dg-select-field.dg-host-select {
-  align-items:  center;
+  align-items: center;
   gap: .5em;
 }
 
@@ -1182,7 +998,7 @@ data-grid .dg-footer .dg-page-nav > .dg-select-field:not(.dg-host-select) {
   box-sizing: border-box;
   border-radius: var(--dg-radius);
   cursor: pointer;
-  align-items:  center;
+  align-items: center;
   block-size: 2em;
   padding: 0 calc(18px + .5em) 0 .5em;
 }
@@ -1217,7 +1033,7 @@ data-grid .dg-footer .dg-footer-controls {
 data-grid .dg-footer .dg-pagination {
   display: flex;
   text-align: center;
-  align-items:  center;
+  align-items: center;
   gap: .25em;
 }
 
@@ -1228,7 +1044,7 @@ data-grid .dg-footer .dg-pagination > button.dg-skin {
   color: var(--dg-muted-color);
   display: inline-grid;
   position: relative;
-  place-items:  center;
+  place-items: center;
   width: 2em;
   min-width: 0;
   height: 2em;
@@ -1301,7 +1117,7 @@ data-grid th.dg-sortable > .dg-sort, data-grid th.dg-has-menu > .dg-column-menu-
   color: var(--dg-header-color);
   display: flex;
   font: inherit;
-  align-items:  center;
+  align-items: center;
   gap: var(--dg-space-1);
   line-height: inherit;
   padding: var(--dg-cell-padding-block) var(--dg-cell-padding-inline);
@@ -1331,12 +1147,7 @@ data-grid .dg-sort-label {
   min-width: 0;
 }
 
-data-grid th.dg-sortable > .dg-sort:focus-visible {
-  outline: var(--dg-focus-width) solid var(--dg-focus-color);
-  outline-offset: calc(var(--dg-focus-width) * -1);
-}
-
-data-grid th.dg-has-menu > .dg-column-menu-toggle:focus-visible {
+data-grid th.dg-sortable > .dg-sort:focus-visible, data-grid th.dg-has-menu > .dg-column-menu-toggle:focus-visible {
   outline: var(--dg-focus-width) solid var(--dg-focus-color);
   outline-offset: calc(var(--dg-focus-width) * -1);
 }
@@ -1452,28 +1263,12 @@ data-grid .dg-search-field.dg-host-input .dg-search-icon {
 data-grid .dg-pagination > button {
   display: inline-grid;
   position: relative;
-  place-items:  center;
+  place-items: center;
 }
 
 /* css/_rtl.css */
-data-grid[dir="rtl"] .dg-pagination > button > :-webkit-any(.dg-nav-icon, .dg-skip-icon) {
-  transform: translate(-50%, -50%) scale(var(--dg-icon-scale, 1)) rotate(180deg);
-}
-
-data-grid[dir="rtl"] .dg-pagination > button > :-moz-any(.dg-nav-icon, .dg-skip-icon) {
-  transform: translate(-50%, -50%) scale(var(--dg-icon-scale, 1)) rotate(180deg);
-}
-
 data-grid[dir="rtl"] .dg-pagination > button > :is(.dg-nav-icon, .dg-skip-icon) {
   transform: translate(-50%, -50%) scale(var(--dg-icon-scale, 1)) rotate(180deg);
-}
-
-data-grid[dir="rtl"] .dg-pagination > button.dg-rotate > :-webkit-any(.dg-nav-icon, .dg-skip-icon) {
-  transform: translate(-50%, -50%) scale(var(--dg-icon-scale, 1));
-}
-
-data-grid[dir="rtl"] .dg-pagination > button.dg-rotate > :-moz-any(.dg-nav-icon, .dg-skip-icon) {
-  transform: translate(-50%, -50%) scale(var(--dg-icon-scale, 1));
 }
 
 data-grid[dir="rtl"] .dg-pagination > button.dg-rotate > :is(.dg-nav-icon, .dg-skip-icon) {
@@ -1556,7 +1351,7 @@ data-grid[dir="rtl"] .dg-multiselect-trigger {
 
 data-grid[dir="rtl"] input.dg-search.dg-skin {
   padding-left: var(--dg-control-padding-inline);
-  padding-right: calc(var(--dg-control-padding-inline)  + 20px);
+  padding-right: calc(var(--dg-control-padding-inline) + 20px);
 }
 
 data-grid[dir="rtl"] [data-frozen="start"] {
@@ -1637,7 +1432,7 @@ data-grid .dg-menu li {
 data-grid .dg-menu label {
   display: flex;
   border-radius: var(--dg-space-1);
-  align-items:  center;
+  align-items: center;
   gap: var(--dg-space-2);
   padding: var(--dg-space-1);
   margin: 0;
@@ -1703,7 +1498,7 @@ data-grid .dg-column-menu button {
   color: var(--dg-color);
   cursor: pointer;
   display: flex;
-  align-items:  center;
+  align-items: center;
   gap: var(--dg-space-2);
   font: inherit;
   padding: 0 var(--dg-space-2);
@@ -1747,15 +1542,15 @@ data-grid .dg-multiselect-trigger {
   cursor: pointer;
   display: flex;
   font: inherit;
-  align-items:  center;
+  align-items: center;
   gap: var(--dg-space-2);
-  min-height: calc(var(--dg-control-height)  - var(--dg-space-2));
+  height: auto;
+  min-height: calc(var(--dg-control-height) - var(--dg-space-2));
   text-align: left;
   background: none;
   border: 0;
   justify-content: space-between;
   width: 100%;
-  height: auto;
   margin: 0;
   padding: 0;
 }
@@ -1882,7 +1677,7 @@ data-grid .dg-filter-panel .dg-multiselect.dg-skin {
   display: flex;
   min-block-size: var(--dg-control-height);
   padding: 0 var(--dg-control-padding-inline);
-  align-items:  center;
+  align-items: center;
 }
 
 data-grid .dg-filter-panel .dg-multiselect.dg-skin:has( > .dg-multiselect-trigger:focus-visible) {
@@ -1896,7 +1691,7 @@ data-grid > .dg-topbar > .dg-filter-chips {
 
 data-grid .dg-filter-chips {
   display: flex;
-  align-items:  center;
+  align-items: center;
   gap: var(--dg-space-1) var(--dg-space-2);
   flex-wrap: wrap;
   min-inline-size: 0;
@@ -1907,7 +1702,7 @@ data-grid .dg-filter-chip {
   color: var(--dg-color);
   display: inline-flex;
   border-radius: 999px;
-  align-items:  center;
+  align-items: center;
   min-block-size: 1.75rem;
   min-inline-size: 0;
   max-inline-size: 100%;
@@ -1939,7 +1734,7 @@ data-grid .dg-filter-chip > .dg-filter-chip-remove {
   border-radius: 999px;
   flex: none;
   justify-content: center;
-  align-items:  center;
+  align-items: center;
   block-size: 1.375rem;
   inline-size: 1.375rem;
   margin-right: .1875rem;
@@ -1972,12 +1767,7 @@ data-grid .dg-filter-chip-label:focus-visible {
   outline: 0;
 }
 
-data-grid .dg-filter-chip-remove:focus-visible {
-  outline: var(--dg-focus-width) solid var(--dg-focus-color);
-  outline-offset: calc(var(--dg-focus-width) * -1);
-}
-
-data-grid .dg-filters-clear:focus-visible {
+data-grid .dg-filter-chip-remove:focus-visible, data-grid .dg-filters-clear:focus-visible {
   outline: var(--dg-focus-width) solid var(--dg-focus-color);
   outline-offset: calc(var(--dg-focus-width) * -1);
 }
@@ -2026,7 +1816,7 @@ data-grid .dg-actions button.dg-skin, data-grid .dg-actions a.dg-skin {
   color: inherit;
   text-decoration: none;
   justify-content: center;
-  align-items:  center;
+  align-items: center;
   min-width: 28px;
   height: 28px;
 }
@@ -2090,7 +1880,7 @@ data-grid .dg-actions-menu button.dg-skin, data-grid .dg-actions-menu a.dg-skin 
   box-sizing: border-box;
   display: flex;
   justify-content: flex-start;
-  align-items:  center;
+  align-items: center;
   gap: var(--dg-space-2);
   padding: 0 var(--dg-space-2);
   border: var(--dg-border-width) solid transparent;
@@ -2158,14 +1948,7 @@ data-grid button.dg-skin[data-intent="danger"]:hover, data-grid a.dg-skin[data-i
   }
 }
 
-data-grid .dg-actions-menu button.dg-skin:focus-visible {
-  background-color: var(--dg-row-hover-bg);
-  outline: var(--dg-focus-width) solid var(--dg-focus-color);
-  outline-offset: calc(var(--dg-focus-width) * -1);
-  border-color: #0000;
-}
-
-data-grid .dg-actions-menu a.dg-skin:focus-visible {
+data-grid .dg-actions-menu button.dg-skin:focus-visible, data-grid .dg-actions-menu a.dg-skin:focus-visible {
   background-color: var(--dg-row-hover-bg);
   outline: var(--dg-focus-width) solid var(--dg-focus-color);
   outline-offset: calc(var(--dg-focus-width) * -1);
@@ -2184,29 +1967,11 @@ data-grid .dg-actions.dg-actions-more button.dg-actions-toggle {
   display: inline-flex;
 }
 
-data-grid .dg-actions-menu > li > :-webkit-any(button, a) {
-  box-sizing: border-box;
-  display: flex;
-  justify-content: flex-start;
-  align-items:  center;
-  gap: var(--dg-space-2);
-  width: 100%;
-}
-
-data-grid .dg-actions-menu > li > :-moz-any(button, a) {
-  box-sizing: border-box;
-  display: flex;
-  justify-content: flex-start;
-  align-items:  center;
-  gap: var(--dg-space-2);
-  width: 100%;
-}
-
 data-grid .dg-actions-menu > li > :is(button, a) {
   box-sizing: border-box;
   display: flex;
   justify-content: flex-start;
-  align-items:  center;
+  align-items: center;
   gap: var(--dg-space-2);
   width: 100%;
 }

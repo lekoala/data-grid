@@ -9,6 +9,22 @@ const coreCss = readFileSync(new URL("../dist/data-grid.css", import.meta.url), 
 const themeCss = readFileSync(new URL("../themes/bootstrap.css", import.meta.url), "utf8");
 const actualThemeCss = readFileSync(new URL("../themes/actual.css", import.meta.url), "utf8");
 
+function coreRuleBody(selector) {
+    for (const match of coreCss.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+        if (match[1].includes(selector)) {
+            return match[2];
+        }
+    }
+    throw new Error(`Missing generated CSS rule for ${selector}`);
+}
+
+function expectCoreRule(selector, ...declarations) {
+    const body = coreRuleBody(selector);
+    for (const declaration of declarations) {
+        expect(body).toContain(declaration);
+    }
+}
+
 test("core css exposes --dg-* tokens", () => {
     expect(coreCss).toContain("--dg-border-width");
     expect(coreCss).toContain("--dg-bg");
@@ -68,7 +84,7 @@ test("filter cell layout belongs to the grid's own wrappers", () => {
     // A custom renderFilterCell control keeps its own box; only the built-in
     // wrappers fill the cell.
     expect(coreCss).toMatch(
-        /th\.dg-filter-cell > :(?:-webkit-any|-moz-any|is)\(\.dg-text-field, \.dg-select-field, \.dg-multiselect\) \{[\s\S]*?width: 100%;[\s\S]*?margin: 0;/,
+        /th\.dg-filter-cell > :is\(\.dg-text-field, \.dg-select-field, \.dg-multiselect\) \{[\s\S]*?width: 100%;[\s\S]*?margin: 0;/,
     );
     expect(coreCss).not.toMatch(/thead tr\.dg-head-filters th > \*/);
     expect(coreCss).toMatch(
@@ -159,23 +175,26 @@ test("filter focus is an inset outline on the skinned control", () => {
 
 test("fields, discrete buttons and compact controls use the documented geometry", () => {
     // Fields and selects: inset.
-    expect(coreCss).toMatch(
-        /data-grid input:where\(\.dg-skin\):not\([^\n]*\):focus-visible \{\n {2}outline: var\(--dg-focus-width\) solid var\(--dg-focus-color\);\n {2}outline-offset: calc\(var\(--dg-focus-width\) \* -1\);\n\}/,
+    expectCoreRule(
+        'data-grid input:where(.dg-skin):not([type="checkbox"], [type="radio"]):focus-visible',
+        "outline: var(--dg-focus-width) solid var(--dg-focus-color);",
+        "outline-offset: calc(var(--dg-focus-width) * -1);",
     );
     // Discrete buttons: outer ring with a 2px offset.
-    expect(coreCss).toMatch(
-        /data-grid button:where\(\.dg-skin\):focus-visible \{[\s\S]*?outline: var\(--dg-focus-width\) solid var\(--dg-focus-color\);[\s\S]*?outline-offset: 2px;/,
+    expectCoreRule(
+        "data-grid button:where(.dg-skin):focus-visible",
+        "outline: var(--dg-focus-width) solid var(--dg-focus-color);",
+        "outline-offset: 2px;",
     );
-    // Compact icon controls override the button ring with an inset one.
-    expect(coreCss).toMatch(
-        /\.dg-actions button:where\(\.dg-skin\):focus-visible \{[\s\S]*?outline-offset: calc\(var\(--dg-focus-width\) \* -1\);/,
-    );
-    expect(coreCss).toMatch(
-        /\.dg-pagination button:where\(\.dg-skin\):focus-visible \{[\s\S]*?outline-offset: calc\(var\(--dg-focus-width\) \* -1\);/,
-    );
-    expect(coreCss).toMatch(
-        /\.dg-disclosure\.dg-skin:focus-visible \{[\s\S]*?outline-offset: calc\(var\(--dg-focus-width\) \* -1\);/,
-    );
+    // Compact icon controls override the button ring with an inset one. The
+    // bundler may keep these selectors merged or split them into separate rules.
+    for (const selector of [
+        "data-grid .dg-actions button:where(.dg-skin):focus-visible",
+        "data-grid .dg-pagination button:where(.dg-skin):focus-visible",
+        "data-grid .dg-disclosure.dg-skin:focus-visible",
+    ]) {
+        expectCoreRule(selector, "outline-offset: calc(var(--dg-focus-width) * -1);");
+    }
 });
 
 test("the scroll viewport keeps its focus ring inside the clipped frame", () => {
@@ -185,8 +204,10 @@ test("the scroll viewport keeps its focus ring inside the clipped frame", () => 
 });
 
 test("sortable headers focus the sort button, not the whole header", () => {
-    expect(coreCss).toMatch(
-        /th\.dg-sortable > \.dg-sort:focus-visible \{[\s\S]*?outline: var\(--dg-focus-width\) solid var\(--dg-focus-color\);[\s\S]*?outline-offset: calc\(var\(--dg-focus-width\) \* -1\);/,
+    expectCoreRule(
+        "data-grid th.dg-sortable > .dg-sort:focus-visible",
+        "outline: var(--dg-focus-width) solid var(--dg-focus-color);",
+        "outline-offset: calc(var(--dg-focus-width) * -1);",
     );
     expect(coreCss).not.toMatch(/th\.dg-sortable:focus-within/);
 });
@@ -201,17 +222,24 @@ test("filter styling is gated on the grid's skin marker", () => {
 });
 
 test("editable controls paint their own focus outline, the cell stays neutral", () => {
-    expect(coreCss).toMatch(
-        /td input\.dg-editable:not\(\[type="checkbox"\]\):focus \{[\s\S]*?outline: var\(--dg-focus-width\) solid var\(--dg-focus-color\);[\s\S]*?outline-offset: calc\(var\(--dg-focus-width\) \* -1\);/,
+    expectCoreRule(
+        'data-grid tbody td input.dg-editable:not([type="checkbox"]):focus',
+        "outline: var(--dg-focus-width) solid var(--dg-focus-color);",
+        "outline-offset: calc(var(--dg-focus-width) * -1);",
     );
-    expect(coreCss).toMatch(
-        /td select\.dg-editable:focus-visible \{[\s\S]*?outline: var\(--dg-focus-width\) solid var\(--dg-focus-color\);[\s\S]*?outline-offset: calc\(var\(--dg-focus-width\) \* -1\);/,
+    expectCoreRule(
+        "data-grid tbody td select.dg-editable:focus-visible",
+        "outline: var(--dg-focus-width) solid var(--dg-focus-color);",
+        "outline-offset: calc(var(--dg-focus-width) * -1);",
     );
-    expect(coreCss).toMatch(
-        /td input\.dg-editable:where\(\.dg-skin\)\[type="checkbox"\]:focus-visible \{[^}]*outline: var\(--dg-focus-width\) solid var\(--dg-focus-color\);[^}]*outline-offset: 2px;/,
+    expectCoreRule(
+        'data-grid tbody td input.dg-editable:where(.dg-skin)[type="checkbox"]:focus-visible',
+        "outline: var(--dg-focus-width) solid var(--dg-focus-color);",
+        "outline-offset: 2px;",
     );
-    expect(coreCss).toMatch(
-        /td\.dg-editable-col\[data-invalid\] input\.dg-editable:where\(\.dg-skin\):focus \{[^}]*outline-color: var\(--dg-danger-color\);/,
+    expectCoreRule(
+        "data-grid tbody td.dg-editable-col[data-invalid] input.dg-editable:where(.dg-skin):focus",
+        "outline-color: var(--dg-danger-color);",
     );
     expect(coreCss).not.toMatch(/td\.dg-editable-col\[data-editing\] \{[\s\S]*?background-color/);
 });
@@ -231,18 +259,18 @@ test("editable text inputs fill their cell", () => {
 });
 
 test("collapsed action items show one neutral keyboard focus, links included", () => {
-    // Bun splits the selector list into one rule per selector; both share the
-    // neutral wash plus the inset focus outline. Intent items keep their
+    // Both variants share the neutral wash plus the inset focus outline,
+    // whether the bundler emits them merged or split. Intent items keep their
     // hover fill when hovered and focused at once, so only the base variants
     // are asserted here.
     for (const selector of [
-        "\\.dg-actions-menu button\\.dg-skin:focus-visible",
-        "\\.dg-actions-menu a\\.dg-skin:focus-visible",
+        "data-grid .dg-actions-menu button.dg-skin:focus-visible",
+        "data-grid .dg-actions-menu a.dg-skin:focus-visible",
     ]) {
-        expect(coreCss).toMatch(
-            new RegExp(
-                `${selector} \\{[\\s\\S]*?background-color: var\\(--dg-row-hover-bg\\);[\\s\\S]*?outline: var\\(--dg-focus-width\\) solid var\\(--dg-focus-color\\);`,
-            ),
+        expectCoreRule(
+            selector,
+            "background-color: var(--dg-row-hover-bg);",
+            "outline: var(--dg-focus-width) solid var(--dg-focus-color);",
         );
     }
 });
@@ -264,6 +292,11 @@ test("multi-select filters keep the same control height as adjacent filters", ()
 
 test("generated css never downlevels logical properties into :lang() sets", () => {
     expect(coreCss).not.toContain(":lang(");
+});
+
+test("generated media queries stay inside the documented browser floor", () => {
+    expect(coreCss).toContain("@media (max-width: 30rem)");
+    expect(coreCss).not.toMatch(/@media[^{]*\((?:width|height)\s*(?:<=?|>=?)/);
 });
 
 test("cell alignment stays logical in both text directions", () => {
