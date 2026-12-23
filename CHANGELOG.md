@@ -5,7 +5,7 @@ Notable changes to data-grid are documented here.
 This changelog starts with the 3.x series. Earlier releases are intentionally
 not documented.
 
-## [Unreleased]
+## [3.13.0] - 2026-12-23
 
 ### Changed
 
@@ -56,6 +56,8 @@ not documented.
   with a × to remove them.
 - Header titles narrower than their column truncate with an ellipsis instead of overflowing from the start edge of
   end-aligned columns.
+- Development tooling moves to Bun 1.5, and the CSS build explicitly targets the documented browser floor
+  (`chrome99,firefox98,safari15.4`).
 
 ### Fixed
 
