@@ -2813,6 +2813,11 @@ class DataGrid extends base_element_default {
       this.searchInput.setAttribute("aria-label", this.labels.search);
       this.searchInput.setAttribute("placeholder", this.options.searchPlaceholder ?? `${this.labels.search}…`);
     }
+    for (const control of this.#filterControls()) {
+      if (control instanceof HTMLInputElement && control.dataset.placeholderKind === "generic") {
+        control.setAttribute("placeholder", this.labels.filterColumn);
+      }
+    }
     const buttonLabels = [
       [this.btnFirst, this.labels.gotoFirstPage],
       [this.btnPrev, this.labels.gotoPrevPage],
@@ -2895,7 +2900,7 @@ class DataGrid extends base_element_default {
       format: null,
       align: null,
       filterType: null,
-      filterPlaceholder: "",
+      filterPlaceholder: null,
       firstFilterOption: { value: "", text: "" },
       filterMultiple: false
     };
@@ -5346,16 +5351,17 @@ class DataGrid extends base_element_default {
     input.type = "text";
     input.inputMode = type === "number" ? "decimal" : "search";
     input.autocomplete = "off";
-    if (!column.filterPlaceholder || column.filterPlaceholder === this.defaultColumn.filterPlaceholder) {
+    if (column.filterPlaceholder === undefined || column.filterPlaceholder === null) {
       if (type === "date") {
         input.placeholder = "YYYY-MM-DD";
       } else if (isPercentColumn(column)) {
         input.placeholder = "%";
       } else {
-        input.placeholder = this.defaultColumn.filterPlaceholder ?? "";
+        input.placeholder = this.labels.filterColumn;
+        input.dataset.placeholderKind = "generic";
       }
     } else {
-      input.placeholder = column.filterPlaceholder ?? "";
+      input.placeholder = column.filterPlaceholder;
     }
     input.spellcheck = false;
     return input;

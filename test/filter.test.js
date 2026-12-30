@@ -1106,6 +1106,19 @@ test("date filters treat partial dates as exact periods", async () => {
     document.body.removeChild(inst);
 });
 
+test("an explicit empty placeholder also clears the date input contract", async () => {
+    const inst = await makeReadyGrid(
+        {
+            columns: [{ field: "created", format: "date", filterPlaceholder: "" }],
+            filterable: true,
+        },
+        [{ created: "2025-01-01" }],
+    );
+    const el = inst.querySelector('.dg-head-filters input[data-name="created"]');
+    expect(el.getAttribute("placeholder")).toBe("");
+    document.body.removeChild(inst);
+});
+
 test("datetime keeps a plain text filter until its semantics are defined", async () => {
     const inst = await makeReadyGrid(
         {
@@ -1117,7 +1130,7 @@ test("datetime keeps a plain text filter until its semantics are defined", async
     const input = inst.querySelector('.dg-head-filters input[data-name="lastLogin"]');
     expect(input.tagName).toBe("INPUT");
     expect(input.dataset.filterMode ?? "text").toBe("text");
-    expect(input.getAttribute("placeholder")).toBe(inst.defaultColumn.filterPlaceholder);
+    expect(input.getAttribute("placeholder")).toBe(inst.labels.filterColumn);
     document.body.removeChild(inst);
 });
 
@@ -1221,23 +1234,22 @@ test("a column with filterable: false keeps its th but renders no control", asyn
     document.body.removeChild(inst);
 });
 
-test("text filter placeholders use the grid default and can be overridden by the column", async () => {
+test("text filter placeholders use the translated default and can be overridden or cleared by the column", async () => {
     const inst = await makeReadyGrid({
         columns: [
             { field: "name", title: "Name" },
             { field: "ref", title: "Reference", filterPlaceholder: "ABC-123" },
+            { field: "sku", title: "SKU", filterPlaceholder: "" },
         ],
         filterable: true,
-        dataSource: new ArrayDataSource([{ name: "Alice", ref: "ABC" }]),
+        dataSource: new ArrayDataSource([{ name: "Alice", ref: "ABC", sku: "A-1" }]),
     });
 
     const plain = inst.querySelector('.dg-head-filters input[data-name="name"]');
-    // No wording by default: placeholders are not labels, so an empty field
-    // carries no text and the affordance comes from styling, not content.
-    expect(inst.defaultColumn.filterPlaceholder).toBe("");
-    expect(plain.getAttribute("placeholder")).toBe("");
-    // Text inputs sit in a .dg-text-field wrapper carrying the I-beam mask,
-    // mirroring the .dg-select-field wrapper of selects.
+    expect(inst.defaultColumn.filterPlaceholder).toBeNull();
+    expect(plain.getAttribute("placeholder")).toBe("Filter…");
+    // Text inputs sit in a .dg-text-field wrapper, mirroring the
+    // .dg-select-field wrapper of selects.
     expect(plain.closest(".dg-text-field")).toBeTruthy();
     expect(plain.closest("th")).toBe(inst.querySelector('.dg-head-filters th[data-column-id="name"]'));
 
@@ -1245,7 +1257,21 @@ test("text filter placeholders use the grid default and can be overridden by the
     expect(hinted.getAttribute("placeholder")).toBe("ABC-123");
     // The accessible name comes from the column header, not a generated label
     expect(hinted.getAttribute("aria-labelledby")).toBeTruthy();
-    document.body.removeChild(inst);
+
+    const cleared = inst.querySelector('.dg-head-filters input[data-name="sku"]');
+    expect(cleared.getAttribute("placeholder")).toBe("");
+
+    const previous = DataGrid.getLabels();
+    try {
+        DataGrid.setLabels({ filterColumn: "Filtrer…" });
+        inst.updateLabels();
+        expect(plain.getAttribute("placeholder")).toBe("Filtrer…");
+        expect(hinted.getAttribute("placeholder")).toBe("ABC-123");
+        expect(cleared.getAttribute("placeholder")).toBe("");
+    } finally {
+        DataGrid.setLabels(previous);
+        document.body.removeChild(inst);
+    }
 });
 
 test("a stale server result cannot overwrite the latest filter", async () => {
