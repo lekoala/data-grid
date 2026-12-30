@@ -155,9 +155,9 @@ export type Column = {
      */
     filterType?: "text" | "select" | "boolean" | "number" | "date" | null;
     /**
-     * - a visible hint for the filter control (defaults to the grid's text-filter placeholder)
+     * - a visible hint for the filter control (defaults to the translated generic filter placeholder; an empty string clears it)
      */
-    filterPlaceholder?: string;
+    filterPlaceholder?: string | null;
     /**
      * - defines the business options of a select filter. An empty option is prepended automatically unless the list already contains one. When defined, it overrides the default behaviour where the filter select elements are populated by the unique values from the corresponding column records.
      */
@@ -655,7 +655,7 @@ export type Labels = {
      */
     filters: string;
     /**
-     * - column menu, opens the Filters panel for that column
+     * - column menu item opening the Filters panel, and default text-filter placeholder
      */
     filterColumn: string;
     /**

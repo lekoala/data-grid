@@ -5,6 +5,15 @@ Notable changes to data-grid are documented here.
 This changelog starts with the 3.x series. Earlier releases are intentionally
 not documented.
 
+## [Unreleased]
+
+### Changed
+
+- Generic text and number filters now use the translated `filterColumn` label (`Filter…`) as their placeholder, so
+  the filter row is discoverable without repeating column titles. `date` (`YYYY-MM-DD`) and percent (`%`) filters
+  keep their contract placeholders. A column can still override `filterPlaceholder`; setting it to an empty string
+  restores the previous minimal presentation, including the I-beam affordance.
+
 ## [3.13.0] - 2026-12-23
 
 ### Changed

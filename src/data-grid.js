@@ -131,7 +131,7 @@ const defaultControlClasses = { button: "", action: "", input: "", select: "", c
  * @property {Number} [responsive] - the higher the value, the sooner it will be hidden, disable with 0 (ResponsiveGrid module)
  * @property {Boolean} [responsiveHidden] - hidden through responsive module (ResponsiveGrid module)
  * @property {"text"|"select"|"boolean"|"number"|"date"|null} [filterType] - filter control mode, defaults to the formatter hint when `format` is set (boolean: tri-state select, number: numeric input with typed equality, date: partial YYYY-MM-DD prefix match), otherwise "text"
- * @property {String} [filterPlaceholder] - a visible hint for the filter control (defaults to the grid's text-filter placeholder)
+ * @property {String|null} [filterPlaceholder] - a visible hint for the filter control (defaults to the translated generic filter placeholder; an empty string clears it)
  * @property {Array<any>} [filterList] - defines the business options of a select filter. An empty option is prepended automatically unless the list already contains one. When defined, it overrides the default behaviour where the filter select elements are populated by the unique values from the corresponding column records.
  * @property {FilterOption} [firstFilterOption] - defines the empty first option of a select filter. defaults to {value: "", text: ""}
  * @property {Boolean} [filterMultiple] - supported select filters use a checkbox popover and emit `in`; older
@@ -367,7 +367,7 @@ const defaultControlClasses = { button: "", action: "", input: "", select: "", c
  * @property {String} columns - column visibility control
  * @property {String} columnFolded - a column folded into the row details by the responsive plugin, with {column}
  * @property {String} filters - Filters panel and its topbar button (`filterDisplay: "menu"`)
- * @property {String} filterColumn - column menu, opens the Filters panel for that column
+ * @property {String} filterColumn - column menu item opening the Filters panel, and default text-filter placeholder
  * @property {String} filterChip - active filter chip, with {column} and {value}
  * @property {String} filterEmpty - readable value of an `empty` filter
  * @property {String} filterNotEmpty - readable value of a `notEmpty` filter
@@ -1190,6 +1190,11 @@ class DataGrid extends BaseElement {
             this.searchInput.setAttribute("aria-label", this.labels.search);
             this.searchInput.setAttribute("placeholder", this.options.searchPlaceholder ?? `${this.labels.search}…`);
         }
+        for (const control of this.#filterControls()) {
+            if (control instanceof HTMLInputElement && control.dataset.placeholderKind === "generic") {
+                control.setAttribute("placeholder", this.labels.filterColumn);
+            }
+        }
         /** @type {Array<[HTMLInputElement | null, String]>} */
         const buttonLabels = [
             [this.btnFirst, this.labels.gotoFirstPage],
@@ -1304,10 +1309,10 @@ class DataGrid extends BaseElement {
             // Null means "no explicit choice": the effective mode resolves as
             // explicit filterType > formatter hint > "text".
             filterType: null,
-            // Empty by design: placeholders are not labels (see
-            // docs/translations.md), so the generic text hint carries no
-            // wording. Discoverability comes from the filter-row styling.
-            filterPlaceholder: "",
+            // Null means "no explicit choice": text filters use the translated
+            // generic placeholder, while date and percent filters keep their
+            // input contract. An empty string is an explicit opt-out.
+            filterPlaceholder: null,
             firstFilterOption: { value: "", text: "" },
             filterMultiple: false,
         };
@@ -5146,9 +5151,9 @@ class DataGrid extends BaseElement {
             // The multi-select root brings its own chrome.
             return filter;
         }
-        // Text filters get the same inline-end affordance as selects: the
-        // wrapper carries an I-beam mask (see _core.css), so every filter
-        // control reads as a control.
+        // Text filters sit in the same field wrapper as selects. A visible
+        // placeholder provides the affordance; explicitly empty placeholders
+        // fall back to the wrapper's I-beam mask (see _core.css).
         const field = document.createElement("span");
         field.className = filter instanceof HTMLSelectElement ? "dg-select-field" : "dg-text-field";
         field.appendChild(filter);
@@ -5254,18 +5259,19 @@ class DataGrid extends BaseElement {
         // values need the "-" separator, which numeric pads often hide.
         input.inputMode = type === "number" ? "decimal" : "search";
         input.autocomplete = "off";
-        if (!column.filterPlaceholder || column.filterPlaceholder === this.defaultColumn.filterPlaceholder) {
+        if (column.filterPlaceholder === undefined || column.filterPlaceholder === null) {
             // No explicit placeholder: use the column contract (partial ISO
-            // date, visible percent scale) or the generic ellipsis default.
+            // date, visible percent scale) or the translated generic action.
             if (type === "date") {
                 input.placeholder = "YYYY-MM-DD";
             } else if (isPercentColumn(column)) {
                 input.placeholder = "%";
             } else {
-                input.placeholder = this.defaultColumn.filterPlaceholder ?? "";
+                input.placeholder = this.labels.filterColumn;
+                input.dataset.placeholderKind = "generic";
             }
         } else {
-            input.placeholder = column.filterPlaceholder ?? "";
+            input.placeholder = column.filterPlaceholder;
         }
         input.spellcheck = false;
         return input;

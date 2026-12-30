@@ -86,11 +86,13 @@ an ellipsis, for both grid-skinned and host-classed inputs. An explicit string
 provides a business hint ("Name, email or user ID"); `search-placeholder=""`
 clears it. Removing the attribute restores the translated default.
 
-The generic text `filter-placeholder` remains empty by default; a column can
-provide a language-neutral or business hint ("≥ 100"). Accessible names always
-come from the labels / the column header, independently of placeholders.
-`updateLabels()` refreshes the default search hint without replacing the input
-and preserves explicit hints, including an empty string.
+Generic text and number filters use the translated `filterColumn` label as
+their placeholder. It is an action hint, not their accessible name: accessible
+names always come from the column header. A column can provide a
+language-neutral or business hint ("≥ 100") with `filterPlaceholder`, or clear
+the hint with an empty string. `updateLabels()` refreshes the default search
+and filter hints without replacing the inputs and preserves explicit hints,
+including an empty string.
 
 ## Application labels (JSON)
 
