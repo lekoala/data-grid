@@ -269,3 +269,63 @@ test("the page input is sized to the digits of the last page and follows the pag
     expect(digits()).toBe("1");
     removeGrid(inst);
 });
+
+test("a page requested during the initial load survives its superseded response", async () => {
+    const pending = [];
+    const inst = new DataGrid({
+        columns: [{ field: "name" }],
+        dataSource: {
+            load: ({ page }) =>
+                new Promise((resolve) => pending.push(() => resolve({ rows: [{ name: `page ${page}` }], total: 50 }))),
+        },
+    });
+    const changes = [];
+    inst.addEventListener("querychange", (event) => changes.push(event.detail.query.page));
+    document.body.appendChild(inst);
+    await flush();
+    expect(pending.length).toBe(1);
+
+    inst.setQuery({ page: 2 });
+    await flush();
+    pending.shift()();
+    await flush();
+    // The initial load is over, page 2 is still in flight.
+    expect(inst.loading).toBe(true);
+    expect(inst.query.page).toBe(2);
+
+    pending.shift()();
+    await flush();
+    expect(inst.rows).toEqual([{ name: "page 2" }]);
+    expect(inst.query.page).toBe(2);
+    expect(inst.inputPage.value).toBe("2");
+    expect(changes).toEqual([2]);
+    removeGrid(inst);
+});
+
+test("a failed first load keeps the requested page for the retry", async () => {
+    const pages = [];
+    const inst = await makeReadyGrid(
+        {
+            columns: [{ field: "name" }],
+            initialQuery: { page: 3 },
+            dataSource: {
+                async load({ page }) {
+                    pages.push(page);
+                    if (pages.length === 1) {
+                        throw new Error("Unavailable");
+                    }
+                    return { rows: [{ name: `page ${page}` }], total: 50 };
+                },
+            },
+        },
+        null,
+    );
+    await flush();
+    expect(inst.query.page).toBe(3);
+    expect(inst.querySelector(".dg-pagination").getAttribute("aria-label")).toBe("Page 3 of 3");
+
+    await inst.refresh();
+    expect(pages).toEqual([3, 3]);
+    expect(inst.querySelector(".dg-pagination").getAttribute("aria-label")).toBe("Page 3 of 5");
+    removeGrid(inst);
+});

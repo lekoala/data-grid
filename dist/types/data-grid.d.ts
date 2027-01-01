@@ -1517,10 +1517,6 @@ declare class DataGrid extends BaseElement {
      * @returns {number}
      */
     totalPages(): number;
-    /**
-     * Make sure the current page is still valid
-     */
-    fixPage(): this;
 }
 export { DataGrid };
 export default DataGrid;

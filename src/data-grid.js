@@ -1281,11 +1281,11 @@ class DataGrid extends BaseElement {
         if (!pagination) {
             return;
         }
-        const pages = this.totalPages();
-        pagination.setAttribute(
-            "aria-label",
-            this.formatLabel(this.labels.pageStatus, { page: this.#query.page || 1, pages }),
-        );
+        const page = this.#query.page || 1;
+        // Before a response confirms it, the requested page can exceed the
+        // known count: never announce "page 3 of 1".
+        const pages = Math.max(page, this.totalPages());
+        pagination.setAttribute("aria-label", this.formatLabel(this.labels.pageStatus, { page, pages }));
     }
 
     /**
@@ -2189,8 +2189,15 @@ class DataGrid extends BaseElement {
             this.options.columns = this.convertColumns(this.options.columns);
         }
 
+        // Only a response knows which pages exist: this is the single place that
+        // corrects the requested page. Rendering never does, or it would clamp
+        // it against the total of no response at all.
         const requestedPage = this.#query.page;
-        this.fixPage();
+        this.pages = this.totalPages();
+        if (requestedPage > this.pages) {
+            this.#assignQuery({ ...this.#query, page: this.pages });
+        }
+        this.#syncPageInput();
         if ((this.total ?? 0) > 0 && requestedPage > this.pages) {
             // The requested page does not exist anymore: the caller refetches
             // on the last valid page instead of showing an empty page.
@@ -4018,7 +4025,8 @@ class DataGrid extends BaseElement {
         }
 
         this.#setNoData(this.tbody);
-        return this.fixPage();
+        this.#syncPageInput();
+        return this;
     }
 
     /**
@@ -4402,7 +4410,7 @@ class DataGrid extends BaseElement {
         const page = Number.parseInt(this.inputPage.value);
         const clamped = Number.isFinite(page) ? Math.min(Math.max(1, page), pages) : this.#query.page;
         if (clamped === this.#query.page) {
-            this.fixPage();
+            this.#syncPageInput();
             return;
         }
         return this.setQuery({ page: clamped });
@@ -5647,23 +5655,17 @@ class DataGrid extends BaseElement {
     }
 
     /**
-     * Make sure the current page is still valid
+     * Project the query page and the page count onto the page input.
      */
-    fixPage() {
-        if (!this.inputPage) return this;
+    #syncPageInput() {
+        if (!this.inputPage) return;
         this.pages = this.totalPages();
-        const page = Math.min(Math.max(1, this.#query.page), this.pages);
-        if (page !== this.#query.page) {
-            this.#assignQuery({ ...this.#query, page });
-        }
-        // Show current page in input
         this.inputPage.max = `${this.pages}`;
         this.inputPage.value = `${this.#query.page}`;
         // Sizes the field to the widest page number it can hold (see CSS).
         this.inputPage.style.setProperty("--dg-page-digits", `${String(this.pages).length}`);
         this.inputPage.disabled = this.pages < 2;
         this.updatePageStatus();
-        return this;
     }
 }
 

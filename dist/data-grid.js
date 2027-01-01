@@ -2881,8 +2881,9 @@ class DataGrid extends base_element_default {
     if (!pagination) {
       return;
     }
-    const pages = this.totalPages();
-    pagination.setAttribute("aria-label", this.formatLabel(this.labels.pageStatus, { page: this.#query.page || 1, pages }));
+    const page = this.#query.page || 1;
+    const pages = Math.max(page, this.totalPages());
+    pagination.setAttribute("aria-label", this.formatLabel(this.labels.pageStatus, { page, pages }));
   }
   get defaultColumn() {
     return {
@@ -3406,7 +3407,11 @@ class DataGrid extends base_element_default {
       this.options.columns = this.convertColumns(this.options.columns);
     }
     const requestedPage = this.#query.page;
-    this.fixPage();
+    this.pages = this.totalPages();
+    if (requestedPage > this.pages) {
+      this.#assignQuery({ ...this.#query, page: this.pages });
+    }
+    this.#syncPageInput();
     if ((this.total ?? 0) > 0 && requestedPage > this.pages) {
       return true;
     }
@@ -4619,7 +4624,8 @@ class DataGrid extends base_element_default {
       this.table.style.visibility = "visible";
     }
     this.#setNoData(this.tbody);
-    return this.fixPage();
+    this.#syncPageInput();
+    return this;
   }
   resolveRowKey(row, index = 0) {
     const rowKey = this.options.rowKey;
@@ -4838,7 +4844,7 @@ class DataGrid extends base_element_default {
     const page = Number.parseInt(this.inputPage.value);
     const clamped = Number.isFinite(page) ? Math.min(Math.max(1, page), pages) : this.#query.page;
     if (clamped === this.#query.page) {
-      this.fixPage();
+      this.#syncPageInput();
       return;
     }
     return this.setQuery({ page: clamped });
@@ -5632,20 +5638,15 @@ class DataGrid extends base_element_default {
     }
     return Math.max(1, Math.ceil(this.total / (this.#query.pageSize || 1)));
   }
-  fixPage() {
+  #syncPageInput() {
     if (!this.inputPage)
-      return this;
+      return;
     this.pages = this.totalPages();
-    const page = Math.min(Math.max(1, this.#query.page), this.pages);
-    if (page !== this.#query.page) {
-      this.#assignQuery({ ...this.#query, page });
-    }
     this.inputPage.max = `${this.pages}`;
     this.inputPage.value = `${this.#query.page}`;
     this.inputPage.style.setProperty("--dg-page-digits", `${String(this.pages).length}`);
     this.inputPage.disabled = this.pages < 2;
     this.updatePageStatus();
-    return this;
   }
 }
 var data_grid_default = DataGrid;
