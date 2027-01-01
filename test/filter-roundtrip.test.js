@@ -47,8 +47,8 @@ function roundTrips(filter, mode, format, parse) {
     return !filterControlCanRepresent(mode, false, filter) || Bun.deepEquals(parse(format(filter)), filter);
 }
 
-test("a text filter shown by its control reads back unchanged", () => {
-    fc.assert(
+test("a text filter shown by its control reads back unchanged", async () => {
+    await fc.assert(
         fc.property(fc.constantFrom(...TEXT_OPERATORS), syntaxText, (operator, value) => {
             // Known limit of the syntax: `<` followed by `=a` is `<=a`. Typing
             // cannot produce that state, only a programmatic filter can.
@@ -59,8 +59,8 @@ test("a text filter shown by its control reads back unchanged", () => {
     );
 });
 
-test("any typed text settles on one filter", () => {
-    fc.assert(
+test("any typed text settles on one filter", async () => {
+    await fc.assert(
         fc.property(syntaxText, (typed) =>
             roundTrips(parseTextFilterQuery(typed), "text", formatTextFilterQuery, parseTextFilterQuery),
         ),
@@ -68,8 +68,8 @@ test("any typed text settles on one filter", () => {
     );
 });
 
-test("a date filter shown by its control reads back unchanged", () => {
-    fc.assert(
+test("a date filter shown by its control reads back unchanged", async () => {
+    await fc.assert(
         fc.property(fc.constantFrom(...DATE_OPERATORS), day, (operator, value) =>
             roundTrips({ operator, value }, "date", formatDateFilterQuery, parseDateFilterQuery),
         ),
@@ -77,7 +77,7 @@ test("a date filter shown by its control reads back unchanged", () => {
     );
 });
 
-test("a date range shown by its control reads back unchanged", () => {
+test("a date range shown by its control reads back unchanged", async () => {
     const pad = (value) => String(value).padStart(2, "0");
     const lastDay = (year, month) => new Date(Date.UTC(year, month, 0)).getUTCDate();
     // Random days almost never form a range the control can show: whole months
@@ -90,7 +90,7 @@ test("a date range shown by its control reads back unchanged", () => {
         // A single day reads back as `eq`, which selects the same rows.
         fc.tuple(day, day).filter(([start, end]) => start !== end),
     );
-    fc.assert(
+    await fc.assert(
         fc.property(range, (value) =>
             roundTrips({ operator: "between", value }, "date", formatDateFilterQuery, parseDateFilterQuery),
         ),
