@@ -5,7 +5,7 @@ Notable changes to data-grid are documented here.
 This changelog starts with the 3.x series. Earlier releases are intentionally
 not documented.
 
-## [Unreleased]
+## [3.14.0] - 2027-01-02
 
 ### Changed
 
@@ -13,6 +13,11 @@ not documented.
   the filter row is discoverable without repeating column titles. `date` (`YYYY-MM-DD`) and percent (`%`) filters
   keep their contract placeholders. A column can still override `filterPlaceholder`; setting it to an empty string
   restores the previous minimal presentation, including the I-beam affordance.
+
+### Removed
+
+- `fixPage()`, an undocumented method that corrected the page while rendering. Only a response corrects it now; use
+  `setQuery({ page })` to change page.
 
 ### Fixed
 
