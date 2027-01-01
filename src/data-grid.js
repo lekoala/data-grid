@@ -1260,7 +1260,9 @@ class DataGrid extends BaseElement {
         // the fallback only satisfies the type checker. Keep the results
         // window visible as plain text when the page size control is hidden.
         const total = this.total ?? 0;
-        const page = this.#query.page || 1;
+        // A page past the end is only corrected by its response: until then, show
+        // the last window instead of "61–50 of 50".
+        const page = Math.min(this.#query.page || 1, this.totalPages());
         const high = Math.min(page * this.#query.pageSize, total);
         const low = total ? (page - 1) * this.#query.pageSize + 1 : 0;
         const text = this.formatLabel(this.labels.pageRange, { from: low, to: high, total });

@@ -2866,7 +2866,7 @@ class DataGrid extends base_element_default {
       return;
     }
     const total = this.total ?? 0;
-    const page = this.#query.page || 1;
+    const page = Math.min(this.#query.page || 1, this.totalPages());
     const high = Math.min(page * this.#query.pageSize, total);
     const low = total ? (page - 1) * this.#query.pageSize + 1 : 0;
     const text = this.formatLabel(this.labels.pageRange, { from: low, to: high, total });

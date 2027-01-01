@@ -329,3 +329,34 @@ test("a failed first load keeps the requested page for the retry", async () => {
     expect(inst.querySelector(".dg-pagination").getAttribute("aria-label")).toBe("Page 3 of 5");
     removeGrid(inst);
 });
+
+test("a page past the end never shows an inverted range while it loads or after it fails", async () => {
+    let fail;
+    const inst = await makeReadyGrid(
+        {
+            columns: [{ field: "name" }],
+            dataSource: {
+                load: ({ page }) =>
+                    page === 7
+                        ? new Promise((_, reject) => {
+                              fail = () => reject(new Error("Unavailable"));
+                          })
+                        : Promise.resolve({ rows: [{ name: "row" }], total: 50 }),
+            },
+        },
+        null,
+    );
+    const range = inst.querySelector(".dg-page-range");
+    expect(range.textContent).toBe("1–10 of 50");
+
+    const loading = inst.setQuery({ page: 7 });
+    inst.updateLabels();
+    expect(range.textContent).toBe("41–50 of 50");
+
+    fail();
+    await loading;
+    expect(range.textContent).toBe("41–50 of 50");
+    // No response confirmed the correction: a retry still asks for page 7.
+    expect(inst.query.page).toBe(7);
+    removeGrid(inst);
+});

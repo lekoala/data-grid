@@ -35,20 +35,29 @@ test("the last query wins whatever order the responses arrive in", async () => {
             fc.array(fc.nat(5), { maxLength: 10 }),
             async (steps, order) => {
                 const pending = [];
+                const expected = { page: 1, search: "", sort: [] };
+                let latest = 0;
                 const grid = new DataGrid({
                     columns: [{ field: "name" }],
                     dataSource: {
                         load: (query) =>
                             new Promise((resolve, reject) => {
+                                const request = ++latest;
                                 pending.push({
-                                    resolve: () => resolve({ rows: [{ name: identity(query) }], total: TOTAL }),
+                                    resolve: () => {
+                                        // Only the response to the latest request corrects a page past the
+                                        // end. The model says so itself, it never asks the grid.
+                                        if (request === latest) {
+                                            expected.page = Math.min(expected.page, LAST_PAGE);
+                                        }
+                                        resolve({ rows: [{ name: identity(query) }], total: TOTAL });
+                                    },
                                     reject: () => reject(new Error("Unavailable")),
                                 });
                             }),
                     },
                 });
                 const settle = (index, outcome) => pending.splice(index % pending.length, 1)[0]?.[outcome]();
-                const expected = { page: 1, search: "", sort: [] };
                 document.body.append(grid);
                 try {
                     await until(() => pending.length > 0);
@@ -77,10 +86,6 @@ test("the last query wins whatever order the responses arrive in", async () => {
                     await until(() => grid.classList.contains("dg-initialized") && !grid.loading);
 
                     expect(grid.hasAttribute("data-loading")).toBe(false);
-                    // A page past the end is corrected by the response, and only by it.
-                    if (!grid.error || grid.query.page !== expected.page) {
-                        expected.page = Math.min(expected.page, LAST_PAGE);
-                    }
                     expect(identity(grid.query)).toBe(identity(expected));
                     if (!grid.error) {
                         expect(grid.rows).toEqual([{ name: identity(expected) }]);
@@ -92,6 +97,20 @@ test("the last query wins whatever order the responses arrive in", async () => {
                 }
             },
         ),
-        { numRuns: 60 },
+        {
+            numRuns: 60,
+            // Too rare to rely on chance: a page past the end whose own request
+            // fails, once the total is known. Nothing may correct that page.
+            examples: [
+                [
+                    [
+                        { type: "resolve", index: 0 },
+                        { type: "page", page: LAST_PAGE + 2 },
+                        { type: "reject", index: 0 },
+                    ],
+                    [],
+                ],
+            ],
+        },
     );
 }, 30000);

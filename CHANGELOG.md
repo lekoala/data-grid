@@ -19,6 +19,8 @@ not documented.
 - Only a response corrects an out-of-range page. Rendering did it too, before any total was known, and reset the
   query to page 1: a page set while the initial load was in flight showed its rows under page 1, `loading="lazy"`
   ignored the page of `initialQuery`, and a failed first load lost it for the retry.
+- The results range is no longer inverted ("61–50 of 50") while a page past the end loads, or after it fails.
+- The package no longer ships type declarations of removed modules: `bun run types` empties `dist/types` first.
 
 ## [3.13.0] - 2026-12-23
 
