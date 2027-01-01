@@ -20,6 +20,10 @@ not documented.
   query to page 1: a page set while the initial load was in flight showed its rows under page 1, `loading="lazy"`
   ignored the page of `initialQuery`, and a failed first load lost it for the retry.
 - The results range is no longer inverted ("61–50 of 50") while a page past the end loads, or after it fails.
+- A reopened panel (filters, column menu, row actions, multi-select) is no longer measured under the height limit of
+  its previous opening, which could keep it squeezed on one side while the other had room.
+- Updated the runtime dependency on `@lekoala/floating` to `^0.3.2`: a size change right after opening is no longer
+  missed, and an anchor under a CSS `scale()` no longer flips a panel for a rounding error.
 - The package no longer ships type declarations of removed modules: `bun run types` empties `dist/types` first.
 
 ## [3.13.0] - 2026-12-23

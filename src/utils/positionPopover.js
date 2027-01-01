@@ -230,6 +230,8 @@ function open(grid, panel, config) {
     if (previous?.anchor instanceof HTMLElement && previous.anchor !== anchor) {
         expand(panel, previous.anchor, false);
     }
+    // Or the panel would be measured under the height limit of its previous opening.
+    panel.style.removeProperty("--available-height");
     /** @type {(() => void)|null} */
     let stop = null;
     if (anchor instanceof HTMLElement) {

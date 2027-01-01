@@ -271,6 +271,42 @@ test("an open panel armed after an unavailable first positioning keeps following
     expect(tracked(panel)).toBe(false);
 });
 
+test("a reopened panel is not measured under the height limit of its previous opening", () => {
+    const { host, panel } = setup();
+    const button = invoker(host, panel);
+    // As the stylesheet does: min(250px, var(--available-height, 250px)).
+    const limit = () => Number.parseFloat(panel.style.getPropertyValue("--available-height")) || 250;
+    Object.defineProperties(panel, {
+        offsetWidth: { value: 100 },
+        offsetHeight: { get: () => Math.min(250, limit()) },
+    });
+    /** @param {Number} top */
+    const openAt = (top) => {
+        const rect = new DOMRect(10, top, 100, 20);
+        button.getBoundingClientRect = () => rect;
+        button.getClientRects = () => /** @type {any} */ ([rect]);
+        click(button, 1);
+        toggle(panel, "open");
+        const result = { placement: panel.dataset.placement, height: panel.offsetHeight };
+        toggle(panel, "closed");
+        return result;
+    };
+    const { visualViewport } = window;
+    /** @param {Number} height */
+    const resize = (height) =>
+        Object.defineProperty(window, "visualViewport", { configurable: true, value: { width: 1000, height } });
+    try {
+        // Little room below, none above.
+        resize(120);
+        expect(openAt(0)).toEqual({ placement: "bottom-end", height: 96 });
+        // More room below than last time, but the whole panel only fits above.
+        resize(700);
+        expect(openAt(540)).toEqual({ placement: "top-end", height: 250 });
+    } finally {
+        Object.defineProperty(window, "visualViewport", { configurable: true, value: visualViewport });
+    }
+});
+
 test("closing the Filters panel stops tracking a multi-select left open in it", async () => {
     // The browser hides the nested panel first, but its toggle event fires
     // after the Filters panel released its controls: on a detached node.

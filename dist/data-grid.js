@@ -1718,8 +1718,10 @@ function computeCoords(reference, floating, side, align, rtl, distance) {
   }
   return coords;
 }
+var OVERFLOW_EPSILON = 0.001;
 function overflowOn(position, size, start, end) {
-  return Math.max(start - position, 0) + Math.max(position + size - end, 0);
+  const overflow = Math.max(start - position, 0) + Math.max(position + size - end, 0);
+  return overflow < OVERFLOW_EPSILON ? 0 : overflow;
 }
 function isRTL(reference) {
   const win = reference.ownerDocument?.defaultView;
@@ -1739,7 +1741,7 @@ function getViewportBoundary(doc) {
   const y = visualViewport?.offsetTop || 0;
   let width = visualViewport?.width || docEl.clientWidth || win.innerWidth;
   const height = visualViewport?.height || docEl.clientHeight || win.innerHeight;
-  const reserved = doc.compatMode === "BackCompat" ? width - docEl.clientWidth : docEl.clientWidth - docEl.getBoundingClientRect().width;
+  const reserved = doc.compatMode === "BackCompat" ? width - docEl.clientWidth : docEl.clientWidth - docEl.offsetWidth;
   if (reserved > 0 && reserved <= STABLE_SCROLLBAR_MAX_WIDTH) {
     const gutter = win.getComputedStyle?.(docEl).scrollbarGutter;
     if (gutter && gutter !== "auto")
@@ -1789,13 +1791,16 @@ function isVisible(element) {
     return element.checkVisibility();
   return element.getClientRects().length > 0;
 }
-function getFloatingSize(floating) {
-  const width = floating.offsetWidth;
-  const height = floating.offsetHeight;
+function getLayoutSize(element) {
+  const width = element.offsetWidth;
+  const height = element.offsetHeight;
   if (width && height)
     return { width, height };
-  const rect = floating.getBoundingClientRect();
+  const rect = element.getBoundingClientRect();
   return { width: width || rect.width, height: height || rect.height };
+}
+function sameSize(a, b) {
+  return a.width === b.width && a.height === b.height;
 }
 var trackers = new WeakMap;
 var TYPE_PRIORITY = { scroll: 0, resize: 1, "element-resize": 2 };
@@ -1850,25 +1855,28 @@ function createTracker(doc) {
   function observeSizes(subscription) {
     if (!ResizeObserverCtor)
       return null;
-    const primed = new Set;
+    const { reference, floating } = subscription;
+    const measure = (element) => element === reference ? element.getBoundingClientRect() : getLayoutSize(element);
+    const initialSizes = new Map;
     const observer = new ResizeObserverCtor((entries) => {
       let changed = false;
-      for (const entry of entries) {
-        if (primed.has(entry.target))
+      for (const { target } of entries) {
+        const initial = initialSizes.get(target);
+        initialSizes.delete(target);
+        if (!initial || !sameSize(initial, measure(target)))
           changed = true;
-        else
-          primed.add(entry.target);
       }
       if (!changed)
         return;
       queue(subscription, "element-resize");
       scheduleFlush();
     });
-    const { reference, floating } = subscription;
-    if (reference)
-      observer.observe(reference);
-    if (floating !== reference)
-      observer.observe(floating);
+    for (const element of new Set([reference, floating])) {
+      if (!element)
+        continue;
+      initialSizes.set(element, measure(element));
+      observer.observe(element, { box: "border-box" });
+    }
     return observer;
   }
   const onScroll = () => notifyAll("scroll");
@@ -1952,7 +1960,7 @@ function positionOnce(reference, floating, options) {
   const boundary = getBoundary(reference, options);
   if (!boundary || isOutsideBoundary(rects, boundary))
     return null;
-  const floatingRect = getFloatingSize(floating);
+  const floatingRect = getLayoutSize(floating);
   const limits = {
     x: { size: floatingRect.width, start: boundary.x, end: boundary.right },
     y: { size: floatingRect.height, start: boundary.y, end: boundary.bottom }
@@ -1978,7 +1986,7 @@ function positionOnce(reference, floating, options) {
     const consider = (nextSide) => {
       const next = place(nextSide, align);
       const overflow = overflowFor(nextSide, next);
-      if (overflow.total < best.total) {
+      if (overflow.total < best.total - OVERFLOW_EPSILON) {
         side = nextSide;
         coords = next;
         best = overflow;
@@ -1997,7 +2005,7 @@ function positionOnce(reference, floating, options) {
     if (overflow > 0) {
       const nextAlign = align === "end" ? "start" : "end";
       const candidate = place(side, nextAlign);
-      if (overflowAt(candidate.x, "x") < overflow) {
+      if (overflowAt(candidate.x, "x") < overflow - OVERFLOW_EPSILON) {
         align = nextAlign;
         coords = candidate;
       }
@@ -2035,8 +2043,7 @@ function reposition(reference, floating, options = {}) {
   if (!measured)
     return false;
   if (measured.roomChanged) {
-    const settled = getFloatingSize(floating);
-    if (settled.width !== measured.width || settled.height !== measured.height) {
+    if (!sameSize(getLayoutSize(floating), measured)) {
       positionOnce(reference, floating, {
         ...options,
         placement: measured.placement,
@@ -2176,6 +2183,7 @@ function open(grid, panel, config) {
   if (previous?.anchor instanceof HTMLElement && previous.anchor !== anchor) {
     expand(panel, previous.anchor, false);
   }
+  panel.style.removeProperty("--available-height");
   let stop = null;
   if (anchor instanceof HTMLElement) {
     expand(panel, anchor, true);

@@ -5,7 +5,7 @@
     "": {
       "name": "data-grid-component",
       "dependencies": {
-        "@lekoala/floating": "^0.3.1",
+        "@lekoala/floating": "^0.3.2",
       },
       "devDependencies": {
         "@biomejs/biome": "^2.5.15",
@@ -36,7 +36,7 @@
 
     "@happy-dom/global-registrator": ["@happy-dom/global-registrator@20.14.5", "", { "dependencies": { "@types/node": ">=20.0.0", "happy-dom": "^20.14.5" } }, "sha512-B05ID9DhSwLs6mlm1fzlkAtTIvB3duCvjJjfr19LBrlTK7VZtRjDqoTRIVv13GuYuNdhByu8LSZgThwV3Rkj7g=="],
 
-    "@lekoala/floating": ["@lekoala/floating@0.3.1", "", {}, "sha512-Ec1Ba5Xy0zLOy3S2uhtrJv7mmdvSK8tlLwy279qOQScZXMFT2EnhIuQpdMRX+tzB8ZLglOoEZix4mzq1zo8uNA=="],
+    "@lekoala/floating": ["@lekoala/floating@0.3.2", "", {}, "sha512-NTeHwdtTTQspCuMoCdHdPdnk2h/XYO/8caBlu+eFo48E1istoZljkUvZNmoTK5XkmMalVXOwY3qrFXQQZMqEvA=="],
 
     "@types/node": ["@types/node@26.6.3", "", { "dependencies": { "undici-types": "~8.9.0" } }, "sha512-dsqMQQoeTLqu9wynDD00q573mNzso3IdQOAfHRJqLCcmCFPoGo9A1bDpUcv/9tnKpErQWv9uKeGfl37EIS02Yg=="],
 
