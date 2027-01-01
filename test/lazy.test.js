@@ -99,6 +99,28 @@ test("loading lazy defers the first data source load until visible", async () =>
     document.body.removeChild(inst);
 });
 
+test("a lazy grid loads the page of its initial query", async () => {
+    const queries = [];
+    const inst = await connect({
+        loading: "lazy",
+        initialQuery: { page: 3 },
+        columns: [{ field: "name", title: "Name" }],
+        dataSource: {
+            async load(query) {
+                queries.push(query);
+                return { rows: ROWS, total: 50 };
+            },
+        },
+    });
+    expect(inst.query.page).toBe(3);
+
+    intersect();
+    await tick();
+    expect(queries.map((query) => query.page)).toEqual([3]);
+    expect(inst.query.page).toBe(3);
+    document.body.removeChild(inst);
+});
+
 test("query changes before activation accumulate and load once with the final state", async () => {
     const ds = new CountingSource(ROWS);
     const inst = await connect({ loading: "lazy", dataSource: ds, columns: [{ field: "name", title: "Name" }] });

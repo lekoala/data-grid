@@ -61,7 +61,7 @@
     "size": "bun scripts/css-size.js",
     "check:drift": "bun scripts/check-drift.js",
     "typecheck": "bun check",
-    "types": "tsc -p tsconfig.types.json",
+    "types": "rm -rf dist/types && tsc -p tsconfig.types.json",
     "check:types": "tsc -p test/types/tsconfig.json",
     "manifest": "bun scripts/custom-elements.js",
     "check:package": "bun scripts/check-package.js",
@@ -80,6 +80,7 @@
   "devDependencies": {
     "@biomejs/biome": "^2.5.15",
     "@happy-dom/global-registrator": "^20.14.5",
+    "fast-check": "^5.0.1",
     "typescript": "^7.0.2"
   },
   "author": "LeKoala",
